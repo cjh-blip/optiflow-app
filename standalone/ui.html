@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>光枢 · 独立版</title>
+<style>
+:root{--fg:#1d1a16;--fg-dim:#6b625a;--bg:#fdfaf6;--bg-soft:#f4efe8;--line:rgba(29,26,22,.14);--accent:#8a6f45;--ok:#2f7a4f;--warn:#b4552d}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui;color:var(--fg);background:var(--bg);margin:0;padding:26px 30px 40px}
+.wrap{max-width:940px;margin:0 auto;display:grid;gap:14px}
+.head{display:flex;align-items:center;gap:11px}
+.mark{width:36px;height:36px;border-radius:10px;background:linear-gradient(180deg,#3a332c,#1e1a16);position:relative}
+.mark::after{content:"";position:absolute;inset:9px 8px 8px 9px;border:2.5px solid #fdfaf6;border-right-width:0;border-radius:2px 0 0 2px}
+h1{margin:0;font-size:16px;font-weight:650}
+.sub{margin:1px 0 0;font-size:11.5px;color:var(--fg-dim)}
+.block{border:1px solid var(--line);border-radius:12px;padding:12px 13px;background:#fff}
+.block-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.block-head h2{margin:0;font-size:12.5px;font-weight:600}
+.k{width:18px;height:18px;display:grid;place-items:center;border-radius:5px;background:var(--bg-soft);font-size:11px;color:var(--fg-dim)}
+.hint{font-size:11.5px;color:var(--fg-dim);margin-left:auto}
+.hint[data-kind="ok"]{color:var(--ok)}.hint[data-kind="warn"]{color:var(--warn)}
+.row{display:flex;align-items:center;gap:8px;margin-top:7px}
+.lbl{flex:none;width:66px;font-size:12px;color:var(--fg-dim)}
+.path,.num{flex:1 1 auto;min-width:0;padding:6px 9px;font:inherit;font-size:12px;color:var(--fg);background:var(--bg-soft);border:1px solid var(--line);border-radius:8px}
+.num{flex:0 0 76px}
+.btn{flex:none;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer;color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:8px}
+.btn:hover{background:var(--bg-soft)}.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn[disabled]{opacity:.5;cursor:default}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cell{padding:8px 9px;border-radius:9px;background:var(--bg-soft)}
+.ck{font-size:11px;color:var(--fg-dim)}.cv{font-size:17px;font-weight:620;font-variant-numeric:tabular-nums}
+.cu{font-size:10.5px;font-weight:400;color:var(--fg-dim);margin-left:3px}
+ul.checks{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px}
+ul.checks li{display:flex;align-items:baseline;gap:7px;font-size:12px}
+ul.checks .dot{width:6px;height:6px;border-radius:3px;background:var(--ok);margin-top:6px}
+ul.checks li.warn .dot{background:var(--warn)}
+ul.checks .det{margin-left:auto;font-size:11px;color:var(--fg-dim);font-variant-numeric:tabular-nums}
+.overlay{margin-top:9px;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#fff}
+.overlay svg{display:block;width:100%;height:auto}
+.foot{font-size:11px;color:var(--fg-dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div class="mark"></div>
+    <div><h1>光枢 · 独立版</h1><p class="sub" id="status">就绪：填两张 DXF，点「解析」。</p></div>
+  </div>
+
+  <div class="block">
+    <div class="block-head"><span class="k">1</span><h2>选图纸</h2>
+      <span class="hint"><button class="btn" id="demo" type="button" style="padding:2px 8px">填入示例路径</button></span>
+    </div>
+    <div class="row"><label class="lbl" for="dxf">房间布局</label>
+      <input id="dxf" class="path" spellcheck="false" placeholder="布局图.dxf 的绝对路径"></div>
+    <div class="row"><label class="lbl" for="dxf-lum">灯具布置</label>
+      <input id="dxf-lum" class="path" spellcheck="false" placeholder="灯具图.dxf（不给则从布局图里找灯）"></div>
+    <div class="row"><label class="lbl" for="ceil">净高 m</label>
+      <input id="ceil" class="num" type="number" step="0.1" min="0" value="4.0">
+      <button id="run" class="btn primary" type="button">解析</button>
+      <button id="all" class="btn" type="button">一条龙（解析+核对+输入）</button>
+      <span class="hint" id="run-hint"></span>
+    </div>
+  </div>
+
+  <div class="block" id="sum-block" hidden>
+    <div class="block-head"><span class="k">2</span><h2>摘要</h2><span class="hint" id="sum-when"></span></div>
+    <div class="grid" id="sum-grid"></div>
+    <ul class="checks" id="checks"></ul>
+  </div>
+
+  <div class="block" id="act-block" hidden>
+    <div class="block-head"><span class="k">3</span><h2>核对与产出</h2></div>
+    <div class="row">
+      <button id="overlay" class="btn" type="button">叠加核对</button>
+      <button id="inputs" class="btn" type="button">生成 DIALux 输入</button>
+      <button id="report" class="btn" type="button">抽数出报告</button>
+      <span class="hint" id="act-hint"></span>
+    </div>
+    <div class="row"><label class="lbl" for="pdf">报告 PDF</label>
+      <input id="pdf" class="path" spellcheck="false" placeholder="DIALux 报告 PDF 的绝对路径（抽数用）"></div>
+    <div id="overlay-box" class="overlay" hidden></div>
+    <p class="foot" id="out-links"></p>
+  </div>
+
+  <p class="foot">独立版：不依赖 Hana、不依赖 Node。逻辑与 Hana App 共用一份 core.py。</p>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const hint = (el, t, k = '') => { el.textContent = t || ''; el.dataset.kind = k; };
+const body = () => ({ dxf: $('dxf').value.trim(), dxf_lum: $('dxf-lum').value.trim() || null,
+                      ceil_h: Number($('ceil').value) || 4.0, pdf: $('pdf').value.trim() || null });
+async function post(p, b) {
+  const r = await fetch('/api' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+  try { return await r.json(); } catch { return { ok: false, error: 'HTTP ' + r.status }; }
+}
+function renderSummary(r) {
+  const f = r.furniture || {};
+  $('sum-grid').innerHTML = [
+    ['房间轮廓', r.room.points, '点'], ['净面积', r.room.area_m2, 'm²'],
+    ['家具候选', f.count, `件（采用 ${f.adopted}，排除 ${f.excluded} 件柜/架）`],
+    ['灯位', r.luminaires.total, `个（线 ${r.luminaires.linear} + 点 ${r.luminaires.point}）`],
+    ['外包尺寸', (r.room.bbox_m || []).map((v) => v.toFixed(2)).join(' × '), 'm'],
+    ['净高', r.room.ceiling_h_m ?? '?', 'm'],
+  ].map(([k, v, u]) => `<div class="cell"><div class="ck">${k}</div><div class="cv">${v}<span class="cu">${u}</span></div></div>`).join('');
+  const passed = r.checks.filter((c) => c.pass).length;
+  $('sum-when').textContent = `完整性检查 ${passed}/${r.checks.length} · ${new Date().toLocaleTimeString()}`;
+  $('sum-when').dataset.kind = r.ok ? 'ok' : 'warn';
+  $('checks').innerHTML = r.checks.map((c) => `<li class="${c.pass ? 'ok' : 'warn'}"><span class="dot"></span>${c.name}<span class="det">${c.detail}</span></li>`).join('');
+  $('sum-block').hidden = false; $('act-block').hidden = false;
+}
+$('demo').onclick = () => {
+  $('dxf').value = 'D:\\dev\\dialux-compiler\\build\\_cache\\dwg_converted\\布局图.dxf';
+  $('dxf-lum').value = 'D:\\dev\\dialux-compiler\\build\\_cache\\dwg_converted\\灯具图.dxf';
+  hint($('run-hint'), '已填入本机示例路径');
+};
+$('run').onclick = async () => {
+  if (!body().dxf) return hint($('run-hint'), '先填布局图路径', 'warn');
+  $('run').disabled = true; hint($('run-hint'), '解析中…');
+  try { const r = await post('/parse', body()); if (!r.ok) return hint($('run-hint'), '失败：' + (r.error || ''), 'warn');
+        renderSummary(r); hint($('run-hint'), '解析完成', 'ok'); }
+  catch (e) { hint($('run-hint'), '异常：' + e.message, 'warn'); }
+  finally { $('run').disabled = false; }
+};
+$('all').onclick = async () => {
+  if (!body().dxf) return hint($('run-hint'), '先填布局图路径', 'warn');
+  hint($('run-hint'), '一条龙进行中（解析→核对→生成输入）…');
+  try {
+    const r = await post('/all', body());
+    if (!r.ok || !r.summary) return hint($('run-hint'), '失败：' + (r.error || ''), 'warn');
+    renderSummary(r.summary);
+    if (r.overlay?.path) { $('overlay-box').innerHTML = await (await fetch('/file/' + r.overlay.path.split(/[\\/]/).pop())).text(); $('overlay-box').hidden = false; }
+    $('out-links').innerHTML = r.inputs?.stf
+      ? `STF：${r.inputs.stf} ｜ 家具模型 ${r.inputs.models} 件：${r.inputs.furniture_dir}`
+      : '';
+    hint($('run-hint'), '一条龙完成', 'ok');
+  } catch (e) { hint($('run-hint'), '异常：' + e.message, 'warn'); }
+};
+$('overlay').onclick = async () => {
+  hint($('act-hint'), '生成中…');
+  const r = await post('/overlay', body());
+  if (!r.ok) return hint($('act-hint'), '失败：' + (r.error || ''), 'warn');
+  $('overlay-box').innerHTML = r.svg; $('overlay-box').hidden = false;
+  hint($('act-hint'), `已叠出 ${r.stats?.furniture ?? '?'} 块家具轮廓`, 'ok');
+};
+$('inputs').onclick = async () => {
+  hint($('act-hint'), '生成中…');
+  const r = await post('/inputs', body());
+  if (!r.ok) return hint($('act-hint'), '失败：' + (r.error || ''), 'warn');
+  $('out-links').textContent = `STF：${r.stf} ｜ 家具模型 ${r.models} 件 ｜ 落位计划：${r.placement || '—'}`;
+  hint($('act-hint'), '已生成 DIALux 输入', 'ok');
+};
+$('report').onclick = async () => {
+  if (!body().pdf) return hint($('act-hint'), '先填报告 PDF 路径', 'warn');
+  hint($('act-hint'), '抽数中（大报告要等一两分钟）…');
+  const r = await post('/report', body());
+  if (!r.ok) return hint($('act-hint'), '失败：' + (r.error || ''), 'warn');
+  const v = r.values || {};
+  $('out-links').innerHTML = `报告页已生成：<a href="/file/report.html" target="_blank">打开报告</a> ｜ `
+    + `Ē ${v.avg_lx ?? '—'} lx ／ U₀ ${v.u0 ?? '—'} ／ LPD ${v.lpd_w_m2 ?? '—'} W/m² ／ 能耗 ${v.energy_kwh_a ?? '—'} kWh/a ／ 灯具 ${v.luminaire_count ?? '—'} 件`;
+  hint($('act-hint'), '抽数完成', 'ok');
+};
+</script>
+</body>
+</html>
