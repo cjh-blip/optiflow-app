@@ -1,4 +1,90 @@
-html, body { margin: 0; min-height: 100%; background: var(--bg, #f7f3eb); color: var(--text, #3b342b); font-family: system-ui, sans-serif; }
-main { box-sizing: border-box; min-height: 100vh; padding: 24px; }
-h1 { margin: 0 0 12px; font-size: 20px; font-weight: 500; }
-p { margin: 0; line-height: 1.6; }
+/* 光枢图纸助手 · 面板样式
+   主题按三级取值链：--hana-* → 旧主题名 → 字面默认值（跟随宿主深浅色） */
+:root {
+  --fg: var(--hana-text, var(--text, #1d1a16));
+  --fg-dim: var(--hana-text-secondary, var(--text-light, #6b625a));
+  --bg: var(--hana-surface, var(--surface, #fdfaf6));
+  --bg-soft: var(--hana-surface-2, var(--surface-2, #f4efe8));
+  --line: var(--hana-border, var(--border, rgba(29, 26, 22, .14)));
+  --accent: var(--hana-accent, var(--accent, #8a6f45));
+  --ok: #2f7a4f;
+  --warn: #b4552d;
+  --radius: min(calc(12px * var(--hana-corner-radius-scale, 1)), 14px);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { margin: 0; background: transparent; color: var(--fg); }
+body {
+  font: 400 13px/1.55 var(--font-ui, system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif);
+}
+
+.wrap { padding: 12px 16px 16px; display: grid; gap: 14px; }
+
+/* 头部（顶部 36px 留给宿主标题栏，不塞信息） */
+.head { display: flex; align-items: center; gap: 10px; padding-top: 26px; }
+.mark {
+  flex: none; width: 34px; height: 34px; border-radius: 9px;
+  background: linear-gradient(180deg, #3a332c, #1e1a16);
+  position: relative;
+}
+.mark::after {
+  content: ""; position: absolute; inset: 8px 7px 7px 8px;
+  border: 2.5px solid #fdfaf6; border-right-width: 0;
+  border-radius: 2px 0 0 2px;
+}
+.head h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.sub { margin: 1px 0 0; font-size: 11.5px; color: var(--fg-dim); }
+
+/* 区块 */
+.block { border: 1px solid var(--line); border-radius: var(--radius); padding: 11px 12px; background: var(--bg); }
+.block-head { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+.block-head h2 { margin: 0; font-size: 12.5px; font-weight: 600; }
+.k {
+  width: 18px; height: 18px; flex: none; display: grid; place-items: center;
+  border-radius: 5px; background: var(--bg-soft); font-size: 11px; color: var(--fg-dim);
+}
+.hint { font-size: 11.5px; color: var(--fg-dim); margin-left: auto; }
+.hint[data-kind="ok"] { color: var(--ok); }
+.hint[data-kind="warn"] { color: var(--warn); }
+
+/* 行 */
+.row { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
+.lbl { flex: none; width: 62px; font-size: 12px; color: var(--fg-dim); }
+.path, .num {
+  flex: 1 1 auto; min-width: 0; padding: 6px 9px; font: inherit; font-size: 12px;
+  color: var(--fg); background: var(--bg-soft);
+  border: 1px solid var(--line); border-radius: 8px;
+}
+.num { flex: 0 0 74px; }
+.path:focus, .num:focus { outline: none; border-color: var(--accent); }
+
+.btn {
+  flex: none; padding: 6px 12px; font: inherit; font-size: 12px; cursor: pointer;
+  color: var(--fg); background: transparent;
+  border: 1px solid var(--line); border-radius: 8px;
+}
+.btn:hover { background: var(--bg-soft); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn[disabled] { opacity: .5; cursor: default; }
+
+/* 摘要格 */
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cell { padding: 8px 9px; border-radius: 9px; background: var(--bg-soft); }
+.ck { font-size: 11px; color: var(--fg-dim); }
+.cv { font-size: 17px; font-weight: 620; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.cu { font-size: 10.5px; font-weight: 400; color: var(--fg-dim); margin-left: 3px; }
+
+/* 检查清单 */
+.checks { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+.checks li { display: flex; align-items: baseline; gap: 7px; font-size: 12px; }
+.checks .dot { flex: none; width: 6px; height: 6px; border-radius: 3px; background: var(--ok); margin-top: 6px; }
+.checks li.warn .dot { background: var(--warn); }
+.checks .det { margin-left: auto; font-size: 11px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+
+/* 叠加核对图 */
+.overlay { margin-top: 9px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: #fff; }
+.overlay svg { display: block; width: 100%; height: auto; }
+
+.foot { margin: 0; font-size: 11px; color: var(--fg-dim); }
