@@ -11,7 +11,8 @@
   - 它判「标准 1 的家具 13 件」**当时不达标**（代码只能产出 22，且交付方单方面改了考卷）→ 已修为**双口径**：候选 22 / 采用 13 / 排除 9，三项都有断言。
   - 它列出的「未验到」仍成立：**运行时、宿主 API 行为、子进程是否越 dataDir、布局图单独解析的灯位数、叠加“重合”的几何比对**——一律真机定。
 - **遗留**：
-  1. ⚠️ **App 运行时未验** —— 安装需用户在本机界面点确认（平台约束），暂存单 `stg_3cc1907617955aae` 已就位。
+  0. ✅ **真机 bug 已修（`b418584` + 本次）**：App 运行时调解析器报 `ModuleNotFoundError: No module named 'ezdxf'`。根因经完整复现钉死：**`ezdxf` 只装在 user-site**（`%APPDATA%\Python\Python311\site-packages`），而**宿主做了 Python 隔离**（等效 `PYTHONNOUSERSITE=1`）把它挡掉。修法：子进程环境**不再继承，显式构造** —— 剥掉代理与 `PYTHON*` 污染，把解释器 site-packages、**user-site（双候选扫，容忍 APPDATA 不对）**、仓库与 `src` 都写进 `PYTHONPATH`。已用“带毒素跑测试”验证：`PYTHONNOUSERSITE=1` 与错 `APPDATA` 两种 hostile 下均 PASS ✓。
+  1. ⚠️ **App 运行时只差最后一步复验** —— 需 cjh 再确认一次安装（新暂存单）；装完我直接调 `plan_parse` 就能定论。
   2. **四瓣桌**：解析器 IR 只抓到四分之一（叠加图会露出这一块），建模时已用 DXF 四段弧补全 —— 已知局限，不掩盖。
   3. v0.1 **只吃 DXF**（不吃 DWG）；`REPO`/`PY` 路径硬编码本机；未做设置项。
   4. 房间净高默认 4.0 —— 故意覆盖 ParseConfig 里的 2.8。

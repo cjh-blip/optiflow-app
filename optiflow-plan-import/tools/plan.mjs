@@ -2,6 +2,8 @@
    index.js 与 tests/ 都从这里取。 */
 import { execFile } from "node:child_process";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readdirSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -21,13 +23,34 @@ export function childEnv(extra = {}) {
   const env = { ...process.env };
   for (const k of [...PROXY_KEYS, ...POISON_KEYS]) delete env[k];
   const prefix = path.dirname(PY);                                  // 例：D:\dev\anaconda3
-  env.PYTHONPATH = [path.join(prefix, "Lib", "site-packages"), REPO, path.join(REPO, "src")].join(";");
+
+  /* 关键：ezdxf 装在 **user-site**（%APPDATA%\Python\Python311\site-packages），
+     而宿主隔离 Python 时会把它挡掉。所以显式写进去；
+     但宿主的 APPDATA 本身可能不对 —— 所以两条候选都扫，存在才收。 */
+  const userSites = [];
+  for (const base of [env.APPDATA, path.join(os.homedir(), "AppData", "Roaming")]) {
+    if (!base) continue;
+    const pyDir = path.join(base, "Python");
+    try {
+      for (const d of readdirSync(pyDir)) {
+        if (/^Python\d+$/.test(d)) userSites.push(path.join(pyDir, d, "site-packages"));
+      }
+    } catch { /* 没有这个目录就算了 */ }
+  }
+
+  env.PYTHONPATH = [path.join(prefix, "Lib", "site-packages"), ...userSites, REPO, path.join(REPO, "src")]
+    .filter(Boolean).join(";");
   env.PATH = [prefix, path.join(prefix, "Library", "bin"), path.join(prefix, "Scripts"),
               "C:\\Windows\\System32", "C:\\Windows", env.PATH || ""].filter(Boolean).join(";");
   env.PYTHONIOENCODING = "utf-8";
   env.PYTHONUTF8 = "1";
   env.SystemRoot = env.SystemRoot || "C:\\Windows";
   return { ...env, ...extra };
+}
+
+/** 便于自检：把构造出的 PYTHONPATH 报出来 */
+export function describeChildPath() {
+  return childEnv().PYTHONPATH;
 }
 
 /* 范围裁剪：本链「只做桌子 + 白板」，排除 9 件柜/架/靠墙件。
