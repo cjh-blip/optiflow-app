@@ -4,7 +4,14 @@
 
 - **目标（一句话）**：把「CAD 图纸 → 可核对的建模输入」从"多脚本 + 人盯"变成一个**能装、能点、AI 也能调**的工具；只做这条链的第一环，DIALux 那一段仍走已有脚本。
 - **当前步骤**：**逻辑链闭合**（合同见 `逻辑链合同_v0.1.md`：①识别 ②校验 ③生成输入 ④DIALux人工SOP ⑤抽数出报告）
-- **上次做到**：`f890e48` 审查整改；本次补齐 **③ 的后半 + ⑤**：
+- **上次做到**：`b62459c` —— **独立版做成并实测**（`standalone/`：`core.py` 迁 Python + 零依赖本地网页壳）
+  - CLI 一条龙 ✓：房间 17 点 / 97.665 m² / 高 4.0｜家具候选 22（采用 13）｜灯位 28｜完整性 6/6；叠加图 218 线/22 块；STF + 13 件模型 + 落位计划
+  - HTTP API ✓：`/api/parse`、`/api/overlay` 均返回正确；界面 200 · 10 KB（已截图看过）
+  - **不依赖 Hana、不依赖 Node**；与 Hana App **共用同一份核心逻辑**（`core.py`）
+- **本次洁癖收尾（neat-freak）**：
+  - 补 **`AGENTS.md`**（原先没有规则文件）+ 项目级 **`README.md`**（原先只有 App 内的 README）
+  - 事实面：代码 `changed-and-verified`｜运行态 **独立版 verified-current / Hana App `pending`（重装后 RPC 断，需界面重载）**｜文档 `changed-and-verified`｜规则 `changed-and-verified`｜工作区 `pending`（残留待确认，见下）
+  - 删除候选（**未确认前不删**）：`standalone/work/`（测试产物）、各 `__pycache__/`、`.test-out/`（测试输出）；均已在 `.gitignore`
   - ③ `tools/make_all_furniture.py` + `make_combined_mesh.py`（**直接收编**本链已跑出 13 件模型的生成器，不重写）→ App 新增 `/inputs` 路由
   - ⑤ `tools/report.py`（fitz 抽 DIALux 报告文本层 → 10 项数值 + 对标国标 + 渲染 HTML）→ App 新增 `/report` 路由
   - 新增小检验 `tests/report_test.mjs`：**15 项全绿**（含“把旧账数字喂给抽数器也要能读出来”的反证）
