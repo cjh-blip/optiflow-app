@@ -4,8 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { access, readFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
-import { parsePlan, PY, PROXY_KEYS } from "../optiflow-plan-import/tools/plan.mjs";
-import { buildStf } from "../optiflow-plan-import/tools/stf.mjs";
+import { parsePlan, buildStfFromIrPath, PY, PROXY_KEYS } from "../optiflow-plan-import/tools/plan.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, "..", ".test-out");
@@ -22,12 +21,16 @@ function ok(name, pass, detail = "") {
 }
 
 for (const p of [DXF, LUM]) {
-  try { await access(p); } catch { console.log(`跳过：缺 ${p}`); process.exit(0); }
+  try { await access(p); } catch {
+    console.log(`SKIP：缺样本 ${p} —— 以非 0 退出，避免被误当绿灯。`);
+    process.exit(3);
+  }
 }
 
 /* 反证：STF 生成器要真按输入走（换个净高，输出必须跟着变） */
-const fake = buildStf({ roomName: "R", polygon: [[0, 0], [1, 0], [1, 1]], ceilH: 3.3, luminaires: [] });
-const counterOk = fake.includes("Height=3.3") && fake.includes("NrPoints=3") && fake.includes("NrLums=0");
+const { buildStf } = await import("../optiflow-plan-import/tools/stf.mjs");
+const raw = buildStf({ roomName: "R", polygon: [[0, 0], [1, 0], [1, 1]], ceilH: 3.3, luminaires: [] });
+const counterOk = raw.includes("Height=3.3") && raw.includes("NrPoints=3") && raw.includes("NrLums=0");
 console.log(`  ${counterOk ? "✓" : "✗"} 反证：STF 随输入变化（Height=3.3 / NrPoints=3 / NrLums=0）`);
 
 const p = await parsePlan({ dxfPath: DXF, dxfLumPath: LUM, outDir: OUT, ceilH: 4.0, timeoutMs: 300000 });
@@ -47,20 +50,14 @@ results.push(ok("叠加图里有家具轮廓", (stats.furniture || 0) > 0, `${st
 results.push(ok("叠加图里有图纸线条", (stats.lines || 0) > 100, `${stats.lines || 0} 条`));
 results.push(ok("叠加图含房间轮廓", svg.includes("<polygon") && (stats.room_points || 0) >= 3, `${stats.room_points || 0} 点`));
 
-/* — STF — */
-const ir = JSON.parse(await readFile(p.ir_path, "utf8"));
-const spaces = ir.storeys[0].spaces;
-const room = spaces.find((s) => (s.luminaires || []).length) || spaces[0];
-const stf = buildStf({
-  roomName: room.name,
-  polygon: room.polygon.map((q) => [q[0], q[1]]),
-  ceilH: 4.0,
-  luminaires: (room.luminaires || []).map((l) => ({ kind: l.kind, x: l.x, y: l.y, z: l.z })),
-});
-results.push(ok("STF 行点数", stf.includes("NrPoints=17"), `含 NrPoints=17：${stf.includes("NrPoints=17")}`));
+/* — STF（走与路由**同一个函数** buildStfFromIrPath，不再另开一条路）— */
+const built = await buildStfFromIrPath(p.ir_path, { ceilH: 4.0 });
+const stf = built.text;
+results.push(ok("STF 行点数", stf.includes("NrPoints=17"), `NrPoints=17：${stf.includes("NrPoints=17")}`));
 results.push(ok("STF 净高", stf.includes("Height=4"), "含 Height=4"));
-results.push(ok("STF 灯位", stf.includes("NrLums=28"), "含 NrLums=28"));
+results.push(ok("STF 灯位", stf.includes("NrLums=28"), `含 NrLums=28（实际 nr_lums=${built.nr_lums}）`));
 results.push(ok("STF 末行结构", stf.trimEnd().endsWith("NrFurns=0"), "以 NrFurns=0 收尾"));
+results.push(ok("STF 与路由同源", typeof buildStfFromIrPath === "function", "buildStfFromIrPath"));
 
 const all = counterOk && results.every(Boolean);
 console.log(`\n${all ? "PASS" : "FAIL"}：${results.filter(Boolean).length}/${results.length} 项`);

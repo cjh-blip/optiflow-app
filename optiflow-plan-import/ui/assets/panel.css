@@ -1,15 +1,16 @@
 /* 光枢图纸助手 · 面板样式
-   主题按三级取值链：--hana-* → 旧主题名 → 字面默认值（跟随宿主深浅色） */
+   主题取值链按宿主注入清单：custom 模式名（--hana-*）→ 通用名（--bg/--text/...）→ 字面默认值。
+   视图：card-guide §3 的注入表（旧版本只用三个自造名，深色主题下不跟随）。 */
 :root {
   --fg: var(--hana-text, var(--text, #1d1a16));
-  --fg-dim: var(--hana-text-secondary, var(--text-light, #6b625a));
-  --bg: var(--hana-surface, var(--surface, #fdfaf6));
-  --bg-soft: var(--hana-surface-2, var(--surface-2, #f4efe8));
+  --fg-dim: var(--hana-text-light, var(--text-light, #6b625a));
+  --bg: var(--hana-bg-card, var(--bg, #fdfaf6));
+  --bg-soft: var(--hana-bg-soft, var(--hana-bg-card, var(--bg, #f4efe8)));
   --line: var(--hana-border, var(--border, rgba(29, 26, 22, .14)));
   --accent: var(--hana-accent, var(--accent, #8a6f45));
   --ok: #2f7a4f;
   --warn: #b4552d;
-  --radius: min(calc(12px * var(--hana-corner-radius-scale, 1)), 14px);
+  --radius: min(calc(12px * var(--corner-radius-scale, var(--hana-corner-radius-scale, 1))), 14px);
 }
 
 * { box-sizing: border-box; }
@@ -84,7 +85,7 @@ body {
 .checks .det { margin-left: auto; font-size: 11px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
 
 /* 叠加核对图 */
-.overlay { margin-top: 9px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: #fff; }
+.overlay { margin-top: 9px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--bg); }
 .overlay svg { display: block; width: 100%; height: auto; }
 
 .foot { margin: 0; font-size: 11px; color: var(--fg-dim); }

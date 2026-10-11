@@ -1,9 +1,10 @@
 """生成「生成物轮廓 vs 图纸线条」的叠加核对图（SVG）。
 
 要点：
-- **只用标准库**读 DXF（不依赖 ezdxf）。DXF 是文本格式，只取 ENTITIES 段里的 LINE / ARC。
-- 图纸坐标单位是 cm（ParseConfig.units=cm），转米后画。
-- SVG 的 y 轴向下，所以要翻 y。
+- **只用标准库**读 DXF（不依赖 ezdxf）。规范成对读组码，**只收 ENTITIES 段内**的
+  LINE / LWPOLYLINE / ARC（块定义（BLOCKS）里的图元是块内局部坐标，混进来会让底图错位）。
+- 图纸坐标单位 cm（ParseConfig.units=cm），转米后画；SVG 的 y 轴向下，所以要翻 y。
+- 房间选择规则与 App 里 `roomOf()` **保持一致**：先取带灯的空间，否则取轮廓点最多的。
 - 输出：浅灰=图纸线条，蓝=房间轮廓，橙=家具轮廓（半透明填充）。
 
 用法：python overlay.py --dxf <布局图.dxf> --ir <ir.json> --out <out.svg> [--lum <灯具图.dxf>]
@@ -16,62 +17,84 @@ import math
 import re
 from pathlib import Path
 
-CM = 100.0          # 图纸单位 cm → m
+CM = 100.0          # cm → m
 SCALE = 78.0        # px / m
 PAD = 56.0
+GEO_CODES = (10, 20, 11, 21, 40, 50, 51)
+
+
+def _emit(out, ent, buf, poly):
+    if ent == "LINE" and all(k in buf for k in (10, 20, 11, 21)):
+        out.append(("LINE", buf[10], buf[20], buf[11], buf[21]))
+    elif ent == "ARC" and all(k in buf for k in (10, 20, 40)):
+        out.append(("ARC", buf[10], buf[20], buf[40], buf.get(50, 0.0), buf.get(51, 360.0)))
+    elif ent == "LWPOLYLINE" and len(poly) >= 2:
+        for a, b in zip(poly, poly[1:]):
+            out.append(("LINE", a[0], a[1], b[0], b[1]))
 
 
 def read_dxf_entities(path: Path):
-    """极简 DXF 读取：返回 [('LINE', ax, ay, bx, by), ('ARC', cx, cy, r, a0, a1)]，单位 cm。"""
-    out, cur, in_entities = [], {}, False
+    """只收 ENTITIES 段内的几何，返回 [('LINE', ax, ay, bx, by) | ('ARC', cx, cy, r, a0, a1)]，单位 cm。"""
+    out = []
     try:
-        text = path.read_text(encoding="utf-8", errors="ignore")
+        lines = [l.rstrip("\r\n") for l in path.read_text(encoding="utf-8", errors="ignore").splitlines()]
     except OSError:
         return out
-    for raw in text.splitlines():
-        line = raw.strip()
-        if line == "ENTITIES":
-            in_entities = True
-            continue
-        if not in_entities:
-            continue
-        if line == "0":
-            cur["__next_is_zero"] = True
-            continue
-        # 成对读：行首是组码，下一行是值
-        if not re.fullmatch(r"-?\d+", line):
-            continue
-        cur.setdefault("__codes", []).append(line)
-    # 上面的极简扫描不够稳，改用规范的成对读法
+
     codes = []
-    lines = [l.rstrip("\n") for l in text.splitlines()]
     i = 0
     while i + 1 < len(lines):
-        c, v = lines[i].strip(), lines[i + 1].strip()
+        c = lines[i].strip()
         if re.fullmatch(r"-?\d+", c):
-            codes.append((int(c), v))
+            codes.append((int(c), lines[i + 1].strip()))
             i += 2
         else:
             i += 1
 
-    in_ent = False
-    ent_type, buf = None, {}
+    section, ent, buf, poly = None, None, {}, []
     for c, v in codes:
         if c == 0:
-            if ent_type == "LINE" and all(k in buf for k in (10, 20, 11, 21)):
-                out.append(("LINE", buf[10], buf[20], buf[11], buf[21]))
-            elif ent_type == "ARC" and all(k in buf for k in (10, 20, 40)):
-                out.append(("ARC", buf[10], buf[20], buf[40], buf.get(50, 0.0), buf.get(51, 360.0)))
-            ent_type, buf = (v or None), {}
-            if v == "ENDSEC":
-                in_ent = False
+            _emit(out, ent, buf, poly)
+            ent, buf, poly = (v or None), {}, []
+            if v in ("SECTION", "ENDSEC"):
+                section = None
             continue
-        if c in (10, 20, 11, 21, 40, 50, 51) and ent_type in ("LINE", "ARC"):
+        if c == 2 and ent == "SECTION":
+            section = v
+            continue
+        if v == "ENDSEC":
+            section = None
+            continue
+        if section != "ENTITIES":
+            continue
+        if ent in ("LINE", "ARC") and c in GEO_CODES:
             try:
                 buf[c] = float(v)
             except ValueError:
                 pass
+        elif ent == "LWPOLYLINE":
+            if c == 10:
+                poly.append([0.0, 0.0])
+                try:
+                    poly[-1][0] = float(v)
+                except ValueError:
+                    pass
+            elif c == 20 and poly:
+                try:
+                    poly[-1][1] = float(v)
+                except ValueError:
+                    pass
+    _emit(out, ent, buf, poly)
     return out
+
+
+def pick_room(ir):
+    """与 App 的 roomOf() 同规则：先带灯的空间，否则轮廓点最多的。"""
+    spaces = ((ir.get("storeys") or [{}])[0].get("spaces")) or []
+    for s in spaces:
+        if (s.get("luminaires") or []):
+            return s
+    return max(spaces, key=lambda s: len(s.get("polygon") or []), default=None)
 
 
 def main() -> int:
@@ -87,15 +110,14 @@ def main() -> int:
         ents += read_dxf_entities(Path(a.lum))
 
     ir = json.loads(Path(a.ir).read_text(encoding="utf-8"))
-    spaces = (ir.get("storeys") or [{}])[0].get("spaces") or []
-    room = next((s for s in spaces if (s.get("luminaires") or [])), None) or (spaces[0] if spaces else None)
+    spaces = ((ir.get("storeys") or [{}])[0].get("spaces")) or []
+    room = pick_room(ir)
     room_poly = [(p[0], p[1]) for p in (room or {}).get("polygon", [])]
     furns = [s for s in spaces if str(s.get("name", "")).startswith("家具_")]
 
     xs = [p[0] for p in room_poly] or [0.0, 11.9]
     ys = [p[1] for p in room_poly] or [0.0, 8.78]
     x0, x1, y0, y1 = min(xs) - 0.4, max(xs) + 0.4, min(ys) - 0.4, max(ys) + 0.4
-
     cw = (x1 - x0) * SCALE + 2 * PAD
     ch = (y1 - y0) * SCALE + 2 * PAD + 26
 
@@ -135,12 +157,12 @@ def main() -> int:
         o.append(f'<polygon points="{pts}" fill="#b45309" fill-opacity="0.18" stroke="#b45309" stroke-width="1.2"/>')
 
     o.append(f'<text x="{PAD:.0f}" y="{PAD - 12:.0f}" font-size="13" fill="#0f172a">'
-             f'生成物轮廓（蓝=房间 / 橙=家具 {len(furns)} 块）叠加在图纸线条（浅灰 {n_line} 条）上 —— 重合即对</text>')
+             f'生成物轮廓（蓝=房间 / 橙=家具候选 {len(furns)} 块）叠加在图纸线条（浅灰 {n_line} 条）上 —— 重合即对</text>')
     o.append("</svg>")
 
     Path(a.out).write_text("\n".join(o), encoding="utf-8")
     print(json.dumps({"ok": True, "out": str(a.out), "lines": n_line, "furniture": len(furns),
-                      "room_points": len(room_poly)}, ensure_ascii=False))
+                      "room_points": len(room_poly), "room_name": (room or {}).get("name")}, ensure_ascii=False))
     return 0
 
 

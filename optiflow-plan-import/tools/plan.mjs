@@ -13,6 +13,11 @@ export const CONFIG = path.join(HERE, "parse_config.json");
 export const DEFAULT_CEIL_H = 4.0;
 export const PROXY_KEYS = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"];
 
+/* 范围裁剪：本链「只做桌子 + 白板」，排除 9 件柜/架/靠墙件。
+   证据来源：208 布局图的 MTEXT 标注（「后门柜」）+ 逐件轮廓几何，2026-10-10 人工逐件读过；
+   id 见 `03_同源链打通/家具映射候选_20261010.md`。解析器不负责分类，这里只是把已定的口径显式化。 */
+export const EXCLUDED_LINEARC = ["001", "002", "003", "006", "012", "014", "016", "018", "021"];
+
 export function execFileP(cmd, args, opts = {}) {
   return new Promise((resolve) => {
     execFile(cmd, args, { ...opts, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
@@ -62,6 +67,11 @@ export function summarize(ir) {
     { name: "识别到灯位", pass: lamps.length > 0, detail: `${lamps.length} 个（线形 ${linear} + 点 ${point}）` },
   ];
 
+  /* 范围裁剪（口径显式化）：候选 → 采用。柜/架不属本题范围，但**两边都报**，不藏数。 */
+  const shortId = (name) => (String(name || "").match(/LINEARC_(\d+)/) || [, ""])[1];
+  const excluded = furniture.filter((s) => EXCLUDED_LINEARC.includes(shortId(s.name)));
+  const adopted = furniture.length - excluded.length;
+
   return {
     ok: checks.every((c) => c.pass),
     room: {
@@ -71,19 +81,25 @@ export function summarize(ir) {
       bbox_m: bbox ? bbox.map((v) => Number(v.toFixed(3))) : null,
       ceiling_h_m: ceil,
     },
-    furniture: { count: furniture.length, names: furniture.map((s) => String(s.name)) },
+    furniture: {
+      count: furniture.length,                       // 解析器识别的候选
+      adopted,                                       // 本链采用（排除柜/架后）
+      excluded: excluded.length,
+      excluded_ids: excluded.map((s) => shortId(s.name)),
+      names: furniture.map((s) => String(s.name)),
+    },
     luminaires: { total: lamps.length, linear, point },
     checks,
   };
 }
 
 /** 跑解析器并出摘要。outDir 由调用方给（App 里是 sdk.dataDir，测试里是临时目录） */
-export async function parsePlan({ dxfPath, dxfLumPath = null, outDir, ceilH = DEFAULT_CEIL_H, timeoutMs = 180000 }) {
+export async function parsePlan({ dxfPath, dxfLumPath = null, outDir, ceilH = DEFAULT_CEIL_H, timeoutMs = 180000, outName = null }) {
   if (!dxfPath || typeof dxfPath !== "string") throw new Error("缺少 dxf 路径");
   await mkdir(outDir, { recursive: true });
   const stamp = Date.now();
-  const outJson = path.join(outDir, `ir_${stamp}.json`);
-  const cfgPath = path.join(outDir, `cfg_${stamp}.json`);
+  const outJson = path.join(outDir, outName ? `${outName}.json` : `ir_${stamp}.json`);
+  const cfgPath = path.join(outDir, outName ? `${outName}_cfg.json` : `cfg_${stamp}.json`);
 
   const cfg = JSON.parse(await readFile(CONFIG, "utf8"));
   cfg.default_ceil_h = Number(ceilH) > 0 ? Number(ceilH) : DEFAULT_CEIL_H;
@@ -111,11 +127,38 @@ export async function parsePlan({ dxfPath, dxfLumPath = null, outDir, ceilH = DE
   return { ok: true, elapsed_ms, dxf: dxfPath, ir_path: outJson, ...summarize(ir) };
 }
 
+/** 从 IR 取「房间」（与 overlay.py 保持同一条规则：先取带灯的空间，否则取轮廓点最多的） */
+export function roomOf(ir) {
+  const spaces = ir?.storeys?.[0]?.spaces ?? [];
+  let room = spaces.find((s) => (s?.luminaires || []).length > 0);
+  if (!room && spaces.length) {
+    room = spaces.slice().sort((a, b) => (b?.polygon?.length || 0) - (a?.polygon?.length || 0))[0];
+  }
+  return room ?? null;
+}
+
+/** 由一份 IR 组装 STF 文本 —— 路由与测试**共用这一条路**，避免“测试绕过产品路径”。 */
+export async function buildStfFromIrPath(irPath, { ceilH = DEFAULT_CEIL_H, projectName = "optiflow_plan" } = {}) {
+  const { buildStf } = await import("./stf.mjs");
+  const ir = JSON.parse(await readFile(irPath, "utf8"));
+  const room = roomOf(ir);
+  if (!room) throw new Error("IR 里没有可用的房间");
+  const text = buildStf({
+    roomName: room.name,
+    polygon: (room.polygon || []).map((q) => [Number(q[0]), Number(q[1])]),
+    ceilH: Number(ceilH) > 0 ? Number(ceilH) : DEFAULT_CEIL_H,
+    luminaires: (room.luminaires || []).map((l) => ({ kind: l.kind, x: l.x, y: l.y, z: l.z })),
+    projectName,
+  });
+  return { text, room, nr_points: (room.polygon || []).length, nr_lums: (room.luminaires || []).length };
+}
+
 /** 一行摘要文本（给 AI 工具返回用） */
 export function summaryLine(r) {
   if (!r?.ok) return `解析失败：${r?.error || "未知原因"}${r?.stderr_tail ? `\nstderr: ${r.stderr_tail}` : ""}`;
   const passed = r.checks.filter((c) => c.pass).length;
   return `房间 ${r.room.points} 点 / ${r.room.area_m2} m² / 高 ${r.room.ceiling_h_m ?? "?"} m｜` +
-         `家具候选 ${r.furniture.count} 件｜灯位 ${r.luminaires.total} 个（线形 ${r.luminaires.linear} + 点 ${r.luminaires.point}）｜` +
+         `家具候选 ${r.furniture.count} 件（采用 ${r.furniture.adopted}：排除 ${r.furniture.excluded} 件柜/架）｜` +
+         `灯位 ${r.luminaires.total} 个（线形 ${r.luminaires.linear} + 点 ${r.luminaires.point}）｜` +
          `完整性检查 ${passed}/${r.checks.length} 通过｜耗时 ${r.elapsed_ms} ms`;
 }
