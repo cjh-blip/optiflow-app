@@ -1,42 +1,54 @@
-# OptiFlow Plan Import
+# 光枢 · 图纸导入助手（OptiFlow Plan Import）
 
-A Hana v2 app (`manifestVersion: 2`). Kind: `full`.
+## 简介
 
-The identity icon is declared by `icon` in the manifest and shipped in `assets/`. Keep the source image; Hana creates a display copy during installation. Large images are resized automatically, and small images only receive a clarity recommendation.
+把**照明平面图纸**变成**可核对的建模输入**的一个小工具。给做照明设计的人用——尤其是被"CAD 解析出来到底对不对"卡住的人。
 
-## SDK and validate
+它只做这条链的**第一环**：图纸进 → 可核对的输入出。DIALux 那一段不归它管（我们另有一套已验证的链路）。
 
-`index.js` imports the bundled local App SDK and uses `defineApp(async sdk => ...)`. Registration calls wait for the host acknowledgement; retain the returned receipt when later code must dispose a registration explicitly. The scaffold does not install packages or resolve imports from Hana's own `node_modules`.
+## 特色功能
 
-Every declared card must have `face.image` pointing to a bundled, nonempty PNG/WebP/SVG under `ui/`. For `ui` and `full`, the scaffold copies the explicit `--cover` source into `ui/assets/`. Keep the declaration and file together when editing or packaging; a missing or invalid cover rejects the App. Tool-only Apps do not need a card cover.
+- **一键解析，四组数立刻可见**——房间轮廓点数、净面积、家具候选数、灯位构成（线形/点灯），全部来自真解析，不是估的。
+- **叠加核对图**——把解析出来的房间与家具轮廓，**压在图纸线条上**；重不重合一眼可判。这是"允许用户确认导入是否正确"的落点。
+- **六项完整性检查**——楼层/空间是否存在、轮廓点数、首尾是否闭合、面积是否为正、有没有识别到家具与灯位；逐项给通过与实测值。
+- **导出 STF**——我们这条链（真机导入 DIALux 验证过）的交接格式，一条命令交到下一环。
+- **AI 也能调**——同一个能力注册成工具 `plan_parse`，可以在对话里直接让它解析一张图。
 
-## Validate
+## 使用方法
 
-The scaffold has run static package validation. After editing, build if required, then run these commands from a Hana checkout:
+### 第一次上手
+1. 在卡片里填两张 DXF 的路径（或点「选文件」）：**房间布局**与**灯具布置**（灯位来自第二张图，只给第一张会算不到灯）。
+2. 净高填 **4.0 m**（默认值；ParseConfig 里那个 2.8 是错的，工具已覆盖）。
+3. 点「解析」→ 看摘要与完整性清单 → 点「叠加核对」看图 → 点「导出 STF」。
 
-```sh
-node scripts/validate-app.mjs --dir /path/to/optiflow-plan-import --json
-node scripts/validate-app.mjs --dir /path/to/optiflow-plan-import --smoke --json
+### 两条路
+- **点面板**：一次性设置与看图，适合第一次用。
+- **跟助手说**：让 AI 调 `plan_parse`，日常批量解析更省事。
+
+## 更新内容
+
+### v0.1.0
+- 新增：解析摘要 + 六项完整性检查
+- 新增：叠加核对图（标准库读 DXF，不依赖第三方）
+- 新增：STF 导出
+- 新增：工具 `plan_parse`（AI 可调）
+- 说明：只支持 DXF；不吃 DWG；不驱动 DIALux
+
+## 权限
+
+| 权限 | 用途 |
+|---|---|
+| `app/tools.expose-to-model` | 让 `plan_parse` 进模型循环（AI 可调） |
+| `app/resources.read` | 读用户指定的 DXF 文件 |
+| `app/process.spawn` | 调本机 Python 跑解析器与叠加图脚本 |
+
+## 安装
+
+本地安装（Hana 界面 → 扩展 → 安装本地 App，选本目录）。安装后需在界面确认一次权限。
+
+开发工作区：`D:\homework\optiflow-app`（独立 git 仓库）。两个小检验：
+
 ```
-
-Use `--archive /path/to/install.zip --json` to validate the final installation archive. Add `--smoke` when startup execution is part of the task: it starts a backend process and, for declared UI pages, an Electron runner. Static validation alone does not prove runtime behavior. UI packages use path-scoped relative assets and the App UI SDK.
-
-## Startup arguments
-
-This App declares no startup arguments. Add static `contributes.cliFlags` entries only when startup-time configuration is necessary; then start Hana with `hana serve -- --app.<id>.<flag>=<value>`.
-
-## Install
-
-1. Use Hana Builder to import this local directory into an isolated development project.
-2. Complete App Manager's review and read the actual installation result.
-3. For production installation, give the validated package or local directory to App Manager. The manifest id is `optiflow-plan-import`.
-
-## After you edit
-
-Build changed sources, then explicitly reload through Builder or App Manager. Local-directory installs retain their source for reload. New permission requests require review; read the resulting state before continuing. Keep the source project separate from the disposable development environment.
-
-## How the starter tool runs
-
-The starter tool uses the declared name, without an automatic host prefix. The manifest requests `app/tools.expose-to-model`; after approval, enable the App for the intended Agent. Discover the current tool schema before calling it. The Agent's tool discovery mode determines whether the tool is listed directly or found through deferred discovery.
-
-The full contract is in `APPS.md` / `APPS_EN.md`.
+node tests/parse_test.mjs      # 摘要与四项基准值
+node tests/outputs_test.mjs    # 叠加图与 STF
+```
