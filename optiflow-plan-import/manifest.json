@@ -1,0 +1,36 @@
+{
+  "manifestVersion": 2,
+  "id": "optiflow-plan-import",
+  "name": "光枢 · 图纸导入",
+  "version": "0.1.0",
+  "entry": "index.js",
+  "capabilities": [
+    "app/tools.expose-to-model",
+    "app/resources.read",
+    "app/process.spawn"
+  ],
+  "contributes": {
+    "cards": [
+      {
+        "id": "panel",
+        "title": "光枢图纸助手",
+        "route": "/panel.html",
+        "face": {
+          "image": "assets/cover.svg"
+        }
+      }
+    ],
+    "ui": {
+      "messageActions": [
+        {
+          "id": "parse-plan",
+          "title": "解析这张图纸",
+          "messages": "assistant",
+          "toolName": "plan_parse"
+        }
+      ]
+    }
+  },
+  "icon": "assets/icon.svg",
+  "minAppVersion": "1.0.11-beta"
+}

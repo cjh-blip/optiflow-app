@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="光枢图纸助手">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a332c"/>
+      <stop offset="1" stop-color="#1e1a16"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 骨架：深色圆角方块（20% 圆角），不随内容变化 -->
+  <rect width="256" height="256" rx="51" fill="url(#bg)"/>
+
+  <!-- 符号：带凹缺的平面轮廓（单色暖白，占约 60%） -->
+  <g fill="none" stroke="#fdfaf6" stroke-width="11" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M64 186 V 82 a 10 10 0 0 1 10 -10 H 186 a 10 10 0 0 1 10 10 V 128
+             h -34 v 34 h 34 v 24 a 10 10 0 0 1 -10 10 H 74 a 10 10 0 0 1 -10 -10 Z"/>
+  </g>
+  <!-- 中心一道光束标记：仍是同一个意象（光打在平面上） -->
+  <path d="M128 96 v 52" stroke="#fdfaf6" stroke-width="11" stroke-linecap="round" opacity="0.55"/>
+  <circle cx="128" cy="96" r="7" fill="#fdfaf6"/>
+</svg>
