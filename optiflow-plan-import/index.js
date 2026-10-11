@@ -103,5 +103,50 @@ export default defineApp(async (sdk) => {
       return c.json({ ok: true, path: out, bytes: Buffer.byteLength(built.text, "utf8"),
                       nr_points: built.nr_points, nr_lums: built.nr_lums, room: built.room?.name ?? null });
     }));
+
+    /* 第③段：从 IR 生成 DIALux 输入（家具模型 + 合并网格 + 落位计划）。
+       用的就是本链已验证的那两个生成器，不重写。 */
+    app.post("/inputs", wrap(async (c) => {
+      const b = await c.req.json().catch(() => ({}));
+      if (!b?.dxf) return c.json({ ok: false, error: "缺少 dxf 路径" }, 400);
+      const p = await parseTo(b);
+      if (!p.ok) return c.json({ ok: false, error: p.error || "解析失败" });
+      const outDir = path.join(sdk.dataDir, "furniture");
+      await mkdir(outDir, { recursive: true });
+      const mk = path.join(HERE, "make_all_furniture.py");
+      const cb = path.join(HERE, "make_combined_mesh.py");
+      const combined = path.join(outDir, "combined.3ds");
+      const r1 = await run(PY, [mk, p.ir_path, outDir], { env: cleanEnv(), timeout: 180000 });
+      const r2 = await run(PY, [cb, p.ir_path, combined], { env: cleanEnv(), timeout: 180000 });
+      if (r1.code !== 0 || r2.code !== 0) {
+        return c.json({ ok: false, error: (r1.stderr || r2.stderr || "模型生成失败").slice(-400) });
+      }
+      const manifestPath = path.join(outDir, "cad_items_manifest.json");
+      let manifest = null;
+      try { manifest = JSON.parse(await readFile(manifestPath, "utf8")); } catch { /* 保留 null */ }
+      const n = manifest?.items?.length ?? 0;
+      return c.json({ ok: true, dir: outDir, models: n, combined,
+                      placement: manifestPath, adopt_rule: `采用 ${b?.adopt ?? "本链规则"}` });
+    }));
+    /* 第⑤段：从 DIALux 报告 PDF 抽数 → 渲染我们的报告（Mrite 式：先结构化、再套模板） */
+    app.post("/report", wrap(async (c) => {
+      const b = await c.req.json().catch(() => ({}));
+      if (!b?.pdf) return c.json({ ok: false, error: "缺少 pdf 路径" }, 400);
+      const outDir = path.join(sdk.dataDir, "report");
+      await mkdir(outDir, { recursive: true });
+      const html = path.join(outDir, "report.html");
+      const js = path.join(outDir, "report.json");
+      const r = await run(PY, [path.join(HERE, "report.py"), "--pdf", String(b.pdf),
+                               "--out-html", html, "--out-json", js],
+                          { env: cleanEnv(), timeout: 900000 });
+      if (r.code !== 0) {
+        let why = (r.stderr || r.stdout || "抽数失败").slice(-400);
+        try { const o = JSON.parse(r.stdout.trim().split(/\r?\n/).pop() || "null"); if (o?.error) why = o.error; } catch { /* 保留 */ }
+        return c.json({ ok: false, error: why }, 500);
+      }
+      let values = null;
+      try { values = JSON.parse(await readFile(js, "utf8")); } catch { /* 保留 null */ }
+      return c.json({ ok: true, html, json: js, values, pages: values?.pages ?? null });
+    }));
   });
 });
