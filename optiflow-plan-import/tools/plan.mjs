@@ -12,6 +12,23 @@ export const PY = "D:\\dev\\anaconda3\\python.exe";
 export const CONFIG = path.join(HERE, "parse_config.json");
 export const DEFAULT_CEIL_H = 4.0;
 export const PROXY_KEYS = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"];
+/* 宿主（Electron 类）常自带一个 Python 并把 PYTHONHOME/PYTHONPATH 传下去；
+   子进程继承到这些就会找不到自己的 site-packages（真机实测：ezdxf 报 ModuleNotFoundError）。
+   对策：**不靠继承，显式构造**——剥掉污染项，把解释器自己的搜索路径直接写进去。 */
+export const POISON_KEYS = ["PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONNOUSERSITE"];
+
+export function childEnv(extra = {}) {
+  const env = { ...process.env };
+  for (const k of [...PROXY_KEYS, ...POISON_KEYS]) delete env[k];
+  const prefix = path.dirname(PY);                                  // 例：D:\dev\anaconda3
+  env.PYTHONPATH = [path.join(prefix, "Lib", "site-packages"), REPO, path.join(REPO, "src")].join(";");
+  env.PATH = [prefix, path.join(prefix, "Library", "bin"), path.join(prefix, "Scripts"),
+              "C:\\Windows\\System32", "C:\\Windows", env.PATH || ""].filter(Boolean).join(";");
+  env.PYTHONIOENCODING = "utf-8";
+  env.PYTHONUTF8 = "1";
+  env.SystemRoot = env.SystemRoot || "C:\\Windows";
+  return { ...env, ...extra };
+}
 
 /* 范围裁剪：本链「只做桌子 + 白板」，排除 9 件柜/架/靠墙件。
    证据来源：208 布局图的 MTEXT 标注（「后门柜」）+ 逐件轮廓几何，2026-10-10 人工逐件读过；
@@ -105,8 +122,7 @@ export async function parsePlan({ dxfPath, dxfLumPath = null, outDir, ceilH = DE
   cfg.default_ceil_h = Number(ceilH) > 0 ? Number(ceilH) : DEFAULT_CEIL_H;
   await writeFile(cfgPath, JSON.stringify(cfg, null, 2), "utf8");
 
-  const env = { ...process.env };
-  for (const k of PROXY_KEYS) delete env[k];
+  const env = childEnv();
 
   const args = [path.join(REPO, "src", "main.py"), "--dwg", dxfPath];
   if (dxfLumPath) args.push("--dwg-lighting", dxfLumPath);   // 灯位来自第二张图

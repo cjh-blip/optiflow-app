@@ -3,14 +3,12 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
-import { parsePlan, summaryLine, buildStfFromIrPath, HERE, PY, PROXY_KEYS } from "./tools/plan.mjs";
+import { parsePlan, summaryLine, buildStfFromIrPath, childEnv, HERE, PY } from "./tools/plan.mjs";
 
 export const name = "optiflow-plan-import";
 
 function cleanEnv() {
-  const env = { ...process.env };
-  for (const k of PROXY_KEYS) delete env[k];
-  return env;
+  return childEnv();      // 显式构造：剥掉代理与 PYTHON* 污染，写入解释器自己的搜索路径
 }
 
 function run(cmd, args, opts = {}) {
