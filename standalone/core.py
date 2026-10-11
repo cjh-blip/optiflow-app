@@ -18,7 +18,34 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE / "tools"                     # 本包自带的工具副本（与 App 那份同源）
-REPO = Path(os.environ.get("GUANGSHU_REPO", r"D:\dev\dialux-compiler"))
+
+# ── 路径参数化（Mac 点名的打包前置）─────────────────────────────────
+# 解析优先级：**CLI 参数 > 环境变量 > 内置默认**。
+# CLI 入口（app.py）在 import 本模块**之前**把参数写进环境变量，所以这里读到的是最终值。
+# 打包版（PyInstaller）下 sys.executable 是 exe 本体，不能当解释器用 → 先找同目录的 python.exe，
+# 再退到 PATH 上的 python；若集成了解析器，把 GUANGSHU_REPO 指向包内目录即可。
+DEFAULT_REPO = r"D:\dev\dialux-compiler"
+
+
+def _resolve_repo() -> Path:
+    return Path(os.environ.get("GUANGSHU_REPO") or DEFAULT_REPO)
+
+
+def _resolve_python() -> str:
+    env = os.environ.get("GUANGSHU_PY")
+    if env:
+        return env
+    if getattr(sys, "frozen", False):
+        for cand in (Path(sys.executable).with_name("python.exe"),
+                     Path(sys.executable).parent / "runtime" / "python.exe"):
+            if cand.exists():
+                return str(cand)
+        return "python"                      # 交给 PATH
+    return sys.executable                    # 开发态：就用自己这个解释器
+
+
+REPO = _resolve_repo()
+PY = _resolve_python()
 CONFIG = TOOLS / "parse_config.json"
 DEFAULT_CEIL_H = 4.0
 PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
@@ -30,9 +57,12 @@ EXCLUDED_LINEARC = {"001", "002", "003", "006", "012", "014", "016", "018", "021
 
 def child_env() -> dict:
     """显式构造子进程环境：剥掉代理与 PYTHON* 污染，写入解释器自己的搜索路径。
-    （真机实测：宿主做了 Python 隔离时，ezdxf 会报 ModuleNotFoundError）"""
+    （真机实测：宿主做了 Python 隔离时，ezdxf 会报 ModuleNotFoundError）
+    打包版可用 GUANGSHU_NO_ENV_INJECT=1 跳过路径注入（包内不需要改 PYTHONPATH）。"""
     env = {k: v for k, v in os.environ.items() if k not in PROXY_KEYS + POISON_KEYS}
-    prefix = Path(sys.executable).parent
+    if os.environ.get("GUANGSHU_NO_ENV_INJECT") == "1":
+        return env
+    prefix = Path(PY).parent if getattr(sys, "frozen", False) else Path(sys.executable).parent
     sites = [str(prefix / "Lib" / "site-packages")]
     for base in (os.environ.get("APPDATA"), str(Path.home() / "AppData" / "Roaming")):
         if not base:
@@ -67,7 +97,12 @@ def run_parser(dxf: str, dxf_lum: str | None, out_json: Path, ceil_h: float = DE
     cfg_path = out_json.with_name(out_json.stem + "_cfg.json")
     cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    args = [sys.executable, str(REPO / "src" / "main.py"), "--dwg", dxf]
+    main_py = REPO / "src" / "main.py"
+    if not main_py.exists():
+        return {"ok": False,
+                "error": f"找不到解析器入口：{main_py}。\n"
+                         f"请用 --repo 或环境变量 GUANGSHU_REPO 指向 dialux-compiler 仓库"}
+    args = [PY, str(main_py), "--dwg", dxf]
     if dxf_lum:
         args += ["--dwg-lighting", dxf_lum]
     args += ["--config", str(cfg_path), "--out", str(out_json), "--format", "ir"]
@@ -188,8 +223,8 @@ def make_inputs(ir_path: str, out_dir: Path) -> dict:
 
     furn_dir = out_dir / "furniture"
     furn_dir.mkdir(parents=True, exist_ok=True)
-    r1 = _run([sys.executable, str(TOOLS / "make_all_furniture.py"), ir_path, str(furn_dir)])
-    r2 = _run([sys.executable, str(TOOLS / "make_combined_mesh.py"), ir_path, str(furn_dir / "combined.3ds")])
+    r1 = _run([PY, str(TOOLS / "make_all_furniture.py"), ir_path, str(furn_dir)])
+    r2 = _run([PY, str(TOOLS / "make_combined_mesh.py"), ir_path, str(furn_dir / "combined.3ds")])
     manifest = None
     mp = furn_dir / "cad_items_manifest.json"
     if mp.exists():
@@ -202,7 +237,7 @@ def make_inputs(ir_path: str, out_dir: Path) -> dict:
 
 def make_overlay(dxf: str, ir_path: str, out_svg: Path, dxf_lum: str | None = None) -> dict:
     out_svg.parent.mkdir(parents=True, exist_ok=True)
-    args = [sys.executable, str(TOOLS / "overlay.py"), "--dxf", dxf, "--ir", ir_path, "--out", str(out_svg)]
+    args = [PY, str(TOOLS / "overlay.py"), "--dxf", dxf, "--ir", ir_path, "--out", str(out_svg)]
     if dxf_lum:
         args += ["--lum", dxf_lum]
     r = _run(args)
@@ -219,7 +254,7 @@ def make_overlay(dxf: str, ir_path: str, out_svg: Path, dxf_lum: str | None = No
 # ── ⑤ 抽数与报告 ─────────────────────────────────────────────────
 def extract_report(pdf: str, out_html: Path, out_json: Path) -> dict:
     out_html.parent.mkdir(parents=True, exist_ok=True)
-    r = _run([sys.executable, str(TOOLS / "report.py"), "--pdf", pdf,
+    r = _run([PY, str(TOOLS / "report.py"), "--pdf", pdf,
               "--out-html", str(out_html), "--out-json", str(out_json)])
     if not out_json.exists():
         return {"ok": False, "error": (r["err"] or r["out"] or "抽数失败").strip()[-400:]}

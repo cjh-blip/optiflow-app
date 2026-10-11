@@ -9,8 +9,10 @@ import { fileURLToPath } from "node:url";
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const APP_ROOT = path.resolve(HERE, "..");
-export const REPO = "D:\\dev\\dialux-compiler";
-export const PY = "D:\\dev\\anaconda3\\python.exe";
+/* 路径参数化（Mac 点名的打包前置）：**环境变量 > 内置默认**。
+   App 里无法传 CLI 参数，所以走环境变量；打包时改这里或注入环境即可。 */
+export const REPO = process.env.GUANGSHU_REPO || "D:\\dev\\dialux-compiler";
+export const PY = process.env.GUANGSHU_PY || "D:\\dev\\anaconda3\\python.exe";
 export const CONFIG = path.join(HERE, "parse_config.json");
 export const DEFAULT_CEIL_H = 4.0;
 export const PROXY_KEYS = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"];
@@ -22,6 +24,10 @@ export const POISON_KEYS = ["PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHON
 export function childEnv(extra = {}) {
   const env = { ...process.env };
   for (const k of [...PROXY_KEYS, ...POISON_KEYS]) delete env[k];
+  // 打包版跳过路径注入（包内不需要改 PYTHONPATH）
+  if (process.env.GUANGSHU_NO_ENV_INJECT === "1") {
+    return { ...env, ...extra };
+  }
   const prefix = path.dirname(PY);                                  // 例：D:\dev\anaconda3
 
   /* 关键：ezdxf 装在 **user-site**（%APPDATA%\Python\Python311\site-packages），

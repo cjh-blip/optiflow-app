@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import mimetypes
+import os
 import sys
 import threading
 import webbrowser
@@ -21,6 +22,24 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+
+
+def _prescan_env():
+    """在 import core **之前**把 --repo/--python 写进环境变量。
+    core 在 import 时解析路径，所以顺序不能反。"""
+    argv = sys.argv[1:]
+    for i, a in enumerate(argv):
+        if a == "--repo" and i + 1 < len(argv):
+            os.environ["GUANGSHU_REPO"] = argv[i + 1]
+        elif a == "--python" and i + 1 < len(argv):
+            os.environ["GUANGSHU_PY"] = argv[i + 1]
+        elif a.startswith("--repo="):
+            os.environ["GUANGSHU_REPO"] = a.split("=", 1)[1]
+        elif a.startswith("--python="):
+            os.environ["GUANGSHU_PY"] = a.split("=", 1)[1]
+
+
+_prescan_env()
 import core  # noqa: E402
 
 WORK = HERE / "work"          # 所有产物落这里（独立版不写别处）
@@ -120,7 +139,17 @@ def main() -> int:
     ap.add_argument("--pdf")
     ap.add_argument("--out", default=str(WORK))
     ap.add_argument("--ceil-h", type=float, default=core.DEFAULT_CEIL_H)
+    ap.add_argument("--repo", help="dialux-compiler 仓库路径（也可用环境变量 GUANGSHU_REPO）")
+    ap.add_argument("--python", help="跑解析器用的 Python（也可用环境变量 GUANGSHU_PY）")
     a = ap.parse_args()
+
+    # 再写一次（_prescan_env 已保证 import 前生效；这里箭 argparse 的默认/别名路径也覆盖上）
+    if a.repo:
+        os.environ["GUANGSHU_REPO"] = a.repo
+        core.REPO = Path(a.repo)
+    if a.python:
+        os.environ["GUANGSHU_PY"] = a.python
+        core.PY = a.python
 
     if a.cli:                                                   # 纯命令行：不碰界面
         if not a.dxf:

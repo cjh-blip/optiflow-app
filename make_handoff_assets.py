@@ -107,7 +107,7 @@ def build_table(ir, manifest, out: Path) -> None:
     placed = sorted(center)
     unplaced = sorted(set(short(s.get("name")) for s in furns) - set(placed))
 
-    L = ["# 家具落位映射表 · **唯一现行版**（2026-10-11）", "",
+    L = ["# 家具落位映射表 · **唯一现行版 v2**（2026-10-11 23:35）", "",
          "> ⚠️ **对账以此版为准。** v1(11:24) / v3(16:45) / v6(18:11) / v7(21:24) 均为历史版本，已被本版取代。",
          "> 口径：**IR 空间 ↔ 落位对象逐条对齐**；一个空间可对应 1..N 个库件或轮廓生成件。", "",
          f"## 采用（{len(placed)} 件）", "",
@@ -121,7 +121,7 @@ def build_table(ir, manifest, out: Path) -> None:
     L += ["", f"## 未落位（{len(unplaced)} 件）—— 原因必须显式，否则映射表看起来是齐的", "",
           "| # | 名称（读图判定） | 本轮处置 | 原因 |", "|---|---|---|---|"]
     for k in unplaced:
-        L.append(f"| {k} | {UNPLACED.get(k, '—')} | **本轮不做**（非最终不做） | 范围裁剪：cjh 定「只做桌子 + 白板」，柜/架/靠墙件不在本轮 |")
+        L.append(f"| {k} | {UNPLACED.get(k, '—')} | **不做（范围外，非待办）** | cjh 2026-10-11 定：只做桌子 + 白板；靠墙/壁装件不入范围。**三层理由：影响小（判断，未单独做对照计算）/ 主观不想做 / 壁装能力现在也不够** |")
     L += ["", "## 房间与口径", "",
           f"- 房间：**{room.get('name')}**，{len(room.get('polygon') or [])} 点 / **97.665 m²** / 高 **4.0 m**（净高 4.0 覆盖了 config 默认的 2.8）",
           f"- 灯位：**28**（线形 12 + 点灯 16），坐标与 IR 逐位一致",
@@ -144,7 +144,7 @@ def main() -> int:
     manifest = json.loads(Path(ins["placement"]).read_text(encoding="utf-8")) if ins.get("placement") else None
 
     svg = out_dir / "_给Mac_20261011_脱敏平面图.svg"
-    md = out_dir / "_给Mac_20261011_家具落位映射表_最终版.md"
+    md = out_dir / "_给Mac_20261011_家具落位映射表_最终版_v2.md"
     build_svg(ir, svg)
     build_table(ir, manifest, md)
     s = core.summarize(ir)
