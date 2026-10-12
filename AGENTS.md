@@ -11,11 +11,16 @@
 ## 怎么跑
 
 ```bash
-# 独立版 · 图形界面（会自己开浏览器）
-python standalone/app.py
+# 交付形态 · exe（Windows 原生窗口，不依赖 Python / 浏览器 / 联网）
+powershell -ExecutionPolicy Bypass -File build_exe.ps1           # 打包 → dist\光枢图纸导入\光枢图纸导入.exe
+powershell -ExecutionPolicy Bypass -File make_exe_delivery.ps1    # 出交付 zip → dist\_交付\
 
-# 独立版 · 命令行一条龙（交付主路径）
+# 开发态 · 命令行一条龙（判断逻辑有没有跑歪就用这个）
 python standalone/app.py --cli --dxf <布局图.dxf> --dxf-lum <灯具图.dxf> [--pdf <报告.pdf>] --out <目录>
+
+# 开发态 · 图形界面（两种壳，同一份 core）
+python standalone/app.py          # 网页壳：本地服务 + 浏览器。EXE 不走这条，但保留着
+python standalone/app_tk.py       # 原生窗口壳 —— exe 双击走的就是它
 
 # 小检验（三个，缺样本会显式 SKIP 并非 0 退出）
 node tests/parse_test.mjs && node tests/outputs_test.mjs && node tests/report_test.mjs
@@ -27,18 +32,24 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 ## 技术栈与依赖
 
 - 核心 **Python 3.11**（本机 `D:\dev\anaconda3\python.exe`）+ `ezdxf`（解析器要）+ `PyMuPDF`/`pypdf`（读报告）
+- **打包环境**：`.exe-env\`（独立 venv，只装必需包：pymupdf / pypdf / ezdxf / pandas / openpyxl / jsonschema / shapely / **pillow** / pyinstaller）。
+  ⚠️ **别用 anaconda 直接打包** —— PyInstaller 会顺着它把所有东西拖进去（连 torch/dask 都试），且 PyQt6/PySide6 互斥会直接中止。
+- 窗口壳：**tkinter**（标准库）。核对图在窗口里是 PNG（`tools/overlay_png.py`，几何仍复用 `overlay.py`）。
+  ⚠️ **不要再用 pywebview** —— 它靠 pythonnet/.NET，打包后 `Failed to resolve Python.Runtime.Loader.Initialize`，已彻底移除。
 - Hana App 外壳：Node（官方 v2 App 脚手架，`manifestVersion: 2`）
-- **解析器仓库**是外部依赖：`D:\dev\dialux-compiler`（可用环境变量 `GUANGSHU_REPO` 覆盖）
-- 零第三方 Web 依赖：独立版界面走 Python 自带 `http.server`
+- **解析器仓库**是外部依赖：`D:\dev\dialux-compiler`（开发态可用 `GUANGSHU_REPO` 覆盖；**打包版已把 `src/` 收进包内 `parser/`**）
+- 网页壳零第三方 Web 依赖（Python 自带 `http.server`）；**exe 不走 HTTP**（无端口、无代理、无浏览器）
 
 ## 目录与约定
 
 | 位置 | 放什么 |
 |---|---|
-| `standalone/` | 独立版：`core.py`（**唯一一份核心逻辑**）、`app.py`（本地服务 + CLI）、`ui.html` |
+| `standalone/` | 两种壳共用的那份核心与资源：`core.py`（**唯一一份核心逻辑**）、`app.py`（网页壳 + CLI + `--tool` 子任务分发）、`app_tk.py`（**exe 的原生窗口壳**）、`ui.html`、`samples/`（示例图纸，随包）、`tools/`（`overlay.py` 出 SVG / `overlay_png.py` 出 PNG / `report.py` / `make_*.py`）、`_pyi_runtime_hook.py`（打包后启动即写日志） |
 | `optiflow-plan-import/` | Hana App（`manifest.json` / `index.js` / `ui/` / `tools/`） |
 | `tests/` | 三个小检验（放仓库根，**不放 App 目录** —— 打包器不支持排除） |
-| `*.md` | `逻辑链合同_v0.1.md`（五段契约）、`交付单_v0.1.md`（逐条验收）、`dev-state.md`（状态） |
+| `dist/` | 打包产物（`.gitignore` 内）：`光枢图纸导入\` 原始目录、`_交付\` 交付 zip |
+| `build_exe.ps1` / `make_exe_delivery.ps1` | 打包 / 出交付包（均需 UTF-8 **带 BOM**，否则 PowerShell 5.1 按 GBK 读会把中文行解析炸） |
+| `*.md` | `逻辑链合同_v0.1.md`（五段契约）、`交付单_v0.1.md`（逐条验收）、`dev-state.md`（状态）、`exe_使用说明.txt`（随交付件给用户） |
 
 **两份 `tools/` 同源**（App 一份、standalone 一份），改一处要同步另一处。
 
@@ -56,6 +67,7 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 ## 当前状态与下一步
 
 - 逻辑链**闭合**：① 识别 ② 校验 ③ 生成输入 ④ DIALux（人工 SOP）⑤ 抽数出报告 —— ①~③⑤ 都在软件里
-- **独立版实测通过**（CLI + HTTP API + 界面）；**Hana App 运行时仍未验**（重装后 RPC 断，需用户在界面重载）
-- 下一步：**PyInstaller 打包 exe**（要把解析器一起收进去 → 真独立）；找一台无开发环境的机器验一次
+- **交付完成（2026-10-12）**：exe 已交付给老师（`光枢图纸导入_v0.1_win64.zip`，66.0 MB）。形态 = **原生窗口**（tkinter），双击即开，不依赖 Python/浏览器/联网
+  - **真机验收（cjh 亲手跑通，冻结产物）**：房间 17 点 / 97.665 m² / 高 4.0 m｜家具候选 22（采用 13，排除 9）｜灯位 28（线 12 + 点 16）｜完整性 6/6 ✓ + 叠加核对图渲染正确
+- 下一步：交付后队列（脱敏 → Mac 复扫 → 开仓推送 → 报表目标值 ≥500→≥750 一致化 → 加眩光页）
 - 未决：价格（等选型表）、UGR 的值（DIALux 算了但报告无标签）、DWG→DXF

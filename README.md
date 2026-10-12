@@ -6,8 +6,9 @@
 
 | 形态 | 给谁 | 依赖 |
 |---|---|---|
-| **独立版**（`standalone/`） | 交付/别人用 | 只要 Python（**不要 Hana、不要 Node**） |
-| **Hana App**（`optiflow-plan-import/`） | 自己开发时顺手用 | Hana |
+| **exe**（`dist\光枢图纸导入\`）| **交付/别人用** | **什么都不用装**：Windows 原生窗口（tkinter），双击即开，不依赖 Python / Node / 浏览器 / 联网 |
+| 开发态（`standalone/`）| 自己改的时候 | 本机 Python + 解析器仓库 |
+| **Hana App**（`optiflow-plan-import/`）| 开发时顺手用 | Hana |
 
 ## 它做什么（五段）
 
@@ -19,15 +20,20 @@
 ⑤ 出报告     从 DIALux 报告抽 10 项数 → 套模板渲染（Mrite 式）
 ```
 
-## 独立版怎么用
+## 怎么用
+
+**交付形态（exe）**：解压 → 双击「光枢图纸导入.exe」→ 填两张 DXF 路径 →「一条龙（解析 + 核对 + 输入）」。
+软件里自带两张示例图纸，点「填入示例路径」即可复现下面的数字。
+
+**从源码跑**（开发态）：
 
 ```bash
-python standalone/app.py                 # 起本地服务 + 自动开浏览器（默认 8790）
+python standalone/app_tk.py              # 原生窗口壳（exe 走的就是它）
+python standalone/app.py                 # 网页壳（保留可用）
 python standalone/app.py --cli --dxf 布局图.dxf --dxf-lum 灯具图.dxf --out out/
 ```
 
-界面里：填两张 DXF 路径 → 「解析」→「叠加核对」→「生成 DIALux 输入」；
-有 DIALux 报告 PDF 就再点「抽数出报告」。
+**重新打包**：`build_exe.ps1` → `make_exe_delivery.ps1`（需先建好 `.exe-env`，见 `AGENTS.md`）
 
 ## 实测基准（用来判断有没有跑歪）
 
@@ -35,7 +41,7 @@ python standalone/app.py --cli --dxf 布局图.dxf --dxf-lum 灯具图.dxf --out
 房间 17 点 / 97.665 m² / 高 4.0 m
 家具候选 22 件（采用 13：排除 9 件柜/架）
 灯位 28 个（线形 12 + 点 16）
-计算结果：平均 825 lx（≥500 达标）／U₀ 0.40（≥0.60 未达标）／LPD 13.53 W/m²／能耗 3271 kWh/a
+计算结果：平均 825 lx（**判据 ≥750，达标**；⚠️ 工具内置报表目标值仍是 ≥500，**待一致化**）／U₀ 0.40（≥0.60 未达标）／LPD 13.53 W/m²／能耗 3271 kWh/a
 ```
 
 ## 小检验
@@ -56,7 +62,7 @@ node tests/report_test.mjs     # 输入生成与报告抽数（15 项）
 
 ## 已知边界
 
-- 只吃 **DXF**（不吃 DWG）；解析器是外部仓库依赖
+- 只吃 **DXF**（不吃 DWG）；开发态靠解析器仓库，**exe 已把解析器收进包内**
 - **UGR 已计算但报告无带标签值**；价格待选型表
 - DIALux 那一段（第④段）**仍是人工操作**，不属自动化
-- **打包成 exe 尚未做**（当前独立版仍需本机 Python）
+- exe **已完成并交付（2026-10-12）**：`dist\_交付\光枢图纸导入_v0.1_win64.zip`（66.0 MB）

@@ -17,14 +17,55 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-TOOLS = HERE / "tools"                     # 本包自带的工具副本（与 App 那份同源）
+FROZEN = bool(getattr(sys, "frozen", False))                        # PyInstaller 打包后为 True
+BUNDLE = Path(getattr(sys, "_MEIPASS", HERE)) if FROZEN else HERE   # 打包后资源解包目录
+TOOLS = BUNDLE / "tools"                     # 本包自带的工具副本（与 App 那份同源）
+
+SAMPLES = BUNDLE / "samples"               # 示例图纸（随包携带，界面“填入示例路径”用它）
+
+
+def _writable_base(name: str = "Guangshu") -> Path:
+    """挑一个「真的能写」的目录当工作根。
+
+    为什么不能写死 %LOCALAPPDATA%：真机实测踩到过——那个目录一旦被别的身份
+    创建过（带着别人的 ACL），正常用户反而写不进去，程序第一步建目录就崩。
+    所以逐个候选试写，谁都写不了就退到系统临时目录。"""
+    if not FROZEN:
+        return HERE                                   # 开发态：维持原样，产物落本目录/work
+    import tempfile
+    cands = [Path(os.environ.get("LOCALAPPDATA") or Path.home()),
+             Path(os.environ.get("APPDATA") or Path.home()),
+             Path(tempfile.gettempdir())]
+    for base in cands:
+        d = base / name
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+            probe = d / ".write_probe"
+            probe.write_text("x", encoding="utf-8")
+            probe.unlink()
+            return d
+        except OSError:
+            continue
+    import tempfile as _t
+    return Path(_t.gettempdir()) / name
+
+
+BASE = _writable_base()
+WORK = BASE / "work"                              # 两种壳（网页版 / 原生窗口版）共用同一个产物目录
+
+
+def sample_paths() -> dict:
+    """示例图纸路径：随包的优先；开发态若没有，退到本机解析器仓库里那两张。"""
+    a, b = SAMPLES / "布局图.dxf", SAMPLES / "灯具图.dxf"
+    if not a.exists():
+        dev = Path(r"D:\dev\dialux-compiler\build\_cache\dwg_converted")
+        a, b = dev / "布局图.dxf", dev / "灯具图.dxf"
+    return {"ok": a.exists(), "dxf": str(a), "dxf_lum": str(b) if b.exists() else None}
+
 
 # ── 路径参数化（Mac 点名的打包前置）─────────────────────────────────
-# 解析优先级：**CLI 参数 > 环境变量 > 内置默认**。
-# CLI 入口（app.py）在 import 本模块**之前**把参数写进环境变量，所以这里读到的是最终值。
-# 打包版（PyInstaller）下 sys.executable 是 exe 本体，不能当解释器用 → 先找同目录的 python.exe，
-# 再退到 PATH 上的 python；若集成了解析器，把 GUANGSHU_REPO 指向包内目录即可。
-DEFAULT_REPO = r"D:\dev\dialux-compiler"
+# 打包版把解析器仓库集成在包内（parser/），开发态指本机那份。
+DEFAULT_REPO = str(BUNDLE / "parser") if FROZEN else r"D:\dev\dialux-compiler"
 
 
 def _resolve_repo() -> Path:
@@ -35,13 +76,8 @@ def _resolve_python() -> str:
     env = os.environ.get("GUANGSHU_PY")
     if env:
         return env
-    if getattr(sys, "frozen", False):
-        for cand in (Path(sys.executable).with_name("python.exe"),
-                     Path(sys.executable).parent / "runtime" / "python.exe"):
-            if cand.exists():
-                return str(cand)
-        return "python"                      # 交给 PATH
-    return sys.executable                    # 开发态：就用自己这个解释器
+    # 打包版：子任务由 exe 自己跑（--tool 分发），所以解释器就是 exe 自己
+    return sys.executable
 
 
 REPO = _resolve_repo()
@@ -60,7 +96,21 @@ def child_env() -> dict:
     （真机实测：宿主做了 Python 隔离时，ezdxf 会报 ModuleNotFoundError）
     打包版可用 GUANGSHU_NO_ENV_INJECT=1 跳过路径注入（包内不需要改 PYTHONPATH）。"""
     env = {k: v for k, v in os.environ.items() if k not in PROXY_KEYS + POISON_KEYS}
-    if os.environ.get("GUANGSHU_NO_ENV_INJECT") == "1":
+    if FROZEN or os.environ.get("GUANGSHU_NO_ENV_INJECT") == "1":
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUTF8"] = "1"
+        if FROZEN:
+            # 子进程的「家目录」指到我们自己的可写目录。
+            # 原因：ezdxf 会把字体缓存写到 Path.home()/.cache/ezdxf/，而那个位置
+            # 可能被别的账号/别的身份占过（带着别人的 ACL），正常用户反而 stat 不了，
+            # import 当场就崩（真机实测：PermissionError: .cache\ezdxf\font_manager_cache.json）。
+            # 换掉 USERPROFILE/HOME，ezdxf 就写到我们自己的目录里，不再碰别人的残留。
+            env["USERPROFILE"] = str(BASE)
+            env["HOME"] = str(BASE)
+            try:
+                (BASE / ".cache").mkdir(parents=True, exist_ok=True)
+            except OSError:
+                pass
         return env
     prefix = Path(PY).parent if getattr(sys, "frozen", False) else Path(sys.executable).parent
     sites = [str(prefix / "Lib" / "site-packages")]
@@ -83,9 +133,18 @@ def child_env() -> dict:
     return env
 
 
+def _script_cmd(rel: str, args: list) -> list:
+    """脚本调用：打包版统一走 exe 自己的 --tool 分发（不依赖外部 Python）；开发态直接跑 .py。
+    rel 是相对包目录的路径，如 'tools/overlay.py'、'parser/src/main.py'；绝对路径也接。"""
+    if FROZEN:
+        return [PY, "--tool", str(rel), *args]
+    return [PY, str(BUNDLE / rel), *args]
+
+
 def _run(args, timeout=900) -> dict:
+    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}      # CREATE_NO_WINDOW：窗口版不闪黑框
     p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       env=child_env(), timeout=timeout)
+                       env=child_env(), timeout=timeout, **kw)
     return {"code": p.returncode, "out": p.stdout or "", "err": p.stderr or ""}
 
 
@@ -102,7 +161,11 @@ def run_parser(dxf: str, dxf_lum: str | None, out_json: Path, ceil_h: float = DE
         return {"ok": False,
                 "error": f"找不到解析器入口：{main_py}。\n"
                          f"请用 --repo 或环境变量 GUANGSHU_REPO 指向 dialux-compiler 仓库"}
-    args = [PY, str(main_py), "--dwg", dxf]
+    try:
+        rel = str(Path(main_py).relative_to(BUNDLE))
+    except ValueError:
+        rel = str(main_py)
+    args = _script_cmd(rel, ["--dwg", dxf])
     if dxf_lum:
         args += ["--dwg-lighting", dxf_lum]
     args += ["--config", str(cfg_path), "--out", str(out_json), "--format", "ir"]
@@ -223,8 +286,8 @@ def make_inputs(ir_path: str, out_dir: Path) -> dict:
 
     furn_dir = out_dir / "furniture"
     furn_dir.mkdir(parents=True, exist_ok=True)
-    r1 = _run([PY, str(TOOLS / "make_all_furniture.py"), ir_path, str(furn_dir)])
-    r2 = _run([PY, str(TOOLS / "make_combined_mesh.py"), ir_path, str(furn_dir / "combined.3ds")])
+    r1 = _run(_script_cmd("tools/make_all_furniture.py", [ir_path, str(furn_dir)]))
+    r2 = _run(_script_cmd("tools/make_combined_mesh.py", [ir_path, str(furn_dir / "combined.3ds")]))
     manifest = None
     mp = furn_dir / "cad_items_manifest.json"
     if mp.exists():
@@ -235,9 +298,22 @@ def make_inputs(ir_path: str, out_dir: Path) -> dict:
             "error": (r1["err"] or r2["err"]).strip()[-300:] if (r1["code"] or r2["code"]) else None}
 
 
+def make_overlay_png(dxf: str, ir_path: str, out_png: Path, dxf_lum: str | None = None) -> dict:
+    """核对图的 PNG 版（原生窗口用；网页版仍走 make_overlay 出 SVG）。几何计算复用 overlay.py。"""
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    args = _script_cmd("tools/overlay_png.py",
+                       ["--dxf", dxf, "--ir", ir_path, "--out", str(out_png)])
+    if dxf_lum:
+        args += ["--lum", dxf_lum]
+    r = _run(args)
+    if not out_png.exists():
+        return {"ok": False, "error": (r["err"] or r["out"] or "overlay_png 生成失败").strip()[-300:]}
+    return {"ok": True, "path": str(out_png)}
+
+
 def make_overlay(dxf: str, ir_path: str, out_svg: Path, dxf_lum: str | None = None) -> dict:
     out_svg.parent.mkdir(parents=True, exist_ok=True)
-    args = [PY, str(TOOLS / "overlay.py"), "--dxf", dxf, "--ir", ir_path, "--out", str(out_svg)]
+    args = _script_cmd("tools/overlay.py", ["--dxf", dxf, "--ir", ir_path, "--out", str(out_svg)])
     if dxf_lum:
         args += ["--lum", dxf_lum]
     r = _run(args)
@@ -254,8 +330,8 @@ def make_overlay(dxf: str, ir_path: str, out_svg: Path, dxf_lum: str | None = No
 # ── ⑤ 抽数与报告 ─────────────────────────────────────────────────
 def extract_report(pdf: str, out_html: Path, out_json: Path) -> dict:
     out_html.parent.mkdir(parents=True, exist_ok=True)
-    r = _run([PY, str(TOOLS / "report.py"), "--pdf", pdf,
-              "--out-html", str(out_html), "--out-json", str(out_json)])
+    r = _run(_script_cmd("tools/report.py", ["--pdf", pdf,
+                                             "--out-html", str(out_html), "--out-json", str(out_json)]))
     if not out_json.exists():
         return {"ok": False, "error": (r["err"] or r["out"] or "抽数失败").strip()[-400:]}
     return {"ok": True, "html": str(out_html), "values": json.loads(out_json.read_text(encoding="utf-8"))}

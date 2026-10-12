@@ -14,14 +14,22 @@ import argparse
 import json
 import mimetypes
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import threading
+import time
+import tkinter                                   # 显式导入：让 PyInstaller 静态分析能看见（否则冻结后可能无窗口静默退出）
+import traceback
+import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+APP_ID = "optiflow-plan-import"                          # 与 Hana App 的 id 一致，探针用
 
 
 def _prescan_env():
@@ -42,12 +50,12 @@ def _prescan_env():
 _prescan_env()
 import core  # noqa: E402
 
-WORK = HERE / "work"          # 所有产物落这里（独立版不写别处）
+BASE = core.BASE          # 工作根与产物目录：可写性判定统一在 core，两种壳共用一份
+WORK = core.WORK
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "guangshu/0.1"
-
     def log_message(self, fmt, *args):     # 安静点
         pass
 
@@ -69,6 +77,14 @@ class Handler(BaseHTTPRequestHandler):
             return {}
 
     def do_GET(self):
+        global LAST_HIT
+        LAST_HIT = time.time()                             # 心跳：任何请求都刷新存活时间
+        if self.path != "/api/ping":                       # 心跳不记，其余都记（出事时能看出浏览器到底来没来）
+            print(f"[req] GET {self.path}", flush=True)
+        if self.path == "/api/ping":                       # 探针：给“是否已有实例在跑”用
+            return self._json({"ok": True, "app": APP_ID, "version": "0.1.0"})
+        if self.path == "/api/samples":                    # 示例图纸（随包携带，到别人机器上也存在）
+            return self._json(core.sample_paths())
         if self.path in ("/", "/index.html"):
             page = (HERE / "ui.html").read_bytes()
             self.send_response(200)
@@ -91,6 +107,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self):
+        global LAST_HIT
+        LAST_HIT = time.time()
+        print(f"[req] POST {self.path}", flush=True)
         b = self._body()
         try:
             if self.path == "/api/parse":
@@ -129,7 +148,177 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": False, "error": f"{type(e).__name__}: {e}"}, 500)
 
 
+class Srv(ThreadingHTTPServer):
+    """Windows 上 HTTPServer 默认 allow_reuse_address=1，会让第二个实例也能绑同一端口（静默抢占用）。
+    关掉它，重复绑定就会抛错，我们才能发现“已经有一个在跑”。"""
+    allow_reuse_address = False
+
+
+def existing_instance(port: int) -> bool:
+    """探一下这个端口上是不是已经有一个「光枢」在跑（绕开本机代理）。"""
+    try:
+        op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/ping")
+        with op.open(req, timeout=1.5) as r:
+            return json.loads(r.read().decode("utf-8")).get("app") == APP_ID
+    except Exception:
+        return False
+
+
+def _tee_to(path: str) -> None:
+    """把 stdout/stderr 同时写一份到文件。窗口版（无控制台）排障全靠它。"""
+    try:
+        fh = open(path, "a", encoding="utf-8", buffering=1)
+    except OSError:
+        return
+
+    class _T:
+        def __init__(self, orig):
+            self.orig = orig
+
+        def write(self, s):
+            try:
+                fh.write(s)
+            except Exception:
+                pass
+            if self.orig is not None:
+                try:
+                    self.orig.write(s)
+                except Exception:
+                    pass
+            return len(s)
+
+        def flush(self):
+            try:
+                fh.flush()
+            except Exception:
+                pass
+            if self.orig is not None:
+                try:
+                    self.orig.flush()
+                except Exception:
+                    pass
+
+    sys.stdout = _T(sys.stdout)
+    sys.stderr = _T(sys.stderr)
+
+
+WIN_TITLE = "光枢"                                   # 仅用于日志；窗口存活改由页面心跳判定
+LAST_HIT = time.time()                               # 最近一次收到页面请求的时间（心跳基准）
+
+
+def _find_browser() -> str | None:
+    """找系统自带的 Edge（Win10/11 必有），没有再退 Chrome。
+    用它的「应用模式」当窗口外壳：无地址栏、无标签页，看起来就是个独立软件。"""
+    pf = os.environ.get("ProgramFiles", r"C:\Program Files")
+    pf86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+    cands = [Path(pf86) / r"Microsoft\Edge\Application\msedge.exe",
+             Path(pf) / r"Microsoft\Edge\Application\msedge.exe",
+             Path(pf) / r"Google\Chrome\Application\chrome.exe",
+             Path(pf86) / r"Google\Chrome\Application\chrome.exe"]
+    for c in cands:
+        if c.exists():
+            return str(c)
+    return None
+
+
+def _wait_until_idle(min_alive_s: float = 30.0, idle_s: float = 90.0) -> None:
+    """用页面心跳判断窗口是否还开着：页在，就每 5 秒会来一次请求。
+
+    为什么不用“看进程 / 看窗口标题”：实测踩过——页面没加载成功时标题会退成裸主机名，
+    判定当场就错，服务被提前停掉，页面变白。心跳只依赖我们自己的页面，不猜。"""
+    t0 = time.time()
+    while True:
+        time.sleep(5)
+        if time.time() - t0 < min_alive_s:
+            continue
+        idle = time.time() - LAST_HIT
+        if idle > idle_s:
+            print(f"页面已 {int(idle)} 秒无请求，视为窗口已关闭，退出。", flush=True)
+            return
+
+
+def _run_tk() -> int:
+    """窗口模式：走原生窗口壳（app_tk.py）。
+
+    为什么不用网页壳：pywebview 靠 pythonnet/.NET，打包后初始化失败；Edge 应用模式
+    在这台机器上表现为“页面能取走但脚本不执行”。原生窗口把本地 HTTP、端口、浏览器、
+    代理、进程生命周期这五个别人机器上的不可控变量全部消掉，失败面只剩冻结产物自身。
+    代价是界面从网页控件重写为 tk 控件（核对图改用 PNG，几何计算仍复用 overlay.py）。"""
+    try:
+        import app_tk
+    except Exception:
+        print(traceback.format_exc(), flush=True)
+        return 1
+    return app_tk.main()
+
+
+def _run_window() -> int:
+    """窗口模式：端口由系统分配（0），用 Edge 应用模式开窗口。
+
+    为什么不用 pywebview：它靠 pythonnet/.NET 桥，打包后初始化失败
+    （Failed to resolve Python.Runtime.Loader.Initialize），整套依赖不可靠；
+    Edge 应用模式零额外依赖，而且 Win10/11 必定自带。"""
+    try:
+        srv = Srv(("127.0.0.1", 0), Handler)              # 0 = 让系统给一个空闲端口
+    except OSError as e:
+        print(f"[错误] 起不了本地服务：{e}", flush=True)
+        return 1
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    print(f"窗口模式：{url}", flush=True)
+    try:
+        browser = _find_browser()
+        if browser is None:                               # 退路：默认浏览器（靠心跳维持生命周期）
+            print("没找到 Edge/Chrome，用默认浏览器打开。", flush=True)
+            webbrowser.open(url)
+            _wait_until_idle()
+        else:
+            prof = WORK / "browser_profile"               # 独立配置目录：不干扰用户日常浏览器
+            for _ in range(3):                            # 先清掉旧的配置目录（残留状态会让 Edge 开空窗口）
+                if not prof.exists():
+                    break
+                try:
+                    shutil.rmtree(prof)
+                except OSError:
+                    time.sleep(0.5)
+            prof.mkdir(parents=True, exist_ok=True)
+            launch = [browser, f"--app={url}", f"--user-data-dir={prof}",
+                      "--no-proxy-server",                     # 本机代理会把 127.0.0.1 吞掉，直接绕过
+                      "--window-size=1280,880", "--no-first-run", "--no-default-browser-check"]
+            print("启动浏览器：" + " ".join(launch), flush=True)   # 留证据：出了事看得出到底传了什么
+            t0 = time.time()                                  # 先记时点，再启动：启动后到的任何请求都算
+            subprocess.Popen(launch, creationflags=0x08000000 if os.name == "nt" else 0)
+
+            # 15 秒内没收到任何请求 = 应用模式窗口没把页面加载起来 →
+            # 用系统默认浏览器兜底（这条路在你机器上实测是通的），至少保证能看到界面。
+            while time.time() - t0 < 15 and LAST_HIT <= t0:
+                time.sleep(1)
+            if LAST_HIT <= t0:
+                print("应用模式窗口 15 秒未加载页面，改用默认浏览器兜底。", flush=True)
+                try:
+                    webbrowser.open(url)
+                except Exception as exc:
+                    print(f"默认浏览器也开不了：{exc}", flush=True)
+            _wait_until_idle()
+    finally:
+        srv.shutdown()
+    return 0
+
+
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] == "--tool":     # 打包版子任务分发（exe 自己调自己）
+        import runpy
+        rel = sys.argv[2]
+        target = core.BUNDLE / rel
+        if not target.exists():
+            print(f"[错误] 包内找不到 {rel}", flush=True)
+            return 2
+        sys.argv = [str(target)] + sys.argv[3:]
+        sys.path.insert(0, str(target.parent))        # runpy 不会自动加脚本目录，而同目录导入要用
+        runpy.run_path(str(target), run_name="__main__")
+        return 0
+
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8790)
     ap.add_argument("--no-open", action="store_true")
@@ -139,6 +328,9 @@ def main() -> int:
     ap.add_argument("--pdf")
     ap.add_argument("--out", default=str(WORK))
     ap.add_argument("--ceil-h", type=float, default=core.DEFAULT_CEIL_H)
+    ap.add_argument("--window", action="store_true", help="原生窗口模式（exe 默认）")
+    ap.add_argument("--serve", action="store_true", help="只起本地服务，不开窗口（自动化/排障用）")
+    ap.add_argument("--log", help="把运行输出另写一份到这个文件（窗口版排障用）")
     ap.add_argument("--repo", help="dialux-compiler 仓库路径（也可用环境变量 GUANGSHU_REPO）")
     ap.add_argument("--python", help="跑解析器用的 Python（也可用环境变量 GUANGSHU_PY）")
     a = ap.parse_args()
@@ -161,11 +353,43 @@ def main() -> int:
         return 0 if r.get("ok") else 1
 
     WORK.mkdir(parents=True, exist_ok=True)
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
-    url = f"http://127.0.0.1:{a.port}/"
-    print(f"光枢 · 独立版已启动：{url}")
-    print(f"产物目录：{WORK}")
-    print("（Ctrl+C 结束）")
+
+    # 窗口模式：exe 双击（无参数）或显式 --window 都走这条；--serve / --cli 不开窗口
+    if a.window or (core.FROZEN and not a.cli and not a.serve):
+        return _run_tk()
+
+    # ① 已经有一个在跑？那就用它，自己不重复起（避免两个实例抢同一端口）
+    for p in range(a.port, a.port + 6):
+        if existing_instance(p):
+            u = f"http://127.0.0.1:{p}/"
+            print(f"已有「光枢」在 {u} 运行——直接用它，这个窗口可以关掉。", flush=True)
+            try:
+                webbrowser.open(u)
+            except Exception:
+                print(f"浏览器没自动打开的话，手动访问：{u}", flush=True)
+            return 0
+
+    # ② 没有的话：绑定（端口被别的程序占就往下试）
+    srv, port, last_err = None, None, None
+    for p in range(a.port, a.port + 6):
+        try:
+            srv, port = Srv(("127.0.0.1", p), Handler), p
+            break
+        except OSError as e:
+            last_err = e
+            print(f"  端口 {p} 被占用，试下一个……", flush=True)
+    if srv is None:
+        print(f"\n[错误] {a.port}~{a.port + 5} 都被占用，起不来：{last_err}", flush=True)
+        print("       请关掉其它实例，或用 --port 指定别的端口。", flush=True)
+        return 1
+
+    url = f"http://127.0.0.1:{port}/"
+    print("-" * 46, flush=True)
+    print(f"  光枢 · 独立版已启动：{url}", flush=True)          # flush：非终端下不被缓冲
+    print(f"  产物目录：{WORK}", flush=True)
+    print("  ⚠ 这个窗口不要关——关掉就是停止服务。", flush=True)
+    print("  浏览器若未自动打开，把上面那行地址复制到浏览器即可。", flush=True)
+    print("-" * 46, flush=True)
     if not a.no_open:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:
@@ -176,4 +400,39 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # 日志要尽早挂上：窗口版（无控制台）一旦启动就崩，外面只能看到一句
+    # "Unhandled exception in script" 的英文弹框，什么线索都没有。
+    _argv = sys.argv[1:]
+    _log = None
+    for _i, _a in enumerate(_argv):
+        if _a == "--log" and _i + 1 < len(_argv):
+            _log = _argv[_i + 1]
+    if not _log and getattr(sys, "frozen", False):
+        _log = str(BASE / "guangshu.log")            # BASE 已经过了可写校验，不会挑到写不进的目录
+    if _log:
+        try:
+            _tee_to(_log)
+            print(f"\n===== 启动 {time.strftime('%Y-%m-%d %H:%M:%S')}  argv={_argv}", flush=True)
+        except Exception:
+            pass
+    try:
+        raise SystemExit(main())
+    except SystemExit:
+        raise
+    except BaseException:
+        import traceback
+        _tb = traceback.format_exc()
+        try:
+            print(_tb, flush=True)
+        except Exception:
+            pass
+        if getattr(sys, "frozen", False):                  # 窗口版：至少告诉用户去哪看日志
+            try:
+                import ctypes
+                ctypes.windll.user32.MessageBoxW(
+                    None,
+                    f"光枢启动失败。\n\n{_tb[-700:]}\n\n日志文件：\n{_log}",
+                    "光枢 · 出错", 0x10)
+            except Exception:
+                pass
+        raise SystemExit(1)

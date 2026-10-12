@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>光枢 · 独立版</title>
+<title>光枢 · 图纸导入</title>
 <style>
 :root{--fg:#1d1a16;--fg-dim:#6b625a;--bg:#fdfaf6;--bg-soft:#f4efe8;--line:rgba(29,26,22,.14);--accent:#8a6f45;--ok:#2f7a4f;--warn:#b4552d}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -92,7 +92,13 @@ const hint = (el, t, k = '') => { el.textContent = t || ''; el.dataset.kind = k;
 const body = () => ({ dxf: $('dxf').value.trim(), dxf_lum: $('dxf-lum').value.trim() || null,
                       ceil_h: Number($('ceil').value) || 4.0, pdf: $('pdf').value.trim() || null });
 async function post(p, b) {
-  const r = await fetch('/api' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+  let r;
+  try {
+    r = await fetch('/api' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+  } catch (e) {
+    // 连不上本地服务（服务停了 / 窗口被关 / 端口不对）
+    throw new Error('连不上本地服务——服务可能已停止。请回到那个黑色窗口确认它还开着；若已关闭，重新双击「_启动光枢.bat」，然后用它给的地址打开页面。');
+  }
   try { return await r.json(); } catch { return { ok: false, error: 'HTTP ' + r.status }; }
 }
 function renderSummary(r) {
@@ -110,10 +116,17 @@ function renderSummary(r) {
   $('checks').innerHTML = r.checks.map((c) => `<li class="${c.pass ? 'ok' : 'warn'}"><span class="dot"></span>${c.name}<span class="det">${c.detail}</span></li>`).join('');
   $('sum-block').hidden = false; $('act-block').hidden = false;
 }
-$('demo').onclick = () => {
-  $('dxf').value = 'D:\\dev\\dialux-compiler\\build\\_cache\\dwg_converted\\布局图.dxf';
-  $('dxf-lum').value = 'D:\\dev\\dialux-compiler\\build\\_cache\\dwg_converted\\灯具图.dxf';
-  hint($('run-hint'), '已填入本机示例路径');
+$('demo').onclick = async () => {
+  try {                                    // 示例图纸随包携带，路径问服务要（到别人机器上也能用）
+    const s = await (await fetch('/api/samples')).json();
+    if (!s.ok) throw new Error('no samples');
+    $('dxf').value = s.dxf; $('dxf-lum').value = s.dxf_lum || '';
+    hint($('run-hint'), '已填入示例路径');
+  } catch {
+    $('dxf').value = 'D:\\dev\\dialux-compiler\\build\\_cache\\dwg_converted\\布局图.dxf';
+    $('dxf-lum').value = 'D:\\dev\\dialux-compiler\\build\\_cache\\dwg_converted\\灯具图.dxf';
+    hint($('run-hint'), '已填入本机示例路径');
+  }
 };
 $('run').onclick = async () => {
   if (!body().dxf) return hint($('run-hint'), '先填布局图路径', 'warn');
@@ -161,6 +174,9 @@ $('report').onclick = async () => {
     + `Ē ${v.avg_lx ?? '—'} lx ／ U₀ ${v.u0 ?? '—'} ／ LPD ${v.lpd_w_m2 ?? '—'} W/m² ／ 能耗 ${v.energy_kwh_a ?? '—'} kWh/a ／ 灯具 ${v.luminaire_count ?? '—'} 件`;
   hint($('act-hint'), '抽数完成', 'ok');
 };
+
+// 心跳：每 5 秒报一次到。窗口关掉→心跳停→程序自己退出（只依赖我们自己的页面，不猜进程/标题）
+setInterval(() => { fetch('/api/ping').catch(() => {}); }, 5000);
 </script>
 </body>
 </html>
