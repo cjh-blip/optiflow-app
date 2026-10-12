@@ -1,0 +1,77 @@
+﻿# 打 exe：光枢 · 图纸导入
+# 用法：powershell -NoProfile -ExecutionPolicy Bypass -File D:\homework\optiflow-app\build_exe.ps1
+# 产物：D:\homework\optiflow-app\dist\光枢图纸导入\   （整个文件夹一起拷走，双击里面的 exe）
+# 说明：--onedir 而非 --onefile —— 子任务要多次调用自己，onefile 每次都要重新解包两百多兆，慢到不能用。
+
+$ErrorActionPreference = "Stop"
+
+$PY    = "D:\homework\optiflow-app\.exe-env\Scripts\python.exe"   # 精简打包环境（只有必需包，不拖 anaconda 全家桶）
+$APP   = "D:\homework\optiflow-app"
+$SA    = "$APP\standalone"
+$REPO  = "D:\dev\dialux-compiler"
+$BUILD = "$APP\.pyi-build"                                  # 构建目录放工作区内（沙箱外写入受限）
+$DIST  = "$APP\dist"
+$NAME  = "GuangshuPlanImport"                               # 构建用 ASCII 名（中文名在 PyInstaller 里会变乱码）
+$SHOWN = "光枢图纸导入"                                        # 打完后改成这个显示名
+
+if (-not (Test-Path "$SA\app.py")) { throw "找不到 $SA\app.py" }
+if (-not (Test-Path "$REPO\src\main.py")) { throw "找不到解析器 $REPO\src\main.py" }
+
+Write-Host "清理旧产物..." -ForegroundColor Cyan
+Remove-Item -LiteralPath "$DIST\$NAME" -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $DIST | Out-Null
+
+Write-Host "开始打包（首次约 2~5 分钟）..." -ForegroundColor Cyan
+
+# 别让打包去扫用户级 site-packages（受限令牌下会 PermissionError）
+# 根因：PyInstaller 的 bindepend 直接对 site.getusersitepackages() 做 is_dir()，没有任何保护；
+# 而那个目录的 ACL 属于另一个沙箱用户 → 连 stat 都被拒。指向一个不存在的可写路径即可绕开。
+$env:PYTHONNOUSERSITE = "1"
+$env:PYTHONUSERBASE = "$BUILD\userbase"
+$env:PYTHONPATH = ""
+
+& $PY -m PyInstaller --noconfirm --clean --onedir --noconsole `
+    --name $NAME `
+    --distpath $DIST --workpath "$BUILD\work" --specpath $BUILD `
+    --paths $SA `
+    --runtime-hook "$SA\_pyi_runtime_hook.py" `
+    --add-data "$SA\ui.html;." `
+    --add-data "$SA\tools;tools" `
+    --add-data "$SA\samples;samples" `
+    --add-data "$REPO\src;parser/src" `
+    --add-data "$REPO\scripts;parser/scripts" `
+    --hidden-import ezdxf `
+    --hidden-import shapely --hidden-import shapely.geometry --hidden-import shapely.ops `
+    --hidden-import pypdf --hidden-import fitz `
+    --hidden-import pandas --hidden-import openpyxl --hidden-import jsonschema `
+    --hidden-import PIL --hidden-import PIL.Image --hidden-import PIL.ImageTk --hidden-import PIL.ImageDraw `
+    --hidden-import tkinter --hidden-import tkinter.filedialog --hidden-import tkinter.ttk `
+    --hidden-import app_tk `
+    --exclude-module webview --exclude-module clr_loader --exclude-module pythonnet --exclude-module clr `
+    --exclude-module PyQt6 --exclude-module PyQt5 `
+    --exclude-module PySide6 --exclude-module PySide2 --exclude-module qtpy `
+    --exclude-module matplotlib `
+    "$SA\app.py"
+
+if (-not (Test-Path "$DIST\$NAME\$NAME.exe")) { throw "打包失败：没看到 exe" }
+
+# 改成中文显示名（用户看到的就这个）。旧目录可能被上一次的运行占着，重试几次再改。
+for ($i = 0; $i -lt 5; $i++) {
+    if (-not (Test-Path "$DIST\$SHOWN")) { break }
+    Remove-Item -LiteralPath "$DIST\$SHOWN" -Recurse -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 500
+}
+if (Test-Path "$DIST\$SHOWN") {
+    Write-Host "!! 旧目录仍被占用，本次保留 ASCII 名：$NAME（不影响使用）" -ForegroundColor Yellow
+} else {
+    Rename-Item -LiteralPath "$DIST\$NAME" -NewName $SHOWN
+    Rename-Item -LiteralPath "$DIST\$SHOWN\$NAME.exe" -NewName "$SHOWN.exe" -ErrorAction SilentlyContinue
+}
+
+$exe = Get-Item "$DIST\$SHOWN\$SHOWN.exe" -ErrorAction SilentlyContinue
+if (-not $exe) { $exe = Get-Item "$DIST\$NAME\$NAME.exe" }
+$all = Get-ChildItem $exe.Directory -Recurse -File
+Write-Host ""
+Write-Host "打包完成 ✓" -ForegroundColor Green
+Write-Host ("  exe   : {0}" -f $exe.FullName)
+Write-Host ("  总大小: {0:N1} MB / {1} 个文件" -f (($all | Measure-Object Length -Sum).Sum / 1MB), $all.Count)

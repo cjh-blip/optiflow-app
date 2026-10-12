@@ -5,3 +5,7 @@ dist/
 __pycache__/
 *.pyc
 standalone/work/
+.exe-env/
+.pyi-build/
+pip-ephem-wheel-cache-*/
+_启动光枢.bat
