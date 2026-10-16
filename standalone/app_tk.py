@@ -100,7 +100,7 @@ _prescan_env()
 ensure_optiflow()
 
 import core  # noqa: E402
-import app_commands  # noqa: E401,F401  触发真机链四步登记（dialux.*）
+import app_commands  # noqa: E401,E402,F401  触发真机链四步登记（dialux.*）
 from optiflow.commands import call as registry_call  # noqa: E402
 
 WORK = core.WORK
@@ -239,6 +239,22 @@ class App:
         ttk.Label(tab, textvariable=self.metrics_note, foreground="#666").pack(anchor="w",
                                                                                pady=(4, 0))
 
+        # 选灯反推小块（2026-10-16 入口①：面积＋目标照度 → plan.light_backcalc 查表派发）
+        bc = ttk.Frame(tab)
+        bc.pack(fill="x", pady=(10, 0))
+        ttk.Label(bc, text="选灯反推").pack(side="left")
+        self.bc_vars: Dict[str, tk.StringVar] = {}
+        for key, label, width in (("area", "面积 ㎡", 7), ("lux", "目标照度 lx", 7),
+                                  ("lpd", "LPD 上限", 7), ("count", "灯数", 5)):
+            ttk.Label(bc, text=label).pack(side="left", padx=(8, 2))
+            var = tk.StringVar()
+            ttk.Entry(bc, textvariable=var, width=width).pack(side="left")
+            self.bc_vars[key] = var
+        ttk.Button(bc, text="反推", command=self.run_backcalc).pack(side="left", padx=8)
+        self.bc_note = tk.StringVar(value="不排灯位、不推荐型号；LPD 上限与灯数可空")
+        ttk.Label(tab, textvariable=self.bc_note, foreground="#666", wraplength=560).pack(
+            anchor="w", pady=(4, 0))
+
     def run_metrics(self) -> Dict[str, Any]:
         pkg = self.paths["package"].get().strip()
         crit = self.paths["criteria"].get().strip() or None
@@ -265,6 +281,41 @@ class App:
                               (f"；未取证：{'、'.join(unverified)}" if unverified else ""))
         self.say("指标已读出（数值只从结果包取，缺的写「未取证」）", "ok")
         return result
+
+    def run_backcalc(self) -> None:
+        """选灯反推：查表派发 plan.light_backcalc（与面板、CLI、AI 调用同一条路）。"""
+        try:
+            area = float(self.bc_vars["area"].get().strip())
+            lux = float(self.bc_vars["lux"].get().strip())
+        except ValueError:
+            self.say("选灯反推：面积与目标照度要填数字", "warn")
+            return
+        params: Dict[str, Any] = {"area_m2": area, "target_lux": lux}
+        for key, name in (("lpd", "lpd_cap"), ("count", "count")):
+            raw = self.bc_vars[key].get().strip()
+            if not raw:
+                continue
+            try:
+                params[name] = int(raw) if name == "count" else float(raw)
+            except ValueError:
+                self.say(f"选灯反推：{name} 不是数字（{raw}）", "warn")
+                return
+        try:
+            r = _call("plan.light_backcalc", params)
+        except Exception as exc:
+            self.bc_note.set("")
+            self.say(f"选灯反推失败：{exc}", "warn")
+            return
+        used = r.get("params_used") or {}
+        bits = [f"需 Φ {r.get('total_flux_lm')} lm（CU {used.get('cu')} × MF {used.get('mf')}）"]
+        budget = r.get("power_budget_w")
+        bits.append(f"功率天花板 {budget} W" if budget is not None else "功率天花板：未给 LPD 上限")
+        pl = r.get("per_lamp")
+        if pl and pl.get("flux_lm") is not None:
+            bits.append(f"单灯 ≥{pl['flux_lm']} lm" +
+                        (f"／≤ {pl['power_w']} W" if pl.get("power_w") is not None else ""))
+        self.bc_note.set(" ｜ ".join(bits))
+        self.say("选灯反推完成（口径 plan.light_backcalc；不排灯位、不推荐型号）", "ok")
 
     # ── 图纸页（＝他们的原单页整体并入）────────────────────
     def _build_plan_tab(self):
