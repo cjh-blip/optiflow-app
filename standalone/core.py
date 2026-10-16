@@ -5,7 +5,7 @@
 - 独立版（交付形态，standalone/app.py）
 
 依赖：本机 Python 3.11+、ezdxf（解析器要）、PyMuPDF 或 pypdf（读报告）。
-路径规矩：解析器仓库可用环境变量 GUANGSHU_REPO 覆盖，默认下面这个。
+路径规矩：解析器仓库位置按三级回退找（环境变量 → 打包内 `parser/` → 可执行文件同级 / 当前目录），**不写死盘符**。
 """
 from __future__ import annotations
 
@@ -58,18 +58,34 @@ def sample_paths() -> dict:
     """示例图纸路径：随包的优先；开发态若没有，退到本机解析器仓库里那两张。"""
     a, b = SAMPLES / "布局图.dxf", SAMPLES / "灯具图.dxf"
     if not a.exists():
-        dev = Path(r"D:\dev\dialux-compiler\build\_cache\dwg_converted")
+        dev = REPO / "build" / "_cache" / "dwg_converted"        # 从解析器仓库推，不再写死本机路径
         a, b = dev / "布局图.dxf", dev / "灯具图.dxf"
     return {"ok": a.exists(), "dxf": str(a), "dxf_lum": str(b) if b.exists() else None}
 
 
 # ── 路径参数化（Mac 点名的打包前置）─────────────────────────────────
-# 打包版把解析器仓库集成在包内（parser/），开发态指本机那份。
-DEFAULT_REPO = str(BUNDLE / "parser") if FROZEN else r"D:\dev\dialux-compiler"
-
 
 def _resolve_repo() -> Path:
-    return Path(os.environ.get("GUANGSHU_REPO") or DEFAULT_REPO)
+    """按三级回退找解析器仓库：环境变量 → 打包内 `parser/` → 可执行文件同级 / 当前目录。
+
+    **不写死盘符**：写死本机路径在别人机器上只会误导。dev 请用 `--repo` 或 `GUANGSHU_REPO`。
+    判据统一：该目录下能找到 `src/main.py`。
+    """
+    env = os.environ.get("GUANGSHU_REPO")
+    if env:
+        return Path(env)
+    cands: list = []
+    if FROZEN:
+        cands.append(BUNDLE / "parser")                     # 包内自带（打包版首选）
+    exe_dir = Path(sys.executable).resolve().parent
+    cands += [exe_dir / "parser", exe_dir, Path.cwd() / "parser", Path.cwd()]
+    for c in cands:
+        try:
+            if (c / "src" / "main.py").exists():
+                return c
+        except OSError:
+            continue
+    return cands[0]
 
 
 def _resolve_python() -> str:
