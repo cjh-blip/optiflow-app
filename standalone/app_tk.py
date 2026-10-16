@@ -1,13 +1,36 @@
-"""光枢 · 图纸导入（原生窗口版）
+# -*- coding: utf-8 -*-
+"""光枢 · 照明工作台（原生窗口 · M4 合并原型）
 
-为什么是这个形态：网页壳（pywebview / Edge 应用模式）在打包后接连失败——
-pythonnet 初始化不了、页面取走了但脚本不执行。原生窗口把问题**从根上移掉**：
-没有本地 HTTP、没有端口、没有浏览器、没有代理、没有 `--app` 策略，
-一个进程、一个窗口、一套逻辑，逻辑仍然全部复用 core.py。
+一个窗口三个页签（ttk.Notebook）：
 
-用法：
-  python app_tk.py                                  # 开发态（需 --repo 指向解析器仓库）
-  python app_tk.py --repo <dialux-compiler> --python <python.exe>
+    指标  六项国标对标 —— report.metrics（平台口径，与 JS 侧逐格断言过）
+    图纸  原单页整体并入 —— 解析 / 叠加核对 / 生成 DIALux 输入 / 一条龙 / 抽数出报告 ＋ 核对画布
+    报告  七块 Markdown —— report.assemble（结果包）；PDF 抽数出的报告也落这页
+
+视图层只认动作注册表 `optiflow.commands.call(...)`：
+
+- 真机链四步由 `app_commands` 在壳侧登记（dialux.parse / overlay / inputs / one_shot），
+  依赖方向 app → 平台 ✓；
+- 「抽数出报告」用平台已有的 `report.assemble_from_pdf`，不重复登记；
+- 指标 / 报告用 `report.metrics` / `report.assemble`。
+  **解析配置不是动作参数**：`core.run_parser` 内部读 `tools/parse_config.json`。
+
+过渡期口径如实标注：图纸页＝真机链 src/parser 的口径（第三刀待拍）；已与平台
+plan.summary 同图对照、逐字相同（2026-10-13，样例 fixtures 1 房/17 顶点/116.03 m²/28 灯）。
+
+用法（开发态）：
+
+    GUANGSHU_REPO=<dialux-compiler> GUANGSHU_OPTIFLOW=<optiflow 仓根> \\
+      python3 app_tk.py [--repo R] [--python PY] [--optiflow P]
+
+    python3 app_tk.py --smoke PKG CRIT DXF DXFLUM    # 无头三段自检（DXFLUM 可给空串）
+    python3 app_tk.py --self-check                   # 只验依赖与动作表
+
+**验证状态（2026-10-13，Mac 实跑）**：self-check 13 动作全登记；smoke 三段全绿
+（指标 6 行 825 lx／图纸 17 点 116.035 m² 26 家具 28 灯 6-6 检查＋核对 PNG／报告 1709 字符 7 块）；
+dialux.inputs（19 件模型＋STF）、dialux.one_shot 全链、report.assemble_from_pdf
+（交接区抽取器样本 1538 字符 missing 空）、GUI 布局三页泵事件均通过。
+Mac 跑 inputs 需 workshop 环境有 shapely（已装 2.2.0）。
 """
 from __future__ import annotations
 
@@ -16,66 +39,241 @@ import json
 import os
 import sys
 import threading
-import time
 import tkinter as tk
 import traceback
 from pathlib import Path
 from tkinter import filedialog, ttk
+from typing import Any, Dict, List, Optional
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE))            # 壳自己的 core / app_commands 必须排最前
+                                         #（optiflow/src 里也有个 core：平台搬去的同名闭包，会撞）
+RECENT_FILE = "recent.json"
 
 
-def _prescan_env():
-    """在 import core **之前**把 --repo/--python 写进环境变量（core 在 import 时解析路径）。"""
+def _prescan_env() -> None:
+    """在 import core / app_commands **之前**把 --repo/--python/--optiflow 写进环境变量
+    （core 在 import 时解析路径；optiflow 平台仓路径要在 ensure 前就位）。"""
     argv = sys.argv[1:]
     for i, a in enumerate(argv):
         if a == "--repo" and i + 1 < len(argv):
             os.environ["GUANGSHU_REPO"] = argv[i + 1]
         elif a == "--python" and i + 1 < len(argv):
             os.environ["GUANGSHU_PY"] = argv[i + 1]
+        elif a == "--optiflow" and i + 1 < len(argv):
+            os.environ["GUANGSHU_OPTIFLOW"] = argv[i + 1]
         elif a.startswith("--repo="):
             os.environ["GUANGSHU_REPO"] = a.split("=", 1)[1]
         elif a.startswith("--python="):
             os.environ["GUANGSHU_PY"] = a.split("=", 1)[1]
+        elif a.startswith("--optiflow="):
+            os.environ["GUANGSHU_OPTIFLOW"] = a.split("=", 1)[1]
+
+
+def ensure_optiflow() -> None:
+    """让 optiflow 平台可 import：环境变量 → 同级候选目录 → 报错说清楚。
+
+    打包版（后续 M5）把平台仓快照放包内时，同级候选天然命中。"""
+    import importlib.util
+
+    try:
+        if importlib.util.find_spec("optiflow") is not None:
+            return
+    except (ModuleNotFoundError, ValueError):
+        pass
+    cands = [
+        os.environ.get("GUANGSHU_OPTIFLOW"),
+        str(HERE / "optiflow_repo"),       # 打包快照（与 Mac 件同名约定）
+        str(HERE.parent / "optiflow"),
+    ]
+    for c in cands:
+        if c and (Path(c) / "src" / "optiflow").is_dir():
+            # append 而非 insert(0)：只为了让 optiflow 可 import，不抢同名模块（src/core）
+            sys.path.append(str(Path(c) / "src"))
+            return
+    raise RuntimeError(
+        "找不到 optiflow 平台仓（缺它就没有动作注册表与指标/报告口径）。"
+        "设 GUANGSHU_OPTIFLOW 或传 --optiflow 指向仓根（含 src/optiflow 的目录）")
 
 
 _prescan_env()
+ensure_optiflow()
+
 import core  # noqa: E402
+import app_commands  # noqa: E401,F401  触发真机链四步登记（dialux.*）
+from optiflow.commands import call as registry_call  # noqa: E402
 
 WORK = core.WORK
 BG = "#f7f8fa"
 FG = "#0f172a"
 MUTED = "#5b6472"
+ACCENT = "#1d4ed8"
 FONT = ("Microsoft YaHei UI", 10)
 FONT_S = ("Microsoft YaHei UI", 9)
 FONT_H = ("Microsoft YaHei UI", 11, "bold")
 
 
+def _call(command_id: str, params: Dict[str, Any]) -> Any:
+    """查表派发。视图层只认命令 id，不认 core 函数名。"""
+    return registry_call(command_id, params)
+
+
+def _recent_path() -> Path:
+    return WORK / RECENT_FILE
+
+
+def _load_recent() -> Dict[str, str]:
+    try:
+        return json.loads(_recent_path().read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _save_recent(recent: Dict[str, str]) -> None:
+    try:
+        _recent_path().write_text(json.dumps(recent, ensure_ascii=False, indent=2),
+                                  encoding="utf-8")
+    except Exception:
+        pass  # 存不下只是少了便利，不影响本次结果
+
+
 class App:
+    """一个窗口三页：指标 / 图纸（原单页）/ 报告。"""
+
+    COLUMNS = ("指标", "实测值", "判据阈值", "判定", "出处")
+
     def __init__(self, root: tk.Tk):
         self.root = root
         self.busy = False
         self.png_ref = None                     # 必须留引用，否则 Tk 会把图片回收
+        self.recent = _load_recent()
+        self.paths: Dict[str, tk.StringVar] = {}
+        for key in ("package", "criteria"):
+            self.paths[key] = tk.StringVar(value=self.recent.get(key, ""))
+        self._report_markdown = ""
+        self._report_note = ""
         WORK.mkdir(parents=True, exist_ok=True)
         self._build()
 
-    # ── 界面 ──────────────────────────────────────────────
+    # ── 骨架 ──────────────────────────────────────────────
     def _build(self):
         r = self.root
-        r.title("光枢 · 图纸导入")
+        r.title("光枢 · 照明工作台")
         r.configure(bg=BG)
-        r.geometry("1180x840")
+        r.geometry("1180x860")
         r.minsize(960, 700)
 
         pad = {"padx": 14, "pady": 6}
         head = tk.Frame(r, bg=BG)
         head.pack(fill="x", **pad)
-        tk.Label(head, text="光枢 · 图纸导入", font=("Microsoft YaHei UI", 15, "bold"), bg=BG, fg=FG).pack(side="left")
-        tk.Label(head, text="读两张 DXF，核对轮廓，出 DIALux 输入", font=FONT_S, bg=BG, fg=MUTED).pack(side="left", padx=12)
+        tk.Label(head, text="光枢 · 照明工作台", font=("Microsoft YaHei UI", 15, "bold"),
+                 bg=BG, fg=FG).pack(side="left")
+        tk.Label(head, text="指标 · 图纸 · 报告 —— 一个窗口走完",
+                 font=FONT_S, bg=BG, fg=MUTED).pack(side="left", padx=12)
 
-        # 输入区
-        box = tk.LabelFrame(r, text=" 图纸与参数 ", font=FONT_S, bg=BG, fg=MUTED, bd=1, relief="solid")
+        self.status = tk.Label(r, text="就绪", font=FONT_S, bg=BG, fg=MUTED, anchor="w")
+        self.status.pack(fill="x", padx=16, pady=(0, 4))
+
+        self.nb = ttk.Notebook(r)
+        self.nb.pack(fill="both", expand=True, padx=14, pady=(0, 10))
+        self._build_metrics_tab()
+        self._build_plan_tab()
+        self._build_report_tab()
+
+    # ── 通用小件（指标/报告页的粘贴路径行）─────────────────
+    def _path_row(self, parent, key: str, label: str, required: bool) -> None:
+        row = ttk.Frame(parent)
+        row.pack(fill="x", pady=2)
+        ttk.Label(row, text=label, width=10).pack(side="left")
+        entry = ttk.Entry(row, textvariable=self.paths[key])
+        entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        entry.bind("<Return>", lambda _e: self._remember(key))
+        ttk.Button(row, text="粘贴", width=6,
+                   command=lambda: self._paste(key)).pack(side="left", padx=(0, 4))
+        ttk.Button(row, text="选…", width=6,
+                   command=lambda: self._pick(key)).pack(side="left")
+        ttk.Label(row, text="必填" if required else "可空", width=6,
+                  foreground="#b4453a" if required else "#666").pack(side="left", padx=(6, 0))
+
+    def _paste(self, key: str) -> None:
+        try:
+            text = self.root.clipboard_get()
+        except tk.TclError:
+            self.status.configure(text=f"{key}：剪贴板里没有文本（远程会话可直接在输入框里粘）")
+            return
+        self.paths[key].set(text.strip().strip('"'))
+        self._remember(key)
+
+    def _pick(self, key: str) -> None:
+        exts = [("JSON", "*.json"), ("DXF", "*.dxf"), ("全部", "*.*")]
+        chosen = filedialog.askopenfilename(filetypes=exts)
+        if chosen:
+            self.paths[key].set(chosen)
+            self._remember(key)
+
+    def _remember(self, key: str) -> None:
+        value = self.paths[key].get().strip()
+        if value:
+            self.recent[key] = value
+            _save_recent(self.recent)
+
+    def say(self, msg, kind="info"):
+        color = {"ok": "#15803d", "warn": "#b45309"}.get(kind, MUTED)
+        self.status.configure(text=msg, fg=color)
+        print(msg, flush=True)
+
+    # ── 指标页（report.metrics）──────────────────────────
+    def _build_metrics_tab(self):
+        tab = ttk.Frame(self.nb, padding=8)
+        self.nb.add(tab, text=" 指标 ")
+        self._path_row(tab, "package", "结果包", True)
+        self._path_row(tab, "criteria", "判据表", False)
+        ttk.Button(tab, text="读六项指标", command=self.run_metrics).pack(anchor="w", pady=6)
+
+        self.metrics_tree = ttk.Treeview(tab, columns=self.COLUMNS, show="headings", height=8)
+        for col, width in zip(self.COLUMNS, (150, 110, 130, 90, 210)):
+            self.metrics_tree.heading(col, text=col)
+            self.metrics_tree.column(col, width=width, anchor="w")
+        self.metrics_tree.pack(fill="both", expand=True)
+        self.metrics_note = tk.StringVar(value="")
+        ttk.Label(tab, textvariable=self.metrics_note, foreground="#666").pack(anchor="w",
+                                                                               pady=(4, 0))
+
+    def run_metrics(self) -> Dict[str, Any]:
+        pkg = self.paths["package"].get().strip()
+        crit = self.paths["criteria"].get().strip() or None
+        if not pkg:
+            self.say("结果包是必填的：粘一条路径再运行", "warn")
+            return {}
+        try:
+            result = _call("report.metrics", {"package": pkg, "criteria": crit})
+        except Exception as exc:
+            self.metrics_tree.delete(*self.metrics_tree.get_children())
+            self.metrics_note.set("")
+            self.say(f"读指标失败：{exc}", "warn")
+            return {}
+        self.metrics_tree.delete(*self.metrics_tree.get_children())
+        for row in result["rows"]:
+            self.metrics_tree.insert("", "end",
+                                     values=(row["label"], row["valueText"], row["threshold"],
+                                             row["verdict"], row["source"] or "—"))
+        self._remember("package")
+        if crit:
+            self._remember("criteria")
+        unverified = [r["label"] for r in result["rows"] if r["value"] is None]
+        self.metrics_note.set(f"{result['count']} 项已读出" +
+                              (f"；未取证：{'、'.join(unverified)}" if unverified else ""))
+        self.say("指标已读出（数值只从结果包取，缺的写「未取证」）", "ok")
+        return result
+
+    # ── 图纸页（＝他们的原单页整体并入）────────────────────
+    def _build_plan_tab(self):
+        tab = tk.Frame(self.nb, bg=BG)
+        self.nb.add(tab, text=" 图纸 ")
+
+        pad = {"padx": 10, "pady": 4}
+        box = tk.LabelFrame(tab, text=" 图纸与参数 ", font=FONT_S, bg=BG, fg=MUTED,
+                            bd=1, relief="solid")
         box.pack(fill="x", **pad)
 
         self.v_dxf = tk.StringVar()
@@ -93,44 +291,50 @@ class App:
         tk.Entry(row, textvariable=self.v_h, width=7, font=FONT).pack(side="left", padx=(6, 18))
         tk.Button(row, text="填入示例路径", font=FONT_S, command=self.fill_demo).pack(side="left")
 
-        # 动作区
-        act = tk.Frame(r, bg=BG)
+        act = tk.Frame(tab, bg=BG)
         act.pack(fill="x", **pad)
         self.btn_all = tk.Button(act, text="一条龙（解析 + 核对 + 输入）", font=FONT_H,
-                                 bg="#1d4ed8", fg="white", activebackground="#1e40af",
+                                 bg=ACCENT, fg="white", activebackground="#1e40af",
                                  relief="flat", padx=16, pady=8, command=self.do_all)
         self.btn_all.pack(side="left")
-        for text, cmd in (("解析", self.do_parse), ("叠加核对", self.do_overlay), ("生成 DIALux 输入", self.do_inputs)):
+        for text, cmd in (("解析", self.do_parse), ("叠加核对", self.do_overlay),
+                          ("生成 DIALux 输入", self.do_inputs)):
             tk.Button(act, text=text, font=FONT, relief="flat", bg="#e7ebf0", padx=12, pady=8,
                       command=cmd).pack(side="left", padx=8)
-        tk.Button(act, text="抽数出报告", font=FONT, relief="flat", bg="#e7ebf0", padx=12, pady=8,
-                  command=self.do_report).pack(side="left", padx=8)
+        tk.Button(act, text="抽数出报告", font=FONT, relief="flat", bg="#e7ebf0",
+                  padx=12, pady=8, command=self.do_report).pack(side="left", padx=8)
 
-        self.status = tk.Label(r, text="就绪", font=FONT_S, bg=BG, fg=MUTED, anchor="w")
-        self.status.pack(fill="x", padx=16)
+        # 过渡期口径如实标注（M3 边界：不假装已统一）
+        tk.Label(tab, text="本页口径＝真机链 src/parser（第三刀待拍）；已与平台 plan.summary "
+                           "同图对照逐字相同（2026-10-13）",
+                 font=FONT_S, bg=BG, fg="#8a93a3", anchor="w").pack(fill="x", padx=12)
 
         # 结果区：左摘要 / 右核对图
-        body = tk.Frame(r, bg=BG)
-        body.pack(fill="both", expand=True, padx=14, pady=4)
+        body = tk.Frame(tab, bg=BG)
+        body.pack(fill="both", expand=True, padx=10, pady=4)
 
         left = tk.Frame(body, bg=BG, width=380)
         left.pack(side="left", fill="y")
         left.pack_propagate(False)
-        self.sum = tk.LabelFrame(left, text=" 摘要 ", font=FONT_S, bg=BG, fg=MUTED, bd=1, relief="solid")
+        self.sum = tk.LabelFrame(left, text=" 摘要 ", font=FONT_S, bg=BG, fg=MUTED,
+                                 bd=1, relief="solid")
         self.sum.pack(fill="x")
-        self.sum_body = tk.Label(self.sum, text="（点「一条龙」或「解析」）", font=FONT, bg=BG, fg=MUTED,
-                                 justify="left", anchor="w")
+        self.sum_body = tk.Label(self.sum, text="（点「一条龙」或「解析」）", font=FONT, bg=BG,
+                                 fg=MUTED, justify="left", anchor="w")
         self.sum_body.pack(fill="x", padx=10, pady=8)
 
-        self.chk = tk.LabelFrame(left, text=" 完整性检查 ", font=FONT_S, bg=BG, fg=MUTED, bd=1, relief="solid")
+        self.chk = tk.LabelFrame(left, text=" 完整性检查 ", font=FONT_S, bg=BG, fg=MUTED,
+                                 bd=1, relief="solid")
         self.chk.pack(fill="x", pady=(10, 0))
-        self.chk_body = tk.Label(self.chk, text="—", font=FONT_S, bg=BG, fg=MUTED, justify="left", anchor="w")
+        self.chk_body = tk.Label(self.chk, text="—", font=FONT_S, bg=BG, fg=MUTED,
+                                 justify="left", anchor="w")
         self.chk_body.pack(fill="x", padx=10, pady=8)
 
-        self.out = tk.LabelFrame(left, text=" 产物 ", font=FONT_S, bg=BG, fg=MUTED, bd=1, relief="solid")
+        self.out = tk.LabelFrame(left, text=" 产物 ", font=FONT_S, bg=BG, fg=MUTED,
+                                 bd=1, relief="solid")
         self.out.pack(fill="x", pady=(10, 0))
-        self.out_body = tk.Label(self.out, text="—", font=FONT_S, bg=BG, fg=MUTED, justify="left",
-                                 anchor="w", wraplength=340)
+        self.out_body = tk.Label(self.out, text="—", font=FONT_S, bg=BG, fg=MUTED,
+                                 justify="left", anchor="w", wraplength=340)
         self.out_body.pack(fill="x", padx=10, pady=8)
 
         right = tk.LabelFrame(body, text=" 叠加核对（蓝=房间 / 橙=家具，压在图纸线条上，重合即对） ",
@@ -138,26 +342,34 @@ class App:
         right.pack(side="left", fill="both", expand=True, padx=(12, 0))
         self.canvas = tk.Canvas(right, bg="white", highlightthickness=0)
         self.canvas.pack(fill="both", expand=True, padx=6, pady=6)
-        self.canvas.create_text(20, 20, anchor="nw", fill=MUTED, font=FONT_S,
-                                text="核对图还没生成")
+        self.canvas.create_text(20, 20, anchor="nw", fill=MUTED, font=FONT_S, text="核对图还没生成")
         self.canvas.bind("<Configure>", lambda e: self._redraw_png())
-
-        self.png_path = None
+        self.png_path: Optional[str] = None
 
     def _row(self, parent, label, var, r):
         tk.Label(parent, text=label, font=FONT_S, bg=BG, fg=MUTED, width=8, anchor="w") \
             .grid(row=r, column=0, sticky="w", padx=10, pady=5)
         tk.Entry(parent, textvariable=var, font=FONT).grid(row=r, column=1, sticky="we", pady=5)
+        tk.Button(parent, text="粘贴", font=FONT_S, relief="flat", bg="#e7ebf0",
+                  command=lambda v=var: self._paste_row(v)).grid(row=r, column=2, padx=(10, 4))
         tk.Button(parent, text="浏览…", font=FONT_S, relief="flat", bg="#e7ebf0",
-                  command=lambda v=var: self._pick(v)).grid(row=r, column=2, padx=10)
+                  command=lambda v=var: self._pick_row(v)).grid(row=r, column=3, padx=(0, 10))
         parent.columnconfigure(1, weight=1)
 
-    def _pick(self, var):
-        p = filedialog.askopenfilename(filetypes=[("DXF / PDF", "*.dxf *.DXF *.pdf"), ("全部", "*.*")])
+    def _paste_row(self, var):
+        try:
+            text = self.root.clipboard_get()
+        except tk.TclError:
+            return self.say("剪贴板里没有文本", "warn")
+        var.set(text.strip().strip('"'))
+
+    def _pick_row(self, var):
+        p = filedialog.askopenfilename(
+            filetypes=[("DXF / PDF", "*.dxf *.DXF *.pdf"), ("全部", "*.*")])
         if p:
             var.set(p)
 
-    # ── 动作 ──────────────────────────────────────────────
+    # ── 图纸页动作（一律查表派发 dialux.*）─────────────────
     def fill_demo(self):
         s = core.sample_paths()
         if not s.get("ok"):
@@ -167,24 +379,24 @@ class App:
         self.say("已填入示例路径")
 
     def do_parse(self):
-        self._work("解析中…", lambda: self._parse_only())
+        self._work("解析中…", lambda: self._parse_steps())
 
     def do_overlay(self):
-        self._work("解析并核对中…", lambda: self._parse_only(with_png=True))
+        self._work("解析并核对中…", lambda: self._parse_steps(with_png=True))
 
     def do_inputs(self):
-        self._work("解析并生成输入中…", lambda: self._parse_only(with_inputs=True))
+        self._work("解析并生成输入中…", lambda: self._parse_steps(with_inputs=True))
 
     def do_all(self):
-        self._work("一条龙进行中（解析 → 核对 → 生成输入）…", lambda: self._parse_only(with_png=True, with_inputs=True))
+        self._work("一条龙进行中（解析 → 核对 → 生成输入）…",
+                   lambda: self._parse_steps(with_png=True, with_inputs=True))
 
     def do_report(self):
         pdf = self.v_pdf.get().strip()
         if not pdf:
             return self.say("先填报告 PDF 路径", "warn")
-        self._work("抽数中（大报告要等一两分钟）…", lambda: self._report(pdf))
+        self._work("抽数中（大报告要等一两分钟）…", lambda: self._pdf_report(pdf))
 
-    # ── 干活（一律在后台线程，界面不卡）────────────────────
     def _work(self, msg, fn):
         if self.busy:
             return
@@ -205,53 +417,106 @@ class App:
 
         threading.Thread(target=run, daemon=True).start()
 
-    def _parse_only(self, with_png=False, with_inputs=False):
+    def _parse_steps(self, with_png: bool = False, with_inputs: bool = False) -> Dict[str, Any]:
+        """解析（＋可选核对图 / DIALux 输入）。视图只拼参数，活全在注册表里。"""
         dxf = self.v_dxf.get().strip()
         if not dxf:
-            return self.say("先填布局图路径", "warn")
+            self.say("先填布局图路径", "warn")
+            return {}
         lum = self.v_lum.get().strip() or None
-        try:
-            ceil_h = float(self.v_h.get().strip() or core.DEFAULT_CEIL_H)
-        except ValueError:
-            ceil_h = core.DEFAULT_CEIL_H
+        ceil_h: Any = self.v_h.get().strip() or None
 
-        p = core.run_parser(dxf, lum, WORK / "ir.json", ceil_h)
-        if not p["ok"]:
-            return self.say("解析失败：" + str(p.get("error"))[-200:], "warn")
-        ir = json.loads(Path(p["ir_path"]).read_text(encoding="utf-8"))
-        s = core.summarize(ir)
+        res = _call("dialux.parse", {"dxf": dxf, "dxf_lum": lum,
+                                     "out": str(WORK / "ir.json"), "ceil_h": ceil_h})
+        s = res["summary"]
         self.root.after(0, lambda: self._show_summary(s))
 
         if with_png:
-            png = core.make_overlay_png(dxf, p["ir_path"], WORK / "overlay.png", lum)
-            if png.get("ok"):
-                self.root.after(0, lambda: self._show_png(png["path"]))
-            else:
-                self.root.after(0, lambda: self.say("核对图生成失败：" + str(png.get("error"))[-160:], "warn"))
+            ov = _call("dialux.overlay", {"dxf": dxf, "ir": res["ir_path"],
+                                          "out": str(WORK / "overlay.png"), "dxf_lum": lum})
+            self.root.after(0, lambda: self._show_png(ov["path"]))
 
         if with_inputs:
-            ins = core.make_inputs(p["ir_path"], WORK)
+            ins = _call("dialux.inputs", {"ir": res["ir_path"], "out_dir": str(WORK)})
             self.root.after(0, lambda: self._show_inputs(ins))
 
-        self.root.after(0, lambda: self.say("完成 · " + core.summary_line({**s, "ok": True}), "ok"))
+        st = res.get("state", {})
+        line = (f"房间 {st.get('room_points')} 点 / {st.get('area_m2')} m² / "
+                f"家具 {st.get('furniture')} / 灯位 {st.get('luminaires')} / "
+                f"检查 {st.get('checks_passed')}/{st.get('checks_total')}")
+        self.root.after(0, lambda: self.say("完成 · " + line, "ok"))
+        return res
 
-    def _report(self, pdf):
-        r = core.extract_report(pdf, WORK / "report.html", WORK / "report.json")
-        if not r.get("ok"):
-            return self.say("抽数失败：" + str(r.get("error"))[-200:], "warn")
-        v = r.get("values") or {}
-        line = (f"Ē {v.get('avg_lx', '—')} lx ／ U₀ {v.get('u0', '—')} ／ "
-                f"LPD {v.get('lpd_w_m2', '—')} W/m² ／ 能耗 {v.get('energy_kwh_a', '—')} kWh/a ／ "
-                f"灯具 {v.get('luminaire_count', '—')} 件")
-        self.root.after(0, lambda: self.out_body.configure(
-            text=line + "\n\n报告页：" + str(r.get("html"))))
-        self.root.after(0, lambda: self.say("抽数完成 · " + line, "ok"))
+    def _pdf_report(self, pdf: str) -> None:
+        """抽数出报告：走平台 report.assemble_from_pdf，结果落到「报告」页。"""
+        res = _call("report.assemble_from_pdf", {"report_pdf": pdf})
+        md = res.get("markdown") or ""
+        if not md.strip():
+            raise RuntimeError("抽数结果为空（markdown 无内容）")
+        missing = res.get("package_missing") or []
+        note = f"来源：DIALux 报表抽数 · {pdf}" + (f"（未取到：{'、'.join(missing)}）" if missing else "")
+        self.root.after(0, lambda: self.show_report_markdown(md, note))
+        self.root.after(0, lambda: self.say(f"抽数出报告完成 · {len(md)} 字符", "ok"))
+
+    # ── 报告页（report.assemble；PDF 抽数结果也落这页）──────
+    def _build_report_tab(self):
+        tab = ttk.Frame(self.nb, padding=8)
+        self.nb.add(tab, text=" 报告 ")
+        ttk.Label(tab, text="复用「指标」页的结果包与判据表；图纸页「抽数出报告」的结果也显示在这里").pack(
+            anchor="w")
+        row = ttk.Frame(tab)
+        row.pack(fill="x", pady=6)
+        ttk.Button(row, text="生成七块报告", command=self.run_report).pack(side="left")
+        ttk.Button(row, text="保存到产出目录", command=self.save_report).pack(side="left", padx=8)
+        self.report_note = tk.StringVar(value="")
+        ttk.Label(tab, textvariable=self.report_note, foreground="#666").pack(anchor="w")
+        self.report_text = tk.Text(tab, wrap="word", height=22)
+        self.report_text.pack(fill="both", expand=True, pady=(4, 0))
+
+    def run_report(self) -> str:
+        pkg = self.paths["package"].get().strip()
+        crit = self.paths["criteria"].get().strip() or None
+        if not pkg:
+            self.say("先给结果包路径（在「指标」页粘也行）", "warn")
+            return ""
         try:
-            os.startfile(r["html"])                 # noqa: S606  顺手把报告页打开
-        except Exception:
-            pass
+            result = _call("report.assemble", {"package": pkg, "criteria": crit})
+        except Exception as exc:
+            self._report_markdown = ""
+            self.report_text.delete("1.0", "end")
+            self.say(f"生成失败：{exc}", "warn")
+            return ""
+        blocks = self._count_blocks(result["markdown"])
+        self.show_report_markdown(result["markdown"],
+                                  f"来源：结果包组报告 · {blocks} 块 · {result['chars']} 字符")
+        self._remember("package")
+        if crit:
+            self._remember("criteria")
+        self.say(f"报告已生成（{result['chars']} 字符，{blocks} 块）", "ok")
+        return self._report_markdown
 
-    # ── 显示 ──────────────────────────────────────────────
+    def show_report_markdown(self, md: str, note: str) -> None:
+        self._report_markdown = md
+        self._report_note = note
+        self.report_note.set(note)
+        self.report_text.delete("1.0", "end")
+        self.report_text.insert("end", md)
+        self.nb.select(2)                        # 报告页（指标=0 / 图纸=1 / 报告=2）
+
+    @staticmethod
+    def _count_blocks(md: str) -> int:
+        return md.count("\n## ") + (1 if md.startswith("## ") else 0)
+
+    def save_report(self) -> str:
+        if not self._report_markdown:
+            self.say("还没有报告可存：先点「生成七块报告」或图纸页「抽数出报告」", "warn")
+            return ""
+        out = WORK / "照明设计报告.md"
+        out.write_text(self._report_markdown, encoding="utf-8")
+        self.say(f"已保存：{out}", "ok")
+        return str(out)
+
+    # ── 图纸页显示 ────────────────────────────────────────
     def _show_summary(self, s):
         room, fur, lum = s["room"], s["furniture"], s["luminaires"]
         self.sum_body.configure(
@@ -266,11 +531,13 @@ class App:
         self.chk_body.configure(
             fg=("#15803d" if s["ok"] else "#b45309"),
             text=f"{ok}/{len(s['checks'])} 通过\n" + "\n".join(
-                ("✓ " if c["pass"] else "✗ ") + c["name"] + "  " + str(c.get("detail", "")) for c in s["checks"]))
+                ("✓ " if c["pass"] else "✗ ") + c["name"] + "  " + str(c.get("detail", ""))
+                for c in s["checks"]))
 
     def _show_inputs(self, ins):
         self.out_body.configure(text=(f"DIALux 输入（STF）：\n{ins.get('stf')}\n\n"
-                                      f"家具模型：{ins.get('models')} 件\n目录：{ins.get('furniture_dir')}"))
+                                      f"家具模型：{ins.get('models')} 件\n"
+                                      f"目录：{ins.get('furniture_dir')}"))
 
     def _show_png(self, path):
         self.png_path = path
@@ -288,25 +555,89 @@ class App:
         cw, ch = max(c.winfo_width(), 200), max(c.winfo_height(), 200)
         iw, ih = self.png_ref.width(), self.png_ref.height()
         k = min(cw / iw, ch / ih)
-        if k < 1:                                    # 只缩不放，保证清晰
+        if k < 1:                                # 只缩不放，保证清晰
             self.png_ref = self.png_ref.subsample(max(1, int(1 / k)), max(1, int(1 / k)))
         c.create_image(cw // 2, ch // 2, image=self.png_ref)
 
-    def say(self, msg, kind="info"):
-        color = {"ok": "#15803d", "warn": "#b45309"}.get(kind, MUTED)
-        self.status.configure(text=msg, fg=color)
-        print(msg, flush=True)
+
+# ------------------------------------------------------------------ 无头自检
+def smoke(pkg: str, criteria: Optional[str], dxf: str, dxf_lum: Optional[str]) -> int:
+    """不开可见窗口，把三段各跑一遍（指标 / 图纸[parse＋overlay] / 报告）。"""
+    root = tk.Tk()
+    root.withdraw()
+    app = App(root)
+    app.paths["package"].set(pkg)
+    app.paths["criteria"].set(criteria or "")
+    app.v_dxf.set(dxf)
+    app.v_lum.set(dxf_lum or "")
+
+    errors: List[str] = []
+    metrics: Dict[str, Any] = {}
+    plan: Dict[str, Any] = {}
+    markdown = ""
+    try:
+        metrics = app.run_metrics()
+    except Exception as exc:
+        errors.append(f"metrics: {exc}")
+    try:
+        plan = app._parse_steps(with_png=True)
+    except Exception as exc:
+        errors.append(f"plan: {exc}")
+    try:
+        markdown = app.run_report()
+    except Exception as exc:
+        errors.append(f"report: {exc}")
+    root.destroy()
+
+    rows = metrics.get("rows", []) if metrics else []
+    st = (plan.get("state") or {}) if plan else {}
+    png = WORK / "overlay.png"
+    payload = {
+        "ok": (len(rows) == 6 and bool(plan) and len(markdown) > 200 and not errors),
+        "metrics_rows": len(rows),
+        "metrics_first": (rows[0]["valueText"] if rows else None),
+        "plan": {k: st.get(k) for k in ("room_points", "area_m2", "furniture",
+                                        "luminaires", "checks_passed", "checks_total")},
+        "overlay_png": png.exists(),
+        "report_chars": len(markdown),
+        "errors": errors,
+        "work": str(WORK),
+    }
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    return 0 if payload["ok"] else 1
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--repo")
-    ap.add_argument("--python")
-    a, _ = ap.parse_known_args()
-    if a.repo:
-        core.REPO = Path(a.repo)
-    if a.python:
-        core.PY = a.python
+def self_check() -> int:
+    from optiflow.commands import list_commands
+
+    ids = [c["id"] for c in list_commands()]
+    need = ["report.metrics", "report.assemble", "report.assemble_from_pdf",
+            "dialux.parse", "dialux.overlay", "dialux.inputs", "dialux.one_shot"]
+    missing = [i for i in need if i not in ids]
+    payload = {"ok": not missing, "missing": missing, "count": len(ids),
+               "python": sys.version.split()[0],
+               "frozen": bool(getattr(sys, "frozen", False))}
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    return 0 if payload["ok"] else 1
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    ap = argparse.ArgumentParser(prog="python app_tk.py",
+                                 description="光枢 · 照明工作台（M4 合并原型：三页 ＋ 注册表派发）")
+    ap.add_argument("--repo", help="dialux-compiler 仓路径（同 GUANGSHU_REPO）")
+    ap.add_argument("--python", help="子进程解释器（同 GUANGSHU_PY）")
+    ap.add_argument("--optiflow", help="optiflow 平台仓根（同 GUANGSHU_OPTIFLOW）")
+    ap.add_argument("--smoke", nargs=4, metavar=("PKG", "CRIT", "DXF", "DXFLUM"),
+                    help="无头三段自检（CRIT/DXFLUM 可给空串）")
+    ap.add_argument("--self-check", action="store_true", help="只验依赖与动作表")
+    args = ap.parse_args(argv)
+
+    if args.self_check:
+        return self_check()
+    if args.smoke:
+        pkg, crit, dxf, dxf_lum = args.smoke
+        return smoke(pkg, crit or None, dxf, dxf_lum or None)
+
     root = tk.Tk()
     App(root)
     root.mainloop()
