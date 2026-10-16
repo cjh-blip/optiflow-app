@@ -354,22 +354,61 @@ def extract_report(pdf: str, out_html: Path, out_json: Path) -> dict:
 
 
 # ── 一条龙（不碰界面的部分全自动）────────────────────────────────
-def run_all(dxf: str, dxf_lum: str | None, pdf: str | None, work: Path, ceil_h: float = DEFAULT_CEIL_H) -> dict:
+def run_all(dxf: str, dxf_lum: str | None, pdf: str | None, work: Path,
+            ceil_h: float = DEFAULT_CEIL_H, steps: dict | None = None) -> dict:
+    """一条龙（不碰界面的部分全自动）。
+
+    steps 可注入两步的查表实现（壳的注册表，app → 平台方向），缺省走本文件同名函数：
+      {"parse": fn(dxf, dxf_lum, out, ceil_h) -> {ir_path, summary},
+       "inputs": fn(ir, out_dir) -> {stf, models, ...}}
+    注入实现成功返回数据 dict、失败抛异常；壳负责翻成人话。表外两步（SVG 核对图、
+    报表抽数）没有同形动作，永远由 core 直调 —— 分界如实。
+    """
     work.mkdir(parents=True, exist_ok=True)
-    p = run_parser(dxf, dxf_lum, work / "ir.json", ceil_h)
-    if not p["ok"]:
-        return {"ok": False, "step": "解析", **p}
+    steps = steps or {}
+    if steps.get("parse"):
+        try:
+            pr = steps["parse"](dxf=dxf, dxf_lum=dxf_lum, out=work / "ir.json", ceil_h=ceil_h)
+            p, summary = {"ok": True, "ir_path": pr["ir_path"]}, pr.get("summary")
+        except Exception as e:
+            return {"ok": False, "step": "解析", "error": str(e)[-400:]}
+    else:
+        p = run_parser(dxf, dxf_lum, work / "ir.json", ceil_h)
+        if not p["ok"]:
+            return {"ok": False, "step": "解析", **p}
+        summary = None
     ir = json.loads(Path(p["ir_path"]).read_text(encoding="utf-8"))
-    res = {"ok": True, "summary": summarize(ir)}
+    res = {"ok": True, "summary": summary or summarize(ir)}
     ov = make_overlay(dxf, p["ir_path"], work / "overlay.svg", dxf_lum)
     res["overlay"] = {"ok": ov["ok"], "path": ov.get("path"), "stats": ov.get("stats")}
-    ins = make_inputs(p["ir_path"], work)
-    res["inputs"] = ins
+    if steps.get("inputs"):
+        try:
+            res["inputs"] = {"ok": True, **steps["inputs"](ir=p["ir_path"], out_dir=work)}
+        except Exception as e:
+            res["inputs"] = {"ok": False, "error": str(e)[-400:]}
+    else:
+        res["inputs"] = make_inputs(p["ir_path"], work)
     if pdf:
         rep = extract_report(pdf, work / "report.html", work / "report.json")
         res["report"] = {"ok": rep["ok"], "html": rep.get("html"), "values": rep.get("values")}
     res["ok"] = all(res[k].get("ok", False) for k in ("overlay", "inputs") if k in res) and \
                 (res.get("report", {}).get("ok", True))
+    # 回执（契约 docs/action-contract.md §回执约定）：state=关键中间量，evidence=输入与产物
+    s = res["summary"]
+    res["state"] = {
+        "room_points": s["room"]["points"], "area_m2": s["room"]["area_m2"],
+        "furniture": s["furniture"]["count"], "luminaires": s["luminaires"]["total"],
+        "checks_passed": sum(1 for c in s["checks"] if c["pass"]), "checks_total": len(s["checks"]),
+        "overlay_lines": (ov.get("stats") or {}).get("lines"),
+        "models": res["inputs"].get("models"),
+        **({"report_fields": len(res.get("report", {}).get("values") or {})} if pdf else {}),
+    }
+    res["evidence"] = {
+        "inputs": {"dxf": dxf, "dxf_lum": dxf_lum, "pdf": pdf, "ceil_h": ceil_h},
+        "artifacts": {"ir": p["ir_path"], "overlay": res["overlay"].get("path"),
+                      "stf": res["inputs"].get("stf"),
+                      **({"report_html": res.get("report", {}).get("html")} if pdf else {})},
+    }
     return res
 
 

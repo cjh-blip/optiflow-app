@@ -33,18 +33,22 @@ APP_ID = "optiflow-plan-import"                          # 与 Hana App 的 id �
 
 
 def _prescan_env():
-    """在 import core **之前**把 --repo/--python 写进环境变量。
-    core 在 import 时解析路径，所以顺序不能反。"""
+    """在 import core **之前**把 --repo/--python/--optiflow 写进环境变量。
+    core 在 import 时解析路径；optiflow 平台仓路径要在查表前就位。顺序不能反。"""
     argv = sys.argv[1:]
     for i, a in enumerate(argv):
         if a == "--repo" and i + 1 < len(argv):
             os.environ["GUANGSHU_REPO"] = argv[i + 1]
         elif a == "--python" and i + 1 < len(argv):
             os.environ["GUANGSHU_PY"] = argv[i + 1]
+        elif a == "--optiflow" and i + 1 < len(argv):
+            os.environ["GUANGSHU_OPTIFLOW"] = argv[i + 1]
         elif a.startswith("--repo="):
             os.environ["GUANGSHU_REPO"] = a.split("=", 1)[1]
         elif a.startswith("--python="):
             os.environ["GUANGSHU_PY"] = a.split("=", 1)[1]
+        elif a.startswith("--optiflow="):
+            os.environ["GUANGSHU_OPTIFLOW"] = a.split("=", 1)[1]
 
 
 _prescan_env()
@@ -52,6 +56,26 @@ import core  # noqa: E402
 
 BASE = core.BASE          # 工作根与产物目录：可写性判定统一在 core，两种壳共用一份
 WORK = core.WORK
+
+
+def _registry_call(command_id: str, params: dict):
+    """查表派发（契约 docs/action-contract.md）：端点与 --cli 共用同一条路。
+    首次 import 即完成壳侧 dialux.* 登记；optiflow 缺失时由 app_commands 的 ensure 报人话。"""
+    import app_commands  # noqa: F401
+    from optiflow.commands import call
+    return call(command_id, params)
+
+
+def _registry_steps() -> dict:
+    """注入 run_all 的两步查表实现（解析 / 生成输入）。惰性：调到时才碰注册表，
+    注册表不可用时由 run_all 按失败回执收（step + 人话错误），不拖死其余端点。
+    表外两步（SVG 核对图、报表抽数）没有同形动作，仍由 core 直调 —— 分界如实。"""
+    return {
+        "parse": lambda *, dxf, dxf_lum, out, ceil_h: _registry_call(
+            "dialux.parse", {"dxf": str(dxf), "out": str(out), "dxf_lum": dxf_lum, "ceil_h": ceil_h}),
+        "inputs": lambda *, ir, out_dir: _registry_call(
+            "dialux.inputs", {"ir": str(ir), "out_dir": str(out_dir)}),
+    }
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -113,35 +137,57 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         try:
             if self.path == "/api/parse":
-                p = core.run_parser(b.get("dxf", ""), b.get("dxf_lum"), WORK / "ir.json", b.get("ceil_h") or 4.0)
-                if not p["ok"]:
-                    return self._json({"ok": False, "error": p["error"]})
-                ir = json.loads(Path(p["ir_path"]).read_text(encoding="utf-8"))
-                s = core.summarize(ir)
+                try:
+                    p = _registry_call("dialux.parse", {
+                        "dxf": b.get("dxf", ""), "out": str(WORK / "ir.json"),
+                        "dxf_lum": b.get("dxf_lum"), "ceil_h": b.get("ceil_h") or 4.0})
+                except Exception as e:
+                    return self._json({"ok": False, "error": str(e)[-500:]})
+                s = dict(p["summary"])                       # 摘要平铺回顶层（ui 读法不变），回执随行
                 s["ir_path"] = p["ir_path"]
+                s["state"] = p["state"]
+                s["evidence"] = {**p["evidence"], "artifacts": {"ir": p["ir_path"]}}
                 return self._json(s)
 
             if self.path == "/api/overlay":
                 p = core.run_parser(b.get("dxf", ""), b.get("dxf_lum"), WORK / "ir.json", b.get("ceil_h") or 4.0)
                 if not p["ok"]:
                     return self._json({"ok": False, "error": p["error"]})
-                return self._json(core.make_overlay(b.get("dxf", ""), p["ir_path"], WORK / "overlay.svg", b.get("dxf_lum")))
+                ov = core.make_overlay(b.get("dxf", ""), p["ir_path"], WORK / "overlay.svg", b.get("dxf_lum"))
+                if ov.get("ok"):                              # 表无同形动作（要 SVG+stats，表里是 PNG）：回执在端点层补
+                    st = ov.get("stats") or {}
+                    ov["state"] = {"svg_chars": len(ov.get("svg") or ""),
+                                   "lines": st.get("lines"), "furniture": st.get("furniture")}
+                    ov["evidence"] = {"inputs": {"dxf": b.get("dxf", ""), "dxf_lum": b.get("dxf_lum")},
+                                      "artifacts": {"svg": ov.get("path"), "ir": p["ir_path"]}}
+                return self._json(ov)
 
             if self.path == "/api/inputs":
-                p = core.run_parser(b.get("dxf", ""), b.get("dxf_lum"), WORK / "ir.json", b.get("ceil_h") or 4.0)
-                if not p["ok"]:
-                    return self._json({"ok": False, "error": p["error"]})
-                return self._json(core.make_inputs(p["ir_path"], WORK))
+                try:
+                    p = _registry_call("dialux.parse", {
+                        "dxf": b.get("dxf", ""), "out": str(WORK / "ir.json"),
+                        "dxf_lum": b.get("dxf_lum"), "ceil_h": b.get("ceil_h") or 4.0})
+                    r = _registry_call("dialux.inputs", {"ir": p["ir_path"], "out_dir": str(WORK)})
+                except Exception as e:
+                    return self._json({"ok": False, "error": str(e)[-500:]})
+                return self._json({**r, "ok": True})
 
             if self.path == "/api/report":
                 if not b.get("pdf"):
                     return self._json({"ok": False, "error": "缺少 pdf 路径"}, 400)
-                return self._json(core.extract_report(b["pdf"], WORK / "report.html", WORK / "report.json"))
+                rep = core.extract_report(b["pdf"], WORK / "report.html", WORK / "report.json")
+                if rep.get("ok"):                             # 表无同形动作（抽数 ≠ 组装报告）：回执在端点层补
+                    rep["state"] = {"fields": len(rep.get("values") or {})}
+                    rep["evidence"] = {"inputs": {"pdf": b["pdf"]},
+                                       "artifacts": {"html": rep.get("html"),
+                                                     "json": str(WORK / "report.json")}}
+                return self._json(rep)
 
             if self.path == "/api/all":
                 if not b.get("dxf"):
                     return self._json({"ok": False, "error": "缺少 dxf 路径"}, 400)
-                return self._json(core.run_all(b["dxf"], b.get("dxf_lum"), b.get("pdf"), WORK, b.get("ceil_h") or 4.0))
+                return self._json(core.run_all(b["dxf"], b.get("dxf_lum"), b.get("pdf"), WORK,
+                                               b.get("ceil_h") or 4.0, steps=_registry_steps()))
 
             self.send_error(404)
         except Exception as e:                                  # 任何异常都回 JSON，不给裸 500
@@ -333,6 +379,7 @@ def main() -> int:
     ap.add_argument("--log", help="把运行输出另写一份到这个文件（窗口版排障用）")
     ap.add_argument("--repo", help="dialux-compiler 仓库路径（也可用环境变量 GUANGSHU_REPO）")
     ap.add_argument("--python", help="跑解析器用的 Python（也可用环境变量 GUANGSHU_PY）")
+    ap.add_argument("--optiflow", help="optiflow 平台仓根（也可用环境变量 GUANGSHU_OPTIFLOW）")
     a = ap.parse_args()
 
     # 再写一次（_prescan_env 已保证 import 前生效；这里箭 argparse 的默认/别名路径也覆盖上）
@@ -346,7 +393,7 @@ def main() -> int:
     if a.cli:                                                   # 纯命令行：不碰界面
         if not a.dxf:
             print("--cli 需要 --dxf"); return 2
-        r = core.run_all(a.dxf, a.dxf_lum, a.pdf, Path(a.out), a.ceil_h)
+        r = core.run_all(a.dxf, a.dxf_lum, a.pdf, Path(a.out), a.ceil_h, steps=_registry_steps())
         print(json.dumps(r, ensure_ascii=False, indent=2))
         if r.get("ok") and r.get("summary"):
             print("\n" + core.summary_line({**r["summary"], "ok": True}))

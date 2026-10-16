@@ -17,11 +17,41 @@
 from __future__ import annotations
 
 import json
+import os
+import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 import core
-from optiflow.commands import COMMANDS, Command, Param, register
+
+HERE = Path(__file__).resolve().parent
+
+
+def _ensure_optiflow() -> None:
+    """让 optiflow 平台可 import（Windows 第二刀补入；候选与 app_tk.ensure_optiflow 同一套）。
+
+    为什么本模块要自足：app.py 的 --cli 与 HTTP 端点直接 import 本文件完成登记，
+    不经过 app_tk。app_tk 先 ensure 过时 find_spec 已命中，这里直接返回（幂等）。"""
+    import importlib.util
+
+    try:
+        if importlib.util.find_spec("optiflow") is not None:
+            return
+    except (ModuleNotFoundError, ValueError):
+        pass
+    for c in (os.environ.get("GUANGSHU_OPTIFLOW"),
+              str(HERE / "optiflow_repo"),              # 打包快照（M5，与 app_tk 同名约定）
+              str(HERE.parent / "optiflow")):
+        if c and (Path(c) / "src" / "optiflow").is_dir():
+            sys.path.append(str(Path(c) / "src"))       # append：不抢壳自己的同名模块（core）
+            return
+    raise RuntimeError(
+        "找不到 optiflow 平台仓（缺它就没有动作注册表）。"
+        "设 GUANGSHU_OPTIFLOW 或传 --optiflow 指向仓根（含 src/optiflow 的目录）")
+
+
+_ensure_optiflow()
+from optiflow.commands import COMMANDS, Command, Param, register  # noqa: E402
 
 
 def _ceil(ceil_h: Optional[float]) -> float:
