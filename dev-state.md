@@ -35,7 +35,7 @@
   - `tests/*.mjs` 三件全过（parse / outputs 9/9 / report）✓；**`app_tk --self-check` = 14 动作、missing[]**（他们的路径不受 app_commands 改动影响）✓
   - 未测：GUI 开窗（改动未触 app_tk 视图，--self-check 已覆盖 import/登记链）；打包态（M5 事）
 - **运行时**：本机 `D:\dev\OptiFlow` master **没有 `commands.py`**（落后 origin 32，处置表拍板前不动）→ `GUANGSHU_OPTIFLOW=D:\tmp\optiflow_om`（`git archive origin/main` 只读快照，临时）；处置表拍板后改指真仓。
-- **未推**：本地 main 领先 origin 3 个提交（`0341f35` docs + `28153df` merge + 第二刀），**推送等 cjh 点头** ✓。
+- **已推（17:4x cjh 卡片点头「推」）**：`4d793ba..eb0d219` 上 origin/main，fetch 后本地=远端 **0/0** 核验 ✓（本行改动的收尾 docs 提交随同批推）。
 
 ## 2026-10-16 · 承接与纠偏（含与 10-14 的撞车处置）
 
