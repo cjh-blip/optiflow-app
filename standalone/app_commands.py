@@ -1,0 +1,149 @@
+# -*- coding: utf-8 -*-
+"""壳侧动作登记：真机链四步进平台注册表（`optiflow.commands`）。
+
+依赖方向：app → 平台 ✓（平台不 import 本文件；壳启动时 import 它即完成登记）。
+
+登记的动作（M3 合并方案 §三.1）：
+
+    dialux.parse    ← core.run_parser ＋ core.summarize（返回 ir_path ＋ summary ＋ state/evidence）
+    dialux.overlay  ← core.make_overlay_png（核对画布用 PNG）
+    dialux.inputs   ← core.make_inputs（STF ＋ 家具模型 ＋ 落位计划）
+    dialux.one_shot ← 上面三步串起来（＝原「一条龙」按钮）
+
+「抽数出报告」不在此登记：平台已有 `report.assemble_from_pdf`，直接复用。
+
+纪律：失败一律抛异常（注册表契约，壳负责呈现）；回执带 `state` / `evidence`。
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+import core
+from optiflow.commands import COMMANDS, Command, Param, register
+
+
+def _ceil(ceil_h: Optional[float]) -> float:
+    try:
+        return float(ceil_h) if str(ceil_h).strip() else core.DEFAULT_CEIL_H
+    except (TypeError, ValueError):
+        return core.DEFAULT_CEIL_H
+
+
+def _must(result: Dict[str, Any], what: str) -> Dict[str, Any]:
+    if not result.get("ok"):
+        detail = str(result.get("error") or result.get("step") or "未知失败")
+        raise RuntimeError(f"{what}：{detail[-400:]}")
+    return result
+
+
+# ---------------------------------------------------------------- handlers
+def _cmd_parse(*, dxf: str, out: str, dxf_lum: Optional[str] = None,
+               ceil_h: Optional[float] = None) -> Dict[str, Any]:
+    h = _ceil(ceil_h)
+    r = _must(core.run_parser(dxf, dxf_lum, Path(out), h), "解析失败")
+    ir = json.loads(Path(r["ir_path"]).read_text(encoding="utf-8"))
+    s = core.summarize(ir)
+    return {
+        "ir_path": r["ir_path"],
+        "summary": s,
+        "state": {
+            "room_points": s["room"]["points"],
+            "area_m2": s["room"]["area_m2"],
+            "furniture": s["furniture"]["count"],
+            "luminaires": s["luminaires"]["total"],
+            "checks_passed": sum(1 for c in s["checks"] if c["pass"]),
+            "checks_total": len(s["checks"]),
+        },
+        "evidence": {"inputs": {"dxf": dxf, "dxf_lum": dxf_lum, "out": str(out), "ceil_h": h}},
+    }
+
+
+def _cmd_overlay(*, dxf: str, ir: str, out: str,
+                 dxf_lum: Optional[str] = None) -> Dict[str, Any]:
+    r = _must(core.make_overlay_png(dxf, ir, Path(out), dxf_lum), "核对图生成失败")
+    return {
+        "path": r["path"],
+        "state": {"png": Path(r["path"]).exists()},
+        "evidence": {"inputs": {"dxf": dxf, "ir": ir, "out": str(out), "dxf_lum": dxf_lum}},
+    }
+
+
+def _cmd_inputs(*, ir: str, out_dir: str) -> Dict[str, Any]:
+    r = _must(core.make_inputs(ir, Path(out_dir)), "生成 DIALux 输入失败")
+    return {
+        "stf": r["stf"],
+        "models": r["models"],
+        "furniture_dir": r["furniture_dir"],
+        "placement": r.get("placement"),
+        "state": {"stf": bool(r["stf"]), "models": r["models"]},
+        "evidence": {"inputs": {"ir": ir, "out_dir": str(out_dir)}},
+    }
+
+
+def _cmd_one_shot(*, dxf: str, work: str, dxf_lum: Optional[str] = None,
+                  ceil_h: Optional[float] = None) -> Dict[str, Any]:
+    """一条龙＝解析 → 核对图 → DIALux 输入（原 app_tk「一条龙」按钮的语义）。"""
+    w = Path(work)
+    parsed = _cmd_parse(dxf=dxf, out=str(w / "ir.json"), dxf_lum=dxf_lum, ceil_h=ceil_h)
+    ov = _cmd_overlay(dxf=dxf, ir=parsed["ir_path"], out=str(w / "overlay.png"), dxf_lum=dxf_lum)
+    ins = _cmd_inputs(ir=parsed["ir_path"], out_dir=str(w))
+    return {
+        "summary": parsed["summary"],
+        "ir_path": parsed["ir_path"],
+        "overlay": ov["path"],
+        "inputs": ins,
+        "state": parsed["state"],
+        "evidence": parsed["evidence"],
+    }
+
+
+# ------------------------------------------------------------------ 登记
+def _reg(cmd: Command) -> None:
+    if cmd.id not in COMMANDS:          # 幂等：壳被重复 import 不炸（覆盖要显式 replace=True）
+        register(cmd)
+
+
+_reg(Command(
+    id="dialux.parse", handler=_cmd_parse, group="dialux",
+    description="真机链解析：房间 DXF（＋灯具图）→ IR ＋ 摘要/六项检查（口径＝dialux-compiler src/parser）",
+    returns="{ir_path, summary{room,furniture,luminaires,checks[]}, state, evidence}",
+    params=(
+        Param("dxf", "path", help="房间布局图 DXF 绝对路径"),
+        Param("out", "path", help="IR 输出 JSON 绝对路径"),
+        Param("dxf_lum", "path", required=False, help="灯具布置图 DXF（可空）"),
+        Param("ceil_h", "float", required=False, help="净高（米，缺省 core.DEFAULT_CEIL_H）"),
+    ),
+))
+_reg(Command(
+    id="dialux.overlay", handler=_cmd_overlay, group="dialux",
+    description="叠加核对图 PNG（蓝=房间/橙=家具压在图纸线条上）",
+    returns="{path, state, evidence}",
+    params=(
+        Param("dxf", "path", help="房间布局图 DXF 绝对路径"),
+        Param("ir", "path", help="解析产出的 IR JSON 绝对路径"),
+        Param("out", "path", help="PNG 输出绝对路径"),
+        Param("dxf_lum", "path", required=False, help="灯具布置图 DXF（可空）"),
+    ),
+))
+_reg(Command(
+    id="dialux.inputs", handler=_cmd_inputs, group="dialux",
+    description="IR → DIALux 输入（STF ＋ 家具模型 ＋ 落位计划 manifest）",
+    returns="{stf, models, furniture_dir, placement, state, evidence}",
+    params=(
+        Param("ir", "path", help="IR JSON 绝对路径"),
+        Param("out_dir", "path", help="输出目录绝对路径"),
+    ),
+))
+_reg(Command(
+    id="dialux.one_shot", handler=_cmd_one_shot, group="dialux",
+    description="一条龙：解析 → 核对图 → DIALux 输入（三步串行，任一步失败即抛）",
+    returns="{summary, ir_path, overlay, inputs, state, evidence}",
+    params=(
+        Param("dxf", "path", help="房间布局图 DXF 绝对路径"),
+        Param("work", "path", help="工作目录绝对路径（产物落这里）"),
+        Param("dxf_lum", "path", required=False, help="灯具布置图 DXF（可空）"),
+        Param("ceil_h", "float", required=False, help="净高（米）"),
+    ),
+))

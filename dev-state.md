@@ -3,7 +3,23 @@
 > T2 项目，跨会话续接全靠这半页。每轮开工先读、收尾必更新。
 
 - **目标（一句话）**：把「CAD 图纸 → 可核对的建模输入」从"多脚本 + 人盯"变成一个**能装、能点、AI 也能调**的工具；只做这条链的第一环，DIALux 那一段仍走已有脚本。
-- **当前步骤**：**已交付**（2026-10-12，邮件已发）；交付形态 = **原生窗口 exe**；**已推私仓**（`cjh-blip/optiflow-app`，private，`main` = `ba2c555`，工作树干净 ✓）；本线现处“等 Mac 回四件”的空窗期（见 2026-10-16 段）
+- **当前步骤**：**M4 已合入并推送（2026-10-16 `ce771ce`，cjh 点头；origin 已换 SSH）**；选灯反推入口①已进指标页（同日）；回四件中冲突方案与 M3/M4 知会已投（同日另信），剩 dc 评审与处置表两件
+
+## 2026-10-16 · M4 合入（Mac 侧）
+
+- **合入两个文件**（底本 = `optiflow-desktop/m4_prototype/` 10-13 原型快照）：
+  - `standalone/app_tk.py` → 三页合并版（`ttk.Notebook`：指标 / 图纸 / 报告；视图全部查表 `optiflow.commands.call`，不 import core；原单页整体并入图纸页，核对画布保留）。本仓该文件自 `1fa1ad3` 未动过，覆盖无损已核（`git log` 只有 1fa1ad3）。
+  - `standalone/app_commands.py`（新）→ 壳侧 `register()` 登记 `dialux.parse/overlay/inputs/one_shot`，回执带 `state`/`evidence`；抽数复用平台 `report.assemble_from_pdf` 不重复登记。
+  - **`core.py` 保留本仓 `06bbbce` 中性化版、`samples/` 保留本仓版**，一字未动（原型底包是中性化前的旧版，不覆盖）。
+- **Mac 实跑验证（2026-10-16）**：
+  - `--self-check`：ok，动作 **14**（平台 10 含 `plan.light_backcalc` ＋ 壳侧 4）
+  - `--smoke` 三段：指标 6 行 825 lx ／ 图纸 17 点 97.665 m² 家具 22 灯 28 6-6 ＋ 核对 PNG ／ 报告 1709 字符 7 块，`errors: []`
+  - GUI 启动冒烟：窗口存活 5s 无异常（后台起进程 → 5s 后 kill）
+  - `tests/*.mjs`：Mac 按设计 SKIP（硬编码 `D:\` 样本路径，非 0 退出防误当绿灯）
+- **环境**：`GUANGSHU_REPO=<dialux-compiler 仓>` ＋ `GUANGSHU_OPTIFLOW=<optiflow 仓根>`，`~/anaconda3/envs/workshop/bin/python3`（shapely 2.2.0 已装）。
+- **剩余（需 Windows 配合）**：干净机双击验收五动作 → M5 打包。
+- **推送已完成（2026-10-16，cjh 卡片点头）**：`ce771ce` 已推 `main`（origin 换 SSH：`git@github.com:cjh-blip/optiflow-app.git`，Mac 无 https 凭据、同一远端）。
+- **选灯反推入口①进 Tk（2026-10-16 下午，cjh 拍：两处都做、先①后②）**：指标页底部加小块（面积/目标照度/LPD 上限/灯数 + 反推按钮），`run_backcalc` 查表派发 `plan.light_backcalc`（与面板/CLI/AI 同一条路）；验证＝窗口存活 5s ＋ self-check 14 动作 ＋ smoke 三段绿（**报告 1976 字符**，比加依据列前的 1709 多＝依据列生效）。
 
 ## 2026-10-16 · 承接与纠偏（含与 10-14 的撞车处置）
 
