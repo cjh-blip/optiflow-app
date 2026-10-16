@@ -37,7 +37,7 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 - 窗口壳：**tkinter**（标准库）。核对图在窗口里是 PNG（`tools/overlay_png.py`，几何仍复用 `overlay.py`）。
   ⚠️ **不要再用 pywebview** —— 它靠 pythonnet/.NET，打包后 `Failed to resolve Python.Runtime.Loader.Initialize`，已彻底移除。
 - Hana App 外壳：Node（官方 v2 App 脚手架，`manifestVersion: 2`）
-- **解析器仓库**是外部依赖：`D:\dev\dialux-compiler`（开发态可用 `GUANGSHU_REPO` 覆盖；**打包版已把 `src/` 收进包内 `parser/`**）
+- **解析器仓库**：`D:\dev\dialux-compiler`（开发态用 `--repo` / `GUANGSHU_REPO`；`REPO` 已做**三级回退中性化**：环境变量 → 包内 `parser/` → exe 同级 / 当前目录；**打包版已把 `src/` 收进包内 `parser/`**）
 - 网页壳零第三方 Web 依赖（Python 自带 `http.server`）；**exe 不走 HTTP**（无端口、无代理、无浏览器）
 
 ## 目录与约定
@@ -69,5 +69,5 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 - 逻辑链**闭合**：① 识别 ② 校验 ③ 生成输入 ④ DIALux（人工 SOP）⑤ 抽数出报告 —— ①~③⑤ 都在软件里
 - **交付完成（2026-10-12）**：exe 已交付给老师（`光枢图纸导入_v0.1_win64.zip`，66.0 MB）。形态 = **原生窗口**（tkinter），双击即开，不依赖 Python/浏览器/联网
   - **真机验收（cjh 亲手跑通，冻结产物）**：房间 17 点 / 97.665 m² / 高 4.0 m｜家具候选 22（采用 13，排除 9）｜灯位 28（线 12 + 点 16）｜完整性 6/6 ✓ + 叠加核对图渲染正确
-- 下一步：交付后队列（脱敏 → Mac 复扫 → 开仓推送 → 报表目标值 ≥500→≥750 一致化 → 加眩光页）
+- 下一步：① 等 Mac 回四件（dc 11 项评审 / 两套解析器冲突方案 / 15·35 分叉处置表 / M3 补丁）→ 转 cjh 拍；② 第二刀（契约层，我方 1 天）待 Mac 第一刀落地知会后开工；③ `optiflow-app` 私仓已建并首推（`main` = `ba2c555`）——推分支同样从 `origin/main` 拉、过门禁
 - 未决：价格（等选型表）、UGR 的值（DIALux 算了但报告无标签）、DWG→DXF
