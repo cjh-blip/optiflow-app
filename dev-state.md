@@ -3,7 +3,7 @@
 > T2 项目，跨会话续接全靠这半页。每轮开工先读、收尾必更新。
 
 - **目标（一句话）**：把「CAD 图纸 → 可核对的建模输入」从"多脚本 + 人盯"变成一个**能装、能点、AI 也能调**的工具；只做这条链的第一环，DIALux 那一段仍走已有脚本。
-- **当前步骤**：**M4 已合入并推送（2026-10-16 `ce771ce`，cjh 点头；origin 已换 SSH）**；选灯反推入口①已进指标页（同日）；回四件中冲突方案与 M3/M4 知会已投（同日另信），剩 dc 评审与处置表两件
+- **当前步骤**：**M4 已合入推送（2026-10-16 `ce771ce`＋`4d793ba`，cjh 点头）；本侧第二刀（CLI/HTTP 查表 + 回执三键）同日完成并验收**（见下节）。四件回齐中剩 **dc 评审与处置表**两件；冲突方案已拍（cjh 卡片：摘要真相=plan_summary、检查项取并集）
 
 ## 2026-10-16 · M4 合入（Mac 侧）
 
@@ -20,6 +20,22 @@
 - **剩余（需 Windows 配合）**：干净机双击验收五动作 → M5 打包。
 - **推送已完成（2026-10-16，cjh 卡片点头）**：`ce771ce` 已推 `main`（origin 换 SSH：`git@github.com:cjh-blip/optiflow-app.git`，Mac 无 https 凭据、同一远端）。
 - **选灯反推入口①进 Tk（2026-10-16 下午，cjh 拍：两处都做、先①后②）**：指标页底部加小块（面积/目标照度/LPD 上限/灯数 + 反推按钮），`run_backcalc` 查表派发 `plan.light_backcalc`（与面板/CLI/AI 同一条路）；验证＝窗口存活 5s ＋ self-check 14 动作 ＋ smoke 三段绿（**报告 1976 字符**，比加依据列前的 1709 多＝依据列生效）。
+
+## 2026-10-16 · 第二刀（Windows：CLI/HTTP 查表 + 回执三键，17:38 完成验收）
+
+- **拍板前置**：cjh 卡片选「两处都照 Mac 案（摘要真相=plan_summary、六检查项取并集）＋第二刀现在开工」✓。注意与刀A/B 区分：**本节是 M4 的第二刀（查表+回执），刀A/刀B 是冲突方案的收编，排期照 Mac 信 = M4/M5 之后**，未动。
+- **合并**：Mac 的 M4 已在 origin（`ce771ce`＋`4d793ba`）→ 本地 merge 无冲突（`28153df`，dev-state 两侧自动并集）。
+- **改动三文件**（总原则：**注册表有同形动作的两步走表，表没有的如实 core 直调，回执三键补齐**）：
+  1. `standalone/app_commands.py`：顶部 +`_ensure_optiflow()`（**动了 Mac 交付件一处**：app.py 的 --cli/HTTP 直接 import 本模块、不经 app_tk，所以要自足；与 app_tk.ensure 同一套候选、幂等；已在回件里报备并给了备选）
+  2. `standalone/core.py`：`run_all(+steps 注入缝)`——解析/生成输入两步可注入查表实现，缺省 `steps=None` 与旧行为完全一致；成功后顶层补 `state`（关键中间量）/`evidence`（输入与产物）
+  3. `standalone/app.py`：`--optiflow` 预扫+参数；`_registry_call/_registry_steps` 两个小函数；`/api/parse`、`/api/inputs` 改表派发（回执直接用 handler 的，不建第二份口径）；`/api/overlay`、`/api/report` 表无同形动作（SVG+stats / 抽数≠组装）→ 端点层补回执；`/api/all` 与 `--cli` 注入 steps
+- **验收（17:38 全绿，证据可复跑）**：
+  - `py_compile` 三文件 ✓；**CLI 交付单 A1**：17 点 / 97.665 m² / 22(13) / 28 灯 / 6-6 / 叠加 218 线 / 13 模型 / 摘要行 / exit 0 ✓（inputs 回执 `{stf:true,models:13}` 来自 handler = 表派发生效的直接证据）
+  - **HTTP 五端点**（`--serve 8791`，就绪探测后打，无 BOM body）：parse `{room_points:17…6/6}` / inputs `{stf,models:13}` / overlay `{svg_chars,lines:218,furniture:22}` / all `{…overlay_lines:218,models:13}` / report `{fields:20}`，全带 state+evidence ✓
+  - `tests/*.mjs` 三件全过（parse / outputs 9/9 / report）✓；**`app_tk --self-check` = 14 动作、missing[]**（他们的路径不受 app_commands 改动影响）✓
+  - 未测：GUI 开窗（改动未触 app_tk 视图，--self-check 已覆盖 import/登记链）；打包态（M5 事）
+- **运行时**：本机 `D:\dev\OptiFlow` master **没有 `commands.py`**（落后 origin 32，处置表拍板前不动）→ `GUANGSHU_OPTIFLOW=D:\tmp\optiflow_om`（`git archive origin/main` 只读快照，临时）；处置表拍板后改指真仓。
+- **未推**：本地 main 领先 origin 3 个提交（`0341f35` docs + `28153df` merge + 第二刀），**推送等 cjh 点头** ✓。
 
 ## 2026-10-16 · 承接与纠偏（含与 10-14 的撞车处置）
 
