@@ -5,6 +5,18 @@
 - **目标（一句话）**：把「CAD 图纸 → 可核对的建模输入」从"多脚本 + 人盯"变成一个**能装、能点、AI 也能调**的工具；只做这条链的第一环，DIALux 那一段仍走已有脚本。
 - **当前步骤**：**M4 已合入推送（2026-10-16 `ce771ce`＋`4d793ba`，cjh 点头）；本侧第二刀（CLI/HTTP 查表 + 回执三键）同日完成并验收**（见下节）。四件回齐中剩 **dc 评审与处置表**两件；冲突方案已拍（cjh 卡片：摘要真相=plan_summary、检查项取并集）
 
+## 2026-10-17 · 队列 B：core.py python 环境探测器（接力会话）
+
+- **背景**：cjh 原话问题「软件用户下载后能不能识别用户机子上的 python 环境」。标准答：**冻结 exe 不需要 python、不探测**（运行时自带，`--tool` 自派发）；源码/开发态才探测。
+- **实现**（`standalone/core.py`，惰性+缓存，import 期零 spawn）：
+  - 链：显式 `GUANGSHU_PY/--python` → 项目根 `.python-env` 声明（沿目录树向上找）→ **当前解释器 sys.executable（规格链外补的一档**：保住“用哪个起的就用哪个”旧行为，Windows 开发机 conda 在 `D:\dev` 不在前三档里）→ conda envs 扫描（`~/anaconda3`、`/opt/anaconda3`、`%USERPROFILE%\anaconda3`）→ PATH python3 → Windows `py -3.12`。
+  - 验证：每候选 spawn 探针，**版本 ≥3.10 且 ezdxf/shapely/fitz 逐个 import（缺哪个报哪个）**；探测环境剥代理与 PYTHON* 污染、不注入 PYTHONPATH（防假绿）。
+  - 显式参数验不过 → **stderr 警告后降级走链**（不硬死）；全链失败 → `_PY_ERROR` 存修复指令（pip 装包 / 换 GUANGSHU_PY / 放 `.python-env` 三条路），`_run` 拦成 `err` 字段走既有错误通道，**任何路径不抛裸栈**。
+  - `sys.frozen` 短路：零探测，`PY=sys.executable`（--tool 自派发）。
+  - 接线：`_script_cmd`/`_run` 开头 `ensure_python()`；`child_env` 的 site-packages 前缀改跟 **实际子进程解释器** `PY or sys.executable` 走（原先钉 `sys.executable`，PY≠起进程解释器时会注入错环境）。
+- **验证（2026-10-17 全绿）**：五路径实测（默认探测→workshop ✓ / 显式坏值→降级警告 ✓ / 显式缺包 runtime→报“缺包 ezdxf、shapely、fitz”降级 ✓ / 全链失败→修复指令完整无栈 ✓ / frozen 模拟→零探测 PY=sys.executable ✓）＋ `py_compile` ✓ ＋ **self-check 14 动作** ✓ ＋ **smoke 三段**（825 lx / 17 点 116.035㎡ 26 家具 28 灯 6-6 / 报告 1976 字符 7 块，`errors:[]`）✓ ＋ tests/*.mjs 三件按设计 SKIP（exit=3，硬编码 `D:\` 样本路径）。
+- **仓里新增**：无（只改 core.py 一个文件）；`.python-env` optiflow-app 仓根**没有**，链会自动向上找到 homework 的或走 conda 扫描，不影响结果。
+
 ## 2026-10-16 · M4 合入（Mac 侧）
 
 - **合入两个文件**（底本 = `optiflow-desktop/m4_prototype/` 10-13 原型快照）：
