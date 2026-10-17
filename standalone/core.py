@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -88,16 +89,204 @@ def _resolve_repo() -> Path:
     return cands[0]
 
 
-def _resolve_python() -> str:
-    env = os.environ.get("GUANGSHU_PY")
-    if env:
-        return env
-    # 打包版：子任务由 exe 自己跑（--tool 分发），所以解释器就是 exe 自己
-    return sys.executable
+# ── 子进程解释器（派单 B：python 环境探测器）─────────────────────────
+# 冻结 exe 不探测（运行时自带，--tool 自派发）；源码/开发态才探测。
+# 顺序：显式（GUANGSHU_PY / --python）→ 项目根 .python-env → 当前解释器
+#       （sys.executable：规格链外补的一档，保住“用哪个起的就用哪个”的旧行为——
+#        Windows 开发机的 conda 在 D:\dev，不在规格链前三档里）
+#       → 同机 conda envs → PATH 上 python3 → Windows py -3.12。
+# 验证：版本 ≥3.10 且 ezdxf / shapely / fitz 逐个 import（缺哪个报哪个，防“装了解释器缺包”的假绿）；
+#       全挂给修复指令、不甩栈；结果进程内缓存（修好环境要重启才生效）。
+
+PROBE_CODE = (
+    "import json,sys\n"
+    "miss = []\n"
+    "for m in ('ezdxf', 'shapely', 'fitz'):\n"
+    "    try:\n"
+    "        __import__(m)\n"
+    "    except Exception:\n"
+    "        miss.append(m)\n"
+    "print(json.dumps({'exe': sys.executable, 'ver': list(sys.version_info[:2]), 'missing': miss}))\n"
+)
+
+
+def _python_env_name() -> str | None:
+    """项目根 .python-env 声明（公约：沿目录树向上找第一个非空声明）。"""
+    d = HERE
+    while True:
+        try:
+            f = d / ".python-env"
+            if f.is_file():
+                lines = [s.strip() for s in f.read_text(encoding="utf-8").splitlines()]
+                name = next((s for s in lines if s), "")
+                if name:
+                    return name
+        except OSError:
+            pass
+        if d.parent == d:
+            return None
+        d = d.parent
+
+
+def _conda_home_roots() -> list[Path]:
+    roots = [Path.home() / "anaconda3", Path("/opt/anaconda3")]
+    up = os.environ.get("USERPROFILE")
+    if up:
+        roots.append(Path(up) / "anaconda3")
+    return roots
+
+
+def _env_python(env_dir: Path) -> Path:
+    if os.name == "nt":
+        return env_dir / "python.exe"
+    return env_dir / "bin" / "python3"
+
+
+def _candidates(explicit: str | None) -> list[tuple[str, list[str] | None]]:
+    """按探测顺序产出候选：(标签, argv)；argv=None 表示该档没找到（标签即原因）。"""
+    out: list[tuple[str, list[str] | None]] = []
+    seen: set = set()
+
+    def add(label: str, argv: list[str]) -> None:
+        key = tuple(argv)
+        if key not in seen:
+            seen.add(key)
+            out.append((label, argv))
+
+    if explicit:
+        out.append((f"显式指定 {explicit}（GUANGSHU_PY/--python）", [explicit]))
+    name = _python_env_name()
+    if name:
+        hits = []
+        for home in _conda_home_roots():
+            target = home if name == "base" else home / "envs" / name
+            py = _env_python(target)
+            if py.exists():
+                hits.append(py)
+                add(f".python-env「{name}」→ {py}", [str(py)])
+        if not hits:
+            out.append((f".python-env「{name}」→ 未找到该 conda 环境", None))
+    add(f"当前解释器 {sys.executable}（sys.executable）", [sys.executable])
+    for home in _conda_home_roots():
+        envs = home / "envs"
+        try:
+            for e in sorted(envs.iterdir()):
+                if e.is_dir():
+                    py = _env_python(e)
+                    if py.exists():
+                        add(f"conda 环境 {e.name} → {py}", [str(py)])
+        except OSError:
+            continue
+    w = shutil.which("python3")
+    if w:
+        add(f"PATH 上的 python3 → {w}", [w])
+    else:
+        out.append(("PATH 上的 python3 → 未找到", None))
+    if os.name == "nt":
+        p = shutil.which("py")
+        if p:
+            add(f"py -3.12 → {p}", [p, "-3.12"])
+        else:
+            out.append(("py -3.12 → 未找到 py 启动器", None))
+    return out
+
+
+def _probe_env(argv0: str) -> dict:
+    """探测用子进程环境：剥代理与 PYTHON* 污染（不注入 PYTHONPATH——
+    探针要回答“这个解释器自己有没有包”，注入会把别的环境的包带进来造成假绿）；
+    只把候选解释器自己的目录提到 PATH 头（等价 conda activate 后的状态）。"""
+    env = {k: v for k, v in os.environ.items() if k not in PROXY_KEYS + POISON_KEYS}
+    env["PYTHONIOENCODING"] = "utf-8"
+    if os.sep in argv0 or (os.altsep and os.altsep in argv0):   # 绝对/带目录的路径才提 PATH 头
+        prefix = Path(argv0).parent
+        parts = [str(prefix)]
+        if os.name == "nt":
+            parts.append(str(prefix / "Library" / "bin"))       # conda：python.exe 与 Library\\bin 同级树
+        env["PATH"] = os.pathsep.join(parts + [env.get("PATH", "")])
+    return env
+
+
+def _probe_python(argv: list[str]) -> tuple[dict | None, str]:
+    """探测一个候选：返回 (probe JSON, 失败原因)，二选一。"""
+    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}     # 窗口版不闪黑框
+    try:
+        p = subprocess.run([*argv, "-c", PROBE_CODE], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=15,
+                           env=_probe_env(argv[0]), **kw)
+    except subprocess.TimeoutExpired:
+        return None, "探测超时（15 秒）"
+    except OSError as e:
+        return None, f"无法执行：{e.strerror or e}"
+    if p.returncode != 0:
+        tail = (p.stderr or "").strip().splitlines()
+        return None, f"退出码 {p.returncode}：{(tail[-1] if tail else '')[-160:]}"
+    lines = [s for s in (p.stdout or "").strip().splitlines() if s.strip()]
+    if not lines:
+        return None, "探测无输出"
+    try:
+        return json.loads(lines[-1]), ""
+    except ValueError:
+        return None, f"探测输出无法解析：{lines[-1][:80]}"
+
+
+def _probe_reason(data: dict) -> str | None:
+    """可用性判据：返回不可用原因；可用返回 None。"""
+    ver = data.get("ver") or [0, 0]
+    if ver[0] < 3 or (ver[0] == 3 and ver[1] < 10):
+        return f"版本 {ver[0]}.{ver[1]} 低于 3.10"
+    miss = [str(m) for m in (data.get("missing") or [])]
+    if miss:
+        return "缺包 " + "、".join(miss)
+    return None
+
+
+PY: str | None = None        # 子进程解释器（绝对路径）；首次真要跑子进程前才探测（探测会 spawn，别拖 import）
+_PY_ERROR: str = ""           # 探测全挂时的人话（含修复指令）；非空 = 不可用
+_PY_RESOLVED = False
+
+
+def ensure_python() -> None:
+    """惰性解析子进程解释器（派单 B 探测链）。失败写 _PY_ERROR，不抛异常、不甩栈。"""
+    global PY, _PY_ERROR, _PY_RESOLVED
+    if _PY_RESOLVED:
+        return
+    _PY_RESOLVED = True
+    if FROZEN:
+        PY = sys.executable                       # 冻结 exe：不探测——运行时自带，--tool 自派发
+        return
+    explicit = PY or os.environ.get("GUANGSHU_PY")
+    attempts: list[str] = []
+    explicit_why: str | None = None
+    for i, (label, argv) in enumerate(_candidates(explicit)):
+        if argv is None:
+            attempts.append(f"- {label}")
+            continue
+        data, why = _probe_python(argv)
+        reason = why if data is None else _probe_reason(data)
+        if reason:
+            attempts.append(f"- {label}：{reason}")
+            if i == 0 and explicit:
+                explicit_why = reason
+            continue
+        exe = data.get("exe") or argv[0]
+        if explicit_why:
+            print(f"[光枢] 指定的 Python 不可用（{explicit_why}），已改用自动探测：{exe}", file=sys.stderr)
+        PY = exe
+        _PY_ERROR = ""
+        return
+    PY = None
+    _PY_ERROR = (
+        "未找到可用的 Python 解释器（要求：≥3.10，且已装 ezdxf、shapely、fitz 三包）。\n"
+        "已尝试：\n" + ("\n".join(attempts) or "- （无候选）") + "\n"
+        "修复（任选其一）：\n"
+        "1) 装齐依赖：pip install ezdxf shapely pymupdf\n"
+        "2) 指定可用解释器：--python <路径>，或环境变量 GUANGSHU_PY=<路径>\n"
+        "3) 项目根放一行 .python-env（内容为 conda 环境名，如 workshop）\n"
+        "（修复后重启应用生效）"
+    )
 
 
 REPO = _resolve_repo()
-PY = _resolve_python()
 CONFIG = TOOLS / "parse_config.json"
 DEFAULT_CEIL_H = 4.0
 PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
@@ -128,7 +317,7 @@ def child_env() -> dict:
             except OSError:
                 pass
         return env
-    prefix = Path(PY).parent if getattr(sys, "frozen", False) else Path(sys.executable).parent
+    prefix = Path(PY or sys.executable).parent        # 跟实际子进程解释器走（PY 可能与起本进程的解释器不同）
     sites = [str(prefix / "Lib" / "site-packages")]
     for base in (os.environ.get("APPDATA"), str(Path.home() / "AppData" / "Roaming")):
         if not base:
@@ -152,12 +341,16 @@ def child_env() -> dict:
 def _script_cmd(rel: str, args: list) -> list:
     """脚本调用：打包版统一走 exe 自己的 --tool 分发（不依赖外部 Python）；开发态直接跑 .py。
     rel 是相对包目录的路径，如 'tools/overlay.py'、'parser/src/main.py'；绝对路径也接。"""
+    ensure_python()                                # 惰性探测；失败时 PY=None，由 _run 拦成错误 dict（不甩栈）
     if FROZEN:
         return [PY, "--tool", str(rel), *args]
     return [PY, str(BUNDLE / rel), *args]
 
 
 def _run(args, timeout=900) -> dict:
+    ensure_python()
+    if _PY_ERROR:                                  # 解释器探测失败：把修复指令当 err 返回，走既有错误通道
+        return {"code": -1, "out": "", "err": _PY_ERROR}
     kw = {"creationflags": 0x08000000} if os.name == "nt" else {}      # CREATE_NO_WINDOW：窗口版不闪黑框
     p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
                        env=child_env(), timeout=timeout, **kw)
