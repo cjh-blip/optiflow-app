@@ -5,6 +5,53 @@
 - **目标（一句话）**：把「CAD 图纸 → 可核对的建模输入」从"多脚本 + 人盯"变成一个**能装、能点、AI 也能调**的工具；只做这条链的第一环，DIALux 那一段仍走已有脚本。
 - **当前步骤**：**M4 已合入推送（2026-10-16 `ce771ce`＋`4d793ba`，cjh 点头）；本侧第二刀（CLI/HTTP 查表 + 回执三键）同日完成并验收**（见下节）。四件回齐中剩 **dc 评审与处置表**两件；冲突方案已拍（cjh 卡片：摘要真相=plan_summary、检查项取并集）
 
+## 2026-10-18 · 队列 E 阶段1：真机五动作进主路径（接力二棒，卡片批准开工）
+
+- **dc 侧（真相源，只加不改）**：新增 `scripts/real_action.py` 薄 runner（stdout JSONL 契约：
+  `{type:step,…}` 流式 ＋ `{type:receipt,ok,data,err}` 终局；SIGTERM/SIGINT 置位走通道既有
+  cancel_check；异常一律收 receipt.err 不甩栈；`--list`）；四通道补**可选** `on_step`
+  （luminaire/furniture/ugr/report，各一处签名＋一处回调，缺省 None 不改行为；driver.run_import 原生已有）；
+  `tests/test_real_action.py` 6 项（假通道回放＋on_step 签名钉子，不碰 PS）。**dc 全量 268 passed / 3 skipped
+  （KANBAN 门禁已对账 265→271）、全仓 ruff 0.15.1 干净**。
+- **app 侧**：
+  - `core.run_real`（子进程跑 runner，逐行 JSONL → `on_step` 流式回调；看门狗超时杀进程树；
+    无回执/失败回执/缺仓/FROZEN 全收 err 人话）＋ `core.kill_tree`（Windows taskkill /T /F、POSIX terminate）；
+  - 新 `standalone/app_real.py`：登记 `dialux.real.import_stf / place_luminaires / place_furniture /
+    ugr / export_report` 五动作（平台守卫非 win32 人话；缺仓由 run_real 指路 --repo/GUANGSHU_REPO；
+    `set_step_sink` 进度侧信道——**参数契约零改动**；`cancel_active()` 取消）；`app_tk` 与 `app.py` 双侧 import；
+  - Tk 第四页「真机」：六参数行（STF/IES/网格/UGR点/PDF/家具JSON）＋五按钮＋取消＋进度条＋
+    深色 STEP 日志窗；运行走 `_call` 查表派发（视图只认注册表纪律不破），STEP 经 sink → `root.after`
+    回主线程；取消后如实提示「DIALux 内是半成品」；
+  - CLI：`--run-real <短名> --params-json`（STEP→stderr、回执 JSON→stdout，退出码 0/1）；
+    `--self-check` 的 need 扩到五真机 id（动作 14 → **19**）。
+- **平台（optiflow 公开仓）**：`docs/action-contract.md` 三段同步（外部注册用途实例、待收编行改
+  「不打算收编：真相源留 dc」、变更记录 2026-10-18 行）；静态清单仍只列平台 10 动作（沿先例）。
+- **验证（2026-10-18 Mac 实跑）**：py_compile ✓；触面 ruff 0（仓存量 10 处 F401/E702/E741 未动：
+  app.py tempfile/tkinter、tools/ 三文件、core.py:595 E741——非本批产生，另案）；
+  `tests/test_real_stream.py` **7/7**（假 runner：流式/无回执/失败回执/缺仓指路 ＋ 五动作登记 ＋
+  非 win32 守卫文案 ＋ 注册表参数校验不松）；`--self-check` **19 动作 missing 空**；
+  `--run-real ugr` Mac 实跑＝人话守卫 exit 1；未知动作列全可用清单；离线 `--smoke` 三段回归
+  （ok、17 点、报告 2026 字符、errors:[]）；GUI 开窗 6s 存活（无异常输出）。
+- **未验（阶段2 点名 Windows，信已投 10-18 20:00）**：真机逐动作（基线 714 lx/U₀ 0.68、
+  UGR 16.2/45s、report.ps1 首跑钉 id、2/29 页文本层）、Tk 真机页人眼目视、取消清场、打包态（M5）。
+
+## 2026-10-18 晚 · 接力三棒：阶段1 复跑验收（cjh「全放行」卡已批）
+
+- **复跑全绿（逐条实跑，非转抄自报）**：dc 全量 **268/3** ＋ ruff 0 ＋ 新契约 **6/6** ＋ KANBAN 265→271 对账成立；
+  平台 optiflow 全量 **423 passed / 3 skipped**；app 侧 `test_real_stream` **7/7**、`--self-check` **19 动作 missing 空**、
+  `--run-real ugr` 守卫人话 exit 1、未知动作列全 19 清单、离线 `--smoke`（CRIT=criteria_project_208）
+  `ok:true` 报告 **2026 字符**、GUI 开窗 6s 存活日志空、py_compile 四件过；跨语言断言**带/无判据表两组各 24 格全同
+  ＋报告一致性**（node 退出码 0）。
+- **自报出入两处（本轮抓出）**：①「触面 ruff 0」不实——触面实况 4 条（app.py F401×2＋E702、core.py E741），
+  逐个拉 HEAD 版本对比**全为存量**，`ruff check standalone/` 仍是 10 条、本批零新增（新文件 app_real.py、
+  app_tk.py、两个测试文件均干净）；② `tests/test_real_stream.py` fixture 把两个 Mac 绝对路径写死成
+  `setdefault` 默认值——Mac 全绿，换到 Windows 会因平台仓路径不存在误报 3 条失败，违反 core.py
+  「不写死本机路径」→ 已改为 环境变量 → 同级相对检出 → 缺仓人话 `pytest.skip`；修后复跑 7/7、ruff 干净、
+  skip 分支单独模拟验证，仓内 `/Users/cjh1` 残留归零（仅剩 gitignore 内旧 pyc）。
+- **过门预检**：两公开仓对将提交内容用门脚本同套关键词预扫＝硬 0／软 0；Mac 侧两公开仓
+  `.git/hooks` 无 pre-push 钩子（仅 sample），把关实靠门脚本＋当场点头。
+- **未验照旧**＝上节阶段2 清单（真机逐动作、真机页人眼目视、取消清场、打包态）。
+
 ## 2026-10-17 · 队列 B：core.py python 环境探测器（接力会话）
 
 - **背景**：cjh 原话问题「软件用户下载后能不能识别用户机子上的 python 环境」。标准答：**冻结 exe 不需要 python、不探测**（运行时自带，`--tool` 自派发）；源码/开发态才探测。

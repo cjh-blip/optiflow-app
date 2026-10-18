@@ -15,6 +15,8 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -355,6 +357,107 @@ def _run(args, timeout=900) -> dict:
     p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
                        env=child_env(), timeout=timeout, **kw)
     return {"code": p.returncode, "out": p.stdout or "", "err": p.stderr or ""}
+
+
+# ── 真机动作（队列 E 阶段1）：子进程跑 dc 的 real_action runner，流式回传 STEP ──
+def kill_tree(proc: subprocess.Popen) -> None:
+    """杀 runner 及其子进程树（Windows 下 powershell 还挂着 UIA 步骤，单杀父进程会留孤儿）。"""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                           capture_output=True, timeout=15)
+        else:
+            proc.terminate()
+    except Exception:
+        pass                                        # 杀不掉也要把原结果走完，不抛
+
+
+def run_real(action: str, params=None, on_step=None, timeout: int = 600, proc_cb=None) -> dict:
+    """真机动作执行通道（dialux.real.* 的壳侧底座）：子进程跑 dialux-compiler 的
+    ``scripts/real_action.py``，stdout 按 runner 契约逐行 JSON——
+    ``{"type":"step"}`` 回调给 ``on_step``（壳侧做进度条），``{"type":"receipt"}`` 是终局回执。
+
+    返回 ``{"ok": True, "receipt": …}`` 或 ``{"ok": False, "err": 人话}``；
+    任何失败都收成 err 人话不甩栈（注册表纪律：壳负责呈现）。
+    ``proc_cb(proc)`` 把子进程句柄交回调用方（Tk 取消按钮用 kill_tree）。
+    """
+    ensure_python()
+    if _PY_ERROR:
+        return {"ok": False, "err": _PY_ERROR}
+    if FROZEN:
+        return {"ok": False,
+                "err": "冻结包不带真机链（v1 真跑＝源码机形态："
+                       "用 --repo 或 GUANGSHU_REPO 指向 dialux-compiler 检出）"}
+    runner = REPO / "scripts" / "real_action.py"
+    if not runner.exists():
+        return {"ok": False,
+                "err": f"找不到真机 runner：{runner}。\n"
+                       "请用 --repo 或环境变量 GUANGSHU_REPO 指向 dialux-compiler 仓库根（含 scripts/）"}
+    cmd = [PY, str(runner), action, "--params-json",
+           json.dumps(params or {}, ensure_ascii=False)]
+    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, encoding="utf-8", errors="replace",
+                                env=child_env(), bufsize=1, **kw)
+    except OSError as exc:
+        return {"ok": False, "err": f"起不了真机 runner：{exc}"}
+    if proc_cb is not None:
+        proc_cb(proc)
+
+    timed_out: list = []
+
+    def _watchdog() -> None:
+        time.sleep(timeout)
+        if proc.poll() is None:
+            timed_out.append(1)
+            kill_tree(proc)
+
+    threading.Thread(target=_watchdog, daemon=True).start()
+
+    receipt = None
+    strays: list = []
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+            if not isinstance(obj, dict):
+                raise ValueError("非对象")
+        except ValueError:
+            strays.append(line)                    # runner 不该输出非 JSON，但不静默吞
+            continue
+        if obj.get("type") == "step":
+            if on_step is not None:
+                try:
+                    on_step(obj)
+                except Exception:
+                    pass                            # 壳侧进度回调出错不拖垮执行
+        elif obj.get("type") == "receipt":
+            receipt = obj
+    try:
+        proc.wait(timeout=30)                       # 看门狗超时时 stdout 已断，这里只是收尾
+    except subprocess.TimeoutExpired:
+        kill_tree(proc)
+    stderr = ""
+    try:
+        if proc.stderr is not None:
+            stderr = proc.stderr.read() or ""
+    except Exception:
+        pass
+    if timed_out:
+        return {"ok": False,
+                "err": f"真机动作超时（{timeout} s）已终止；DIALux 内可能是半成品，"
+                       "重跑前先看现场"}
+    if receipt is None:
+        tail = (stderr.strip().splitlines() or ["无输出"])[-1][-300:]
+        extra = f"；旁路行：{strays[-1][:160]}" if strays else ""
+        return {"ok": False, "err": f"runner 没给回执（退出码 {proc.returncode}）：{tail}{extra}"}
+    if receipt.get("ok"):
+        return {"ok": True, "receipt": receipt}
+    return {"ok": False, "err": receipt.get("err") or "真机动作失败（runner 未给原因）"}
 
 
 # ── ① 识别：跑解析器 ──────────────────────────────────────────────
