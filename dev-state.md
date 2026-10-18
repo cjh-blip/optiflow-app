@@ -52,6 +52,23 @@
   `.git/hooks` 无 pre-push 钩子（仅 sample），把关实靠门脚本＋当场点头。
 - **未验照旧**＝上节阶段2 清单（真机逐动作、真机页人眼目视、取消清场、打包态）。
 
+## 2026-10-19 凌晨 · 第三刀（刀A＋刀B）：摘要口径收进平台，`core.summarize` 改薄壳
+
+- **背景**：cjh 翻卡授权第三刀（派单 §〇b/§二A 已记）；口径三件已拍——解析真相＝dc `src/parser`、
+  摘要真相＝`optiflow/plan_summary`（收编前先补壳侧三块语义）、六检查项**取并集**。
+- **本仓改动**：`standalone/core.py` 的 `summarize` 改薄壳（只转调 `plan_summary.summarize_ir`，
+  字段映射保持形状：`passed`→`pass`、`main_room`→`room`＋`luminaires`、`furniture` 五键同源），
+  **删掉壳侧第二份**几何（`polygon_area`）与排除表（`EXCLUDED_LINEARC`）；新增 `_ensure_optiflow_summary`
+  （env → `standalone/optiflow_repo` M5 快照 → 同级仓；不可用给人话不甩栈）。`room_of` **保留**——
+  落位生成那条路（make_inputs/stf）还在用。`app_commands` 动作描述六项→七项。
+- **新增测试 `tests/test_summary_shell.py` 3 项**：形状与既有读取方逐键对上、七项并集＋`pass` 键名
+  （含 `summary_line` 仍拼出候选/采用）、平台不可用人话守卫（**干净子进程**验，不靠进程内 skip）。
+- **验证实跑**：`tests/` **10/10**（流 7 ＋ 薄壳 3）；`--self-check` 19 动作；离线 `--smoke`
+  `ok:true`、图纸页 **checks 7/7**（原 6/6）、报告 2026 字符不变；`ruff standalone/` **存量 10 零新增**。
+- **未验（归 Windows）**：他们三件 mjs（走的是老 `optiflow-plan-import/tools/plan.mjs` JS 链，不受本次影响）
+  ＋ EXE 冒烟；**M5 打包需带 `standalone/optiflow_repo` 平台快照**（`_ensure_optiflow` 与本壳同一约定，
+  平台依赖 pydantic 是否在 `.exe-env` 待他们核——未取证）。
+
 ## 2026-10-17 · 队列 B：core.py python 环境探测器（接力会话）
 
 - **背景**：cjh 原话问题「软件用户下载后能不能识别用户机子上的 python 环境」。标准答：**冻结 exe 不需要 python、不探测**（运行时自带，`--tool` 自派发）；源码/开发态才探测。
