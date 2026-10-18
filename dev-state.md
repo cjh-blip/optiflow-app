@@ -47,7 +47,7 @@
   app_tk.py、两个测试文件均干净）；② `tests/test_real_stream.py` fixture 把两个 Mac 绝对路径写死成
   `setdefault` 默认值——Mac 全绿，换到 Windows 会因平台仓路径不存在误报 3 条失败，违反 core.py
   「不写死本机路径」→ 已改为 环境变量 → 同级相对检出 → 缺仓人话 `pytest.skip`；修后复跑 7/7、ruff 干净、
-  skip 分支单独模拟验证，仓内 `/Users/cjh1` 残留归零（仅剩 gitignore 内旧 pyc）。
+  skip 分支单独模拟验证，源码文件本机绝对路径归零（仅剩 gitignore 内旧 pyc）。
 - **过门预检**：两公开仓对将提交内容用门脚本同套关键词预扫＝硬 0／软 0；Mac 侧两公开仓
   `.git/hooks` 无 pre-push 钩子（仅 sample），把关实靠门脚本＋当场点头。
 - **未验照旧**＝上节阶段2 清单（真机逐动作、真机页人眼目视、取消清场、打包态）。
