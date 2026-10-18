@@ -294,8 +294,8 @@ DEFAULT_CEIL_H = 4.0
 PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
 POISON_KEYS = ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONNOUSERSITE")
 
-# 范围裁剪：本链「只做桌子 + 白板」，排除 9 件柜/架（依据见 App 侧 plan.mjs 注释）
-EXCLUDED_LINEARC = {"001", "002", "003", "006", "012", "014", "016", "018", "021"}
+# 家具范围裁剪（只做桌子＋白板，排除 9 件柜/架；依据见 App 侧 plan.mjs 注释）的口径
+# 已随第三刀·刀B 收进 `optiflow.plan_summary.EXCLUDED_LINEARC`——本文件不再持有第二份。
 
 
 def child_env() -> dict:
@@ -487,14 +487,8 @@ def run_parser(dxf: str, dxf_lum: str | None, out_json: Path, ceil_h: float = DE
     return {"ok": True, "ir_path": str(out_json)}
 
 
-# ── ② 校验：摘要 + 六项检查 ────────────────────────────────────────
-def polygon_area(poly) -> float:
-    a = 0.0
-    for i in range(len(poly)):
-        x1, y1 = poly[i][0], poly[i][1]
-        x2, y2 = poly[(i + 1) % len(poly)][0], poly[(i + 1) % len(poly)][1]
-        a += x1 * y2 - x2 * y1
-    return abs(a) / 2
+# ── ② 校验：摘要（刀B 后＝薄壳，口径在平台 plan_summary） ────────────────────────────────────────
+# 几何口径已随刀B 收进 `optiflow.plan_summary`（polygon_area 不再留第二份）
 
 
 def room_of(ir: dict) -> dict | None:
@@ -505,43 +499,48 @@ def room_of(ir: dict) -> dict | None:
     return max(spaces, key=lambda s: len(s.get("polygon") or []), default=None)
 
 
+def _ensure_optiflow_summary() -> None:
+    """让 `optiflow.plan_summary` 可 import（候选与 app_commands/app_tk 同一套：
+    env → 包内快照 → 同级仓）。摘要口径收进平台后，平台不可用要给**人话**而不是裸栈。"""
+    import importlib.util
+
+    try:
+        if importlib.util.find_spec("optiflow.plan_summary") is not None:
+            return
+    except (ModuleNotFoundError, ValueError):
+        pass
+    for c in (os.environ.get("GUANGSHU_OPTIFLOW"),
+              str(HERE / "optiflow_repo"),        # 打包快照（M5，与两壳同名约定）
+              str(HERE.parent / "optiflow")):
+        if c and (Path(c) / "src" / "optiflow").is_dir():
+            sys.path.append(str(Path(c) / "src"))
+            return
+    raise RuntimeError(
+        "找不到 optiflow 平台仓（摘要与七项检查的唯一口径在 plan_summary.summarize_ir）。"
+        "设 GUANGSHU_OPTIFLOW 或把平台快照放进 standalone/optiflow_repo")
+
+
 def summarize(ir: dict) -> dict:
-    spaces = (ir.get("storeys") or [{}])[0].get("spaces") or []
-    furniture = [s for s in spaces if str(s.get("name", "")).startswith("家具_")]
-    room = room_of(ir) or {}
-    poly = [(float(p[0] or 0), float(p[1] or 0)) for p in (room.get("polygon") or [])]
-    lamps = room.get("luminaires") or []
-    linear = sum(1 for x in lamps if x.get("kind") == "linear")
-    point = sum(1 for x in lamps if x.get("kind") == "point")
-    area = polygon_area(poly) if len(poly) >= 3 else 0.0
-    xs = [p[0] for p in poly] or [0.0]
-    ys = [p[1] for p in poly] or [0.0]
-    closed = len(poly) > 2 and abs(poly[0][0] - poly[-1][0]) < 1e-6 and abs(poly[0][1] - poly[-1][1]) < 1e-6
+    """薄壳（第三刀·刀B，2026-10-19）：IR → 摘要，**只转调** `optiflow.plan_summary.summarize_ir`。
 
-    def short(n):
-        m = re.search(r"LINEARC_(\d+)", str(n or ""))
-        return m.group(1) if m else ""
+    字段映射保持本壳既有形状（读取方一个不改）：平台 `passed` → 这边 `pass`；
+    平台 `main_room` → 这边 `room` ＋ `luminaires`（两边都是主房口径）；`furniture` 五键同源。
+    检查项＝平台七项（原六项并集＋“房间轮廓点 ≥ 3”）。
+    """
+    _ensure_optiflow_summary()
+    from optiflow.plan_summary import summarize_ir
 
-    excluded = [s for s in furniture if short(s.get("name")) in EXCLUDED_LINEARC]
-    checks = [
-        {"name": "有楼层与空间", "pass": bool(ir.get("storeys")) and bool(spaces),
-         "detail": f"storeys={len(ir.get('storeys') or [])}, spaces={len(spaces)}"},
-        {"name": "房间轮廓点 ≥ 3", "pass": len(poly) >= 3, "detail": f"{len(poly)} 点"},
-        {"name": "轮廓闭合（首尾重合）", "pass": closed, "detail": "是" if closed else "否"},
-        {"name": "面积 > 0", "pass": area > 0, "detail": f"{area:.3f} m²"},
-        {"name": "识别到家具", "pass": len(furniture) > 0, "detail": f"{len(furniture)} 件候选"},
-        {"name": "识别到灯位", "pass": len(lamps) > 0, "detail": f"{len(lamps)} 个（线形 {linear} + 点 {point}）"},
-    ]
+    s = summarize_ir(ir)
+    m = s["main_room"]
+    f = s["furniture"]
     return {
-        "ok": all(c["pass"] for c in checks),
-        "room": {"name": room.get("name"), "points": len(poly), "area_m2": round(area, 3),
-                 "bbox_m": [round(max(xs) - min(xs), 3), round(max(ys) - min(ys), 3)],
-                 "ceiling_h_m": (lamps[0].get("z") if lamps else None)},
-        "furniture": {"count": len(furniture), "adopted": len(furniture) - len(excluded),
-                      "excluded": len(excluded), "excluded_ids": sorted(short(s.get("name")) for s in excluded),
-                      "names": [str(s.get("name")) for s in furniture]},
-        "luminaires": {"total": len(lamps), "linear": linear, "point": point},
-        "checks": checks,
+        "ok": all(c["passed"] for c in s["checks"]),
+        "room": {"name": m["name"], "points": m["points"], "area_m2": m["area_m2"],
+                 "bbox_m": m["bbox_m"], "ceiling_h_m": m["ceiling_h_m"]},
+        "furniture": {k: f[k] for k in ("count", "adopted", "excluded", "excluded_ids", "names")},
+        "luminaires": dict(m["luminaires"]),
+        "checks": [{"name": c["name"], "pass": bool(c["passed"]), "detail": c["detail"]}
+                   for c in s["checks"]],
     }
 
 

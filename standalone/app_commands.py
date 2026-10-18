@@ -137,7 +137,7 @@ def _reg(cmd: Command) -> None:
 
 _reg(Command(
     id="dialux.parse", handler=_cmd_parse, group="dialux",
-    description="真机链解析：房间 DXF（＋灯具图）→ IR ＋ 摘要/六项检查（口径＝dialux-compiler src/parser）",
+    description="真机链解析：房间 DXF（＋灯具图）→ IR ＋ 摘要/七项检查（并集；口径＝optiflow.plan_summary，解析＝dialux-compiler src/parser）",
     returns="{ir_path, summary{room,furniture,luminaires,checks[]}, state, evidence}",
     params=(
         Param("dxf", "path", help="房间布局图 DXF 绝对路径"),
