@@ -43,7 +43,7 @@ import tkinter as tk
 import traceback
 from pathlib import Path
 from tkinter import filedialog, ttk
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))            # 壳自己的 core / app_commands 必须排最前
@@ -202,7 +202,55 @@ class App:
             self.status.configure(text=f"{key}：剪贴板里没有文本（远程会话可直接在输入框里粘）")
             return
         self.paths[key].set(text.strip().strip('"'))
-        self._remember(key)
+
+    # ── 内置国标判据下拉（队列 C 2026-10-17）──────────────
+    def _build_criteria_template_row(self, parent) -> None:
+        """判据槽旁的下拉：选中后仍以“判据表路径”进链，下游（读指标/出报告）零改动。
+        模板随包在 `<BUNDLE>/criteria/*.json`；目录不存在（旧安装）就不建这行，不挡路。
+        """
+        import json as _json
+        tpl_dir = core.BUNDLE / "criteria"
+        self.criteria_templates: List[Tuple[str, str]] = []   # [(label, path)]
+        try:
+            for f in sorted(tpl_dir.glob("*.json")):
+                try:
+                    doc = _json.loads(f.read_text(encoding="utf-8"))
+                    first = next(iter((doc.get("scenes") or {}).values()), {}) or {}
+                    self.criteria_templates.append((first.get("label") or f.name, str(f)))
+                except Exception:
+                    continue        # 单个坏文件不挡整个清单
+        except OSError:
+            return
+        if not self.criteria_templates:
+            return
+        row = ttk.Frame(parent)
+        row.pack(fill="x", pady=2)
+        ttk.Label(row, text="内置标准", width=10).pack(side="left")
+        self.criteria_tpl_var = tk.StringVar(value="")
+        box = ttk.Combobox(row, textvariable=self.criteria_tpl_var, state="readonly",
+                           values=[lbl for lbl, _ in self.criteria_templates])
+        box.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        box.bind("<<ComboboxSelected>>", self._apply_criteria_template)
+        # 两入口不打架：手动改路径时下拉回到占位
+        self.paths["criteria"].trace_add(
+            "write", lambda *_: self._sync_criteria_template_box())
+
+    def _apply_criteria_template(self, _event=None) -> None:
+        idx = self.criteria_tpl_var.get()
+        for label, path in self.criteria_templates:
+            if label == idx:
+                self.paths["criteria"].set(path)
+                self.say(f"判据表：已选内置标准「{label}」（报告页也用它）", "ok")
+                return
+
+    def _sync_criteria_template_box(self) -> None:
+        cur = self.paths["criteria"].get().strip()
+        sel = self.criteria_tpl_var.get()
+        # 只在「有选中且路径已不匹配」时复位（含手清空字段）；复位会再触发本 trace，
+        # 此时 sel 已空、条件不再命中，天然收敛。
+        if sel and cur != dict(self.criteria_templates).get(sel, ""):
+            self.criteria_tpl_var.set("")
+        self._remember("criteria")
 
     def _pick(self, key: str) -> None:
         exts = [("JSON", "*.json"), ("DXF", "*.dxf"), ("全部", "*.*")]
@@ -228,6 +276,7 @@ class App:
         self.nb.add(tab, text=" 指标 ")
         self._path_row(tab, "package", "结果包", True)
         self._path_row(tab, "criteria", "判据表", False)
+        self._build_criteria_template_row(tab)
         ttk.Button(tab, text="读六项指标", command=self.run_metrics).pack(anchor="w", pady=6)
 
         self.metrics_tree = ttk.Treeview(tab, columns=self.COLUMNS, show="headings", height=8)
