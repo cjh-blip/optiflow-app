@@ -1,0 +1,126 @@
+{
+ "version": "v1",
+ "compiled_at": "2026-10-08",
+ "scope": "照明设计判据（会议室场景）",
+ "source_review": "建筑照明设计标准_GBT50034-2024_核心指标_复核版.md（复核日期 2026-08-09）",
+ "page_convention": "页码以印刷页码为主锚点；复核版记载的 PDF 页码指 155 页版，本机 86 页版为「PDF 页 = 印刷页 + 6」",
+ "spot_check": "2026-10-08：表5.3.2 会议室/视频会议室行、表6.3.5 办公室·会议室行，回原文件逐页渲染核对，3/3 一致",
+ "usage_rules": [
+  "合规判定只取 status=verified 的行",
+  "每个数值必须能追到 标准号 + 表号 + 页码",
+  "项目采用值与国标最低值分开表述",
+  "未取证项不得进入合规结论"
+ ],
+ "project_overrides": [
+  {
+   "metric": "uniformity_u0",
+   "label": "照度均匀度 U₀",
+   "op": ">=",
+   "value": 0.7,
+   "unit": "-",
+   "baseline": 0.6,
+   "origin": "项目自定义",
+   "note": "项目加严",
+   "status": "custom"
+  },
+  {
+   "metric": "ra",
+   "label": "显色指数 Ra",
+   "op": ">=",
+   "value": 90,
+   "unit": "-",
+   "baseline": 80,
+   "origin": "项目自定义",
+   "note": "项目加严",
+   "status": "custom"
+  }
+ ],
+ "unevidenced": [
+  {
+   "item": "LPD 现行值（GB 55015 口径）",
+   "reason": "本库未收录 GB 55015 全文；现行值需另行查阅"
+  },
+  {
+   "item": "教育 / 观演建筑场景",
+   "reason": "复核版未覆盖；须标注「未复核、不可用于合规结论」"
+  },
+  {
+   "item": "国际标准（EN 12464-1 等）",
+   "reason": "未收录全文，仅作参考信息"
+  }
+ ],
+ "scenes": {
+  "meeting_room": {
+   "label": "会议室",
+   "note": "B2-208 项目按视频会议室口径判照度；其余三项沿用本场景（见下）",
+   "criteria": [
+    {
+     "metric": "illuminance_avg",
+     "label": "维持平均照度 Ē",
+     "op": ">=",
+     "value": 300,
+     "unit": "lx",
+     "standard": "GB/T 50034-2024",
+     "table": "表 5.3.2",
+     "page_pdf": 37,
+     "page_print": 28,
+     "reason": "会议室，0.75 m 水平面，照度标准值",
+     "status": "verified"
+    },
+    {
+     "metric": "ugr",
+     "label": "统一眩光值 UGR",
+     "op": "<=",
+     "value": 19,
+     "unit": "-",
+     "standard": "GB/T 50034-2024",
+     "table": "表 5.3.2",
+     "page_pdf": 37,
+     "page_print": 28,
+     "reason": "会议室",
+     "status": "verified"
+    },
+    {
+     "metric": "uniformity_u0",
+     "label": "照度均匀度 U₀",
+     "op": ">=",
+     "value": 0.6,
+     "unit": "-",
+     "standard": "GB/T 50034-2024",
+     "table": "表 5.3.2",
+     "page_pdf": 37,
+     "page_print": 28,
+     "reason": "会议室",
+     "status": "verified"
+    },
+    {
+     "metric": "ra",
+     "label": "显色指数 Ra",
+     "op": ">=",
+     "value": 80,
+     "unit": "-",
+     "standard": "GB/T 50034-2024",
+     "table": "表 5.3.2",
+     "page_pdf": 37,
+     "page_print": 28,
+     "reason": "会议室",
+     "status": "verified"
+    },
+    {
+     "metric": "lpd_target",
+     "label": "照明功率密度 LPD（目标值）",
+     "op": "<=",
+     "value": 6.5,
+     "unit": "W/m²",
+     "standard": "GB/T 50034-2024",
+     "table": "表 6.3.5",
+     "page_pdf": 65,
+     "page_print": 56,
+     "reason": "普通办公室、会议室，LPD 目标值",
+     "status": "verified"
+    }
+   ]
+  }
+ },
+ "extracted_from": "判据表_v1_20261008.json · scenes.meeting_room（2026-10-17 逐字拆场景，阈值/出处未改）"
+}
