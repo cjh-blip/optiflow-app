@@ -3,7 +3,7 @@
 > T2 项目，跨会话续接全靠这半页。每轮开工先读、收尾必更新。
 
 - **目标（一句话）**：把「CAD 图纸 → 可核对的建模输入」从"多脚本 + 人盯"变成一个**能装、能点、AI 也能调**的工具；只做这条链的第一环，DIALux 那一段仍走已有脚本。
-- **当前步骤**：**四项请示 10-19 全部完成并抽验**（①代理规则 7877→7890 ②推送 `be43e2c` ③dc 远端分支已删 ④**M5 打包三事全绿：pydantic 2.12.5 / 快照 `5d81ac9c` / 冻结冒烟 checks 7/7 + GUI 存活**，见下方「四件收尾总账」）。现等：**E 阶段2「可以开跑」信** → 真机调试。工作区未提交：`M .gitignore` + `M build_exe.ps1` + 两份 M5 构建日志，推不推待 cjh 点头。
+- **当前步骤**：**四项请示 10-19 全部完成并抽验**（①代理规则 7877→7890 ②推送 `be43e2c` ③dc 远端分支已删 ④**M5 打包三事全绿：pydantic 2.12.5 / 快照 `5d81ac9c` / 冻结冒烟 checks 7/7 + GUI 存活**，见下方「四件收尾总账」）。现等：**E 阶段2「可以开跑」信** → 真机调试。工作区已全部入库，`4991578`+收尾提交经 cjh 点头已推（10-19 15:0x）。
 - **分工红线（cjh 2026-10-17 定）**：Windows 本机**只做调试 + exe 打包**，开发全部交 Mac；额外需求**先请示 cjh 再动手**。已落：本页 + AGENTS.md + 置顶记忆 + 交接区知会 ✓（范围=光枢三仓，执行口径以 cjh 为准）。本页此前完成的第二刀系规则生效前动作，不回退。
 
 ## 2026-10-18 · 队列 E 阶段1：真机五动作进主路径（接力二棒，卡片批准开工）
@@ -118,7 +118,7 @@
    - **构建**：`build_exe.ps1` 仅 +2 行（`--add-data optiflow_repo` + `--hidden-import pydantic`），BOM 改前改后均 `EF BB BF` ✓；构建②日志无 not found、hook-pydantic 正常、bundle 含 `_pydantic_core.cp311-win_amd64.pyd`；exe 18,450,403 B @14:34:47，整包 151.8 MB / 2044 文件（samples 与 optiflow_repo 均在 `_internal\` 下）。
    - **冻结冒烟（核心铁证）**：清 `GUANGSHU_*`（残留 0）→ CLI `--cli` 退出码 0；判据 JSON 经 app 自带 `--log` 取证（窗口版 exe 退出丢未 flush stdout 为既有怪癖）：**`ok:true`、`checks_passed 7/7`**（七项含「轮廓点≥3」＝平台 plan_summary 独有口径）、17 点/97.665 m²/22(13)/28(12+16)、`state`+`evidence` 顶层键俱在、`frozen=True meipass=..._internal` → **包内快照 ensure 命中确证**。GUI 存活：PID 21244，4s alive，窗口标题「光枢 · 照明工作台」，guangshu.log（`D:\homework\Guangshu\guangshu.log`）mtime 跳 14:51:11 + 启动行 argv=[] frozen=True，杀后无残留。
    - **禁区核对**：`dist\_交付\` mtime 仍 2026/10/12 10:31:40 一字节未动 ✓；standalone 源码零改动 ✓；无 git 三连（执行侧）✓。
-   - **工作区遗留（未 commit）**：`M .gitignore`、`M build_exe.ps1`、`?? _m5_build_log.txt`、`?? _m5_build_log2.txt` + 本段。推不推待 cjh 点头。
+   - **工作区入库并推送**：`M .gitignore`、`M build_exe.ps1`（+本段）已 commit `4991578`；两份构建日志 `_m5_build_log*.txt` 留工作区不入库；推送经 cjh 点头（10-19「除了等待的 我同意」）。
 - **统筹侧抽验（15:0x）**：日志正本 7/7 判据/state/evidence ✓、exe 大小时间 ✓、禁区 mtime ✓、BOM ✓、git status 与回执一致 ✓、fetch 后 0/0 ✓。
 - **新经验入库**：hana-downloader pip 子进程 TEMP 域外 + env 静默忽略 → 解法=本地复制法（[平台机制] 条）；git 分叉计数须现场 fetch 再数（[数据核对] 条）。
 
