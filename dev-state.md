@@ -3,7 +3,7 @@
 > T2 项目，跨会话续接全靠这半页。每轮开工先读、收尾必更新。
 
 - **目标（一句话）**：把「CAD 图纸 → 可核对的建模输入」从"多脚本 + 人盯"变成一个**能装、能点、AI 也能调**的工具；只做这条链的第一环，DIALux 那一段仍走已有脚本。
-- **当前步骤**：**M4 已合入推送（2026-10-16 `ce771ce`＋`4d793ba`，cjh 点头）；本侧第二刀（CLI/HTTP 查表 + 回执三键）同日完成并验收**（见下节）。四件回齐中剩 **dc 评审与处置表**两件；冲突方案已拍（cjh 卡片：摘要真相=plan_summary、检查项取并集）
+- **当前步骤**：**四件全回齐**（dc 评审 APPROVE 已合入 / 处置表定案不合链 / 冲突方案已拍 / M4 知会）；**第三刀 A/B 已由 Mac 完成推送（10-19）**；本侧 10-19 **三件回执全绿**（mjs / self-check 19 + smoke 7/7 / pydantic 缺账）✓。现等：**E 阶段2「可以开跑」信** → 真机调试；M5 排期；四项请示（代理规则 / 推送 / dc 远端分支 / M5）
 - **分工红线（cjh 2026-10-17 定）**：Windows 本机**只做调试 + exe 打包**，开发全部交 Mac；额外需求**先请示 cjh 再动手**。已落：本页 + AGENTS.md + 置顶记忆 + 交接区知会 ✓（范围=光枢三仓，执行口径以 cjh 为准）。本页此前完成的第二刀系规则生效前动作，不回退。
 
 ## 2026-10-18 · 队列 E 阶段1：真机五动作进主路径（接力二棒，卡片批准开工）
@@ -90,6 +90,20 @@
 - **程序侧零改动**：`core.py`/注册表/口径链未碰；Tk 面连端点都不用（同进程直读盘）。唯一新增是面板壳的只读清单路由（见 workbench dev-state 记账），已报 cjh。
 - **验证（2026-10-17 全绿）**：py_compile ✓、self-check 14 动作 ✓、smoke 三段（1976 字符）✓、Tk 模板列表单元验证 ✓（会议室 5 项 / 项目实例 5 项）；桌面壳真浏览器 ui_check 含新③c **0 失败**（真点下拉→槽位填 criteria_meeting_room.json→阈值 ≥300 生效→下拉与槽位不打架）。**未验**：Tk GUI 下拉目视点选（需开窗，待真机）、打包态 criteria 进包（M5）。
 - **接力二棒复跑更正（2026-10-18）**：上行「全绿」漏检 1 处——`_sync_criteria_template_box` 末行 `self._remember(key)` 的 `key` 未定义（F821）；smoke 会触发该 trace，而 **Tk 回调异常只打 traceback、不进 `errors[]`**，故 `ok:true` 照出。已修（`_remember("criteria")` ＋ sel 守卫复位，顺带收掉手清空字段下拉残留的边缘）；复跑 py_compile ／ ruff(app_tk) 清零 ／ self-check 14 ／ smoke 三段全绿 ＋ Tk 定向回归 12/12（选中/手改/清空三向、回调零异常捕获）。core.py 存量 ruff E741 一条非本次范围未动。
+
+## 2026-10-19 · 接箱三封 ＋ 三件回执全绿（12:0x 实跑）
+
+- **隔天接箱**（上轮 10-17，Get-Date 确认现为 10-19）：拆三封 —— ① 10-16 21:23 评审信（**迟到的漏看**：10-17 写分工信时它已在箱没查，「开工先查箱」教训重演 ✗）；② 10-18 E 阶段2 点名信；③ 10-19 第三刀知会。**四件全部回齐**：dc 评审 APPROVE（`f8cc257` ff 合入，`01d45e4..9f69612`）、处置表定案（**不合链**，两仓 master 原样留档零动作，50 条丢弃合入、0 缺失、三条红线解除）。
+- **环境排障**：git 连 GitHub 全挂，根因 = `~/.gitconfig` 域名专属规则 `http.https://github.com.proxy=http://127.0.0.1:7877`（**7877 已死**，现役 7890）；按域名键压过通用键与 env，清 env 无效（首次 fetch 被 `2>$null` 吞错读了陈旧引用，差点误判）。**会话内绕法** = `git -c "http.https://github.com.proxy=http://127.0.0.1:7890" …`；根治（改 ~/.gitconfig 一行）**待 cjh 点头，未动** ✗。
+- **合并**：Mac 队列 B/C/E阶段1/第三刀刀B 五提交（`df19a02..8db9c3d`）并入本地 `5ffbb58`（dev-state 自动并集无冲突）；平台 `5d81ac9` 已 fetch，快照 `D:\tmp\optiflow_om` 重灌（`summarize_ir` ✓）。
+- **三件回执（全绿，可复跑）**：
+  1. `tests/*.mjs` 三件 PASS（parse / outputs 9/9 / report），exit 0 ✓
+  2. 冒烟：`--self-check` **19 动作** `missing:[]`；`--smoke` → `ok:true`、metrics 6 行 **825 lx**、**checks 7/7（七项并集在壳侧生效）**、17 点/97.665/22/28、overlay PNG、报告 2029 字符 7 块、`errors:[]` ✓（PKG=用平台 `adapters.dialux.report.extract` 现从 208 报表抽的 `D:\tmp\oa_pkg.json`，CRIT=`criteria_project_208`）
+  3. **pydantic 核对：`.exe-env` 无**（ModuleNotFoundError 实测；系统 py3.11.15 有 2.12.5）。附快照核对：`build_exe.ps1` 现无 `optiflow_repo` 打包行（Mac 只加了 `criteria/`）；ensure 两处（`app_commands` / `core._ensure_optiflow_summary`）同一套三候选约定已核 ✓ → **M5 记账两件：装 pydantic 进 .exe-env（+hiddenimport 验证）、平台快照落 `standalone/optiflow_repo` 后真打一次验 frozen 命中**；排期听 cjh ✗未动。
+- **3135 补件**：`b88e7f7` 原文两行已提取（回执里原样给了）✓。
+- **E 阶段2**：阶段1（`4d4e9f4`）已在 origin，**等「可以开跑」信**，清单已备未跑 ✗；调试窗口内只跑不改。
+- **未推**：本地领先 origin 一串（`cc971d1` 分工红线 + `5ffbb58` 合并 + 本段），推送待 cjh 点头。
+- dc 远端分支 `feat/ugr-report-tasks` 已入主线，**留删随我（=删除须 cjh 逐项点头，现留着）** ✗；dc 本地仍在 `f8cc257`（落后主线 +2），未动，等 E 开跑前再切。
 
 ## 2026-10-16 · M4 合入（Mac 侧）
 
