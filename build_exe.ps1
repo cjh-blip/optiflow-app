@@ -39,12 +39,14 @@ $env:PYTHONPATH = ""
     --add-data "$SA\tools;tools" `
     --add-data "$SA\samples;samples" `
     --add-data "$SA\criteria;criteria" `
+    --add-data "$SA\optiflow_repo;optiflow_repo" `
     --add-data "$REPO\src;parser/src" `
     --add-data "$REPO\scripts;parser/scripts" `
     --hidden-import ezdxf `
     --hidden-import shapely --hidden-import shapely.geometry --hidden-import shapely.ops `
     --hidden-import pypdf --hidden-import fitz `
     --hidden-import pandas --hidden-import openpyxl --hidden-import jsonschema `
+    --hidden-import pydantic `
     --hidden-import PIL --hidden-import PIL.Image --hidden-import PIL.ImageTk --hidden-import PIL.ImageDraw `
     --hidden-import tkinter --hidden-import tkinter.filedialog --hidden-import tkinter.ttk `
     --hidden-import app_tk `
