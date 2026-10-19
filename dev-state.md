@@ -3,7 +3,7 @@
 > T2 项目，跨会话续接全靠这半页。每轮开工先读、收尾必更新。
 
 - **目标（一句话）**：把「CAD 图纸 → 可核对的建模输入」从"多脚本 + 人盯"变成一个**能装、能点、AI 也能调**的工具；只做这条链的第一环，DIALux 那一段仍走已有脚本。
-- **当前步骤**：**四件全回齐**（dc 评审 APPROVE 已合入 / 处置表定案不合链 / 冲突方案已拍 / M4 知会）；**第三刀 A/B 已由 Mac 完成推送（10-19）**；本侧 10-19 **三件回执全绿**（mjs / self-check 19 + smoke 7/7 / pydantic 缺账）✓。现等：**E 阶段2「可以开跑」信** → 真机调试；M5 排期；四项请示（代理规则 / 推送 / dc 远端分支 / M5）
+- **当前步骤**：**四项请示 10-19 全部完成并抽验**（①代理规则 7877→7890 ②推送 `be43e2c` ③dc 远端分支已删 ④**M5 打包三事全绿：pydantic 2.12.5 / 快照 `5d81ac9c` / 冻结冒烟 checks 7/7 + GUI 存活**，见下方「四件收尾总账」）。现等：**E 阶段2「可以开跑」信** → 真机调试。工作区未提交：`M .gitignore` + `M build_exe.ps1` + 两份 M5 构建日志，推不推待 cjh 点头。
 - **分工红线（cjh 2026-10-17 定）**：Windows 本机**只做调试 + exe 打包**，开发全部交 Mac；额外需求**先请示 cjh 再动手**。已落：本页 + AGENTS.md + 置顶记忆 + 交接区知会 ✓（范围=光枢三仓，执行口径以 cjh 为准）。本页此前完成的第二刀系规则生效前动作，不回退。
 
 ## 2026-10-18 · 队列 E 阶段1：真机五动作进主路径（接力二棒，卡片批准开工）
@@ -104,6 +104,23 @@
 - **E 阶段2**：阶段1（`4d4e9f4`）已在 origin，**等「可以开跑」信**，清单已备未跑 ✗；调试窗口内只跑不改。
 - **未推**：本地领先 origin 一串（`cc971d1` 分工红线 + `5ffbb58` 合并 + 本段），推送待 cjh 点头。
 - dc 远端分支 `feat/ugr-report-tasks` 已入主线，**留删随我（=删除须 cjh 逐项点头，现留着）** ✗；dc 本地仍在 `f8cc257`（落后主线 +2），未动，等 E 开跑前再切。
+
+## 2026-10-19 · 四件收尾总账（15:0x 抽验结案）
+
+> cjh 15:0x 前批「都做，统筹对话分派新对话，一个一个来」→ 串行四件全部完成，每件均经统筹侧独立抽验。
+
+1. **✅ 修代理规则**：`~/.gitconfig` `http.https://github.com.proxy` 7877（死）→ **7890**；备份 `.bak_20261019`、只差一行；双仓裸 `ls-remote` exit 0（不再需要 `-c` 覆盖）。执行=新对话，抽验=统筹亲跑。
+2. **✅ 推送三提交**：`8db9c3d..be43e2c` fast-forward 上 origin/main；抽验 fetch 后 `0 0`、origin/main=`be43e2c` ✓。
+3. **✅ 删 dc 远端分支**：`feat/ugr-report-tasks` 两道安全闸过（`f8cc257` ∈ origin/main ✓、远端分支存在 ✓）→ `[deleted]`；远端 main 完好（`b36e511`）、本地分支原样未动；抽验 `ls-remote` 输出为空 ✓。dc 评审 APPROVE 已于 10-19 上午合入主线（见上段）。
+4. **✅ M5 打包三事**（执行=新对话 `sess_0mveud1ri`，回执全文在其 transcript）：
+   - **pydantic 2.12.5 进 `.exe-env`**：download-command pip 路结构性堵死（沙箱写域限 D:\homework 内二进制，子进程 TEMP 域外 + `env` 字段静默忽略 + uv runner 构造错，五次入参逐字留档）→ 统筹改判**本地复制法**（源 `D:\dev\anaconda3`，abi CPython 3.11.15 win_amd64 同机同版）：pydantic/pydantic_core(2.41.5)/annotated_types/typing_inspection/typing_extensions 五件+dist-info；`import pydantic` → `2.12.5` exit 0 ✓（孤儿 `typing_extensions-4.16.0.dist-info` 未删，仅 pip show 观感）。
+   - **平台快照**：`git archive --format=zip`（origin/main=`5d81ac9c`，未走 tar 管道）→ `standalone/optiflow_repo/`；`plan_summary.py:171 summarize_ir` ✓；`.gitignore` +`/standalone/optiflow_repo/` 一行。
+   - **构建**：`build_exe.ps1` 仅 +2 行（`--add-data optiflow_repo` + `--hidden-import pydantic`），BOM 改前改后均 `EF BB BF` ✓；构建②日志无 not found、hook-pydantic 正常、bundle 含 `_pydantic_core.cp311-win_amd64.pyd`；exe 18,450,403 B @14:34:47，整包 151.8 MB / 2044 文件（samples 与 optiflow_repo 均在 `_internal\` 下）。
+   - **冻结冒烟（核心铁证）**：清 `GUANGSHU_*`（残留 0）→ CLI `--cli` 退出码 0；判据 JSON 经 app 自带 `--log` 取证（窗口版 exe 退出丢未 flush stdout 为既有怪癖）：**`ok:true`、`checks_passed 7/7`**（七项含「轮廓点≥3」＝平台 plan_summary 独有口径）、17 点/97.665 m²/22(13)/28(12+16)、`state`+`evidence` 顶层键俱在、`frozen=True meipass=..._internal` → **包内快照 ensure 命中确证**。GUI 存活：PID 21244，4s alive，窗口标题「光枢 · 照明工作台」，guangshu.log（`D:\homework\Guangshu\guangshu.log`）mtime 跳 14:51:11 + 启动行 argv=[] frozen=True，杀后无残留。
+   - **禁区核对**：`dist\_交付\` mtime 仍 2026/10/12 10:31:40 一字节未动 ✓；standalone 源码零改动 ✓；无 git 三连（执行侧）✓。
+   - **工作区遗留（未 commit）**：`M .gitignore`、`M build_exe.ps1`、`?? _m5_build_log.txt`、`?? _m5_build_log2.txt` + 本段。推不推待 cjh 点头。
+- **统筹侧抽验（15:0x）**：日志正本 7/7 判据/state/evidence ✓、exe 大小时间 ✓、禁区 mtime ✓、BOM ✓、git status 与回执一致 ✓、fetch 后 0/0 ✓。
+- **新经验入库**：hana-downloader pip 子进程 TEMP 域外 + env 静默忽略 → 解法=本地复制法（[平台机制] 条）；git 分叉计数须现场 fetch 再数（[数据核对] 条）。
 
 ## 2026-10-16 · M4 合入（Mac 侧）
 
