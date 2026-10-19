@@ -62,6 +62,7 @@ def _registry_call(command_id: str, params: dict):
     """查表派发（契约 docs/action-contract.md）：端点与 --cli 共用同一条路。
     首次 import 即完成壳侧 dialux.* 登记；optiflow 缺失时由 app_commands 的 ensure 报人话。"""
     import app_commands  # noqa: F401
+    import app_real  # noqa: F401  真机 UIA 五动作（dialux.real.*）也进同一张表
     from optiflow.commands import call
     return call(command_id, params)
 

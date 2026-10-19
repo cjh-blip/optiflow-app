@@ -1,15 +1,17 @@
 # -*- coding: utf-8 -*-
 """光枢 · 照明工作台（原生窗口 · M4 合并原型）
 
-一个窗口三个页签（ttk.Notebook）：
+一个窗口四个页签（ttk.Notebook）：
 
     指标  六项国标对标 —— report.metrics（平台口径，与 JS 侧逐格断言过）
     图纸  原单页整体并入 —— 解析 / 叠加核对 / 生成 DIALux 输入 / 一条龙 / 抽数出报告 ＋ 核对画布
     报告  七块 Markdown —— report.assemble（结果包）；PDF 抽数出的报告也落这页
+    真机  DIALux UIA 五动作（建壳导入/布灯/家具/UGR/报表 PDF）—— dialux.real.*（队列 E 阶段1，仅 Windows 真跑）
 
 视图层只认动作注册表 `optiflow.commands.call(...)`：
 
 - 真机链四步由 `app_commands` 在壳侧登记（dialux.parse / overlay / inputs / one_shot），
+  真机 UIA 五动作由 `app_real` 登记（dialux.real.*，进度走 set_step_sink 侧信道，契约不动），
   依赖方向 app → 平台 ✓；
 - 「抽数出报告」用平台已有的 `report.assemble_from_pdf`，不重复登记；
 - 指标 / 报告用 `report.metrics` / `report.assemble`。
@@ -25,6 +27,8 @@ plan.summary 同图对照、逐字相同（2026-10-13，样例 fixtures 1 房/17
 
     python3 app_tk.py --smoke PKG CRIT DXF DXFLUM    # 无头三段自检（DXFLUM 可给空串）
     python3 app_tk.py --self-check                   # 只验依赖与动作表
+    python3 app_tk.py --run-real import_stf --params-json '{"stf": "room.stf"}'
+                                    # 真机动作直跑：STEP 打 stderr，stdout 回执 JSON
 
 **验证状态（2026-10-13，Mac 实跑）**：self-check 13 动作全登记；smoke 三段全绿
 （指标 6 行 825 lx／图纸 17 点 116.035 m² 26 家具 28 灯 6-6 检查＋核对 PNG／报告 1709 字符 7 块）；
@@ -43,7 +47,7 @@ import tkinter as tk
 import traceback
 from pathlib import Path
 from tkinter import filedialog, ttk
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))            # 壳自己的 core / app_commands 必须排最前
@@ -101,6 +105,7 @@ ensure_optiflow()
 
 import core  # noqa: E402
 import app_commands  # noqa: E401,E402,F401  触发真机链四步登记（dialux.*）
+import app_real  # noqa: E401,E402,F401  触发真机 UIA 五动作登记（dialux.real.*）
 from optiflow.commands import call as registry_call  # noqa: E402
 
 WORK = core.WORK
@@ -168,7 +173,7 @@ class App:
         head.pack(fill="x", **pad)
         tk.Label(head, text="光枢 · 照明工作台", font=("Microsoft YaHei UI", 15, "bold"),
                  bg=BG, fg=FG).pack(side="left")
-        tk.Label(head, text="指标 · 图纸 · 报告 —— 一个窗口走完",
+        tk.Label(head, text="指标 · 图纸 · 报告 · 真机 —— 一个窗口走完",
                  font=FONT_S, bg=BG, fg=MUTED).pack(side="left", padx=12)
 
         self.status = tk.Label(r, text="就绪", font=FONT_S, bg=BG, fg=MUTED, anchor="w")
@@ -176,9 +181,12 @@ class App:
 
         self.nb = ttk.Notebook(r)
         self.nb.pack(fill="both", expand=True, padx=14, pady=(0, 10))
+        self.real_busy = False
+        self.real_cancelled = False
         self._build_metrics_tab()
         self._build_plan_tab()
         self._build_report_tab()
+        self._build_real_tab()
 
     # ── 通用小件（指标/报告页的粘贴路径行）─────────────────
     def _path_row(self, parent, key: str, label: str, required: bool) -> None:
@@ -202,7 +210,55 @@ class App:
             self.status.configure(text=f"{key}：剪贴板里没有文本（远程会话可直接在输入框里粘）")
             return
         self.paths[key].set(text.strip().strip('"'))
-        self._remember(key)
+
+    # ── 内置国标判据下拉（队列 C 2026-10-17）──────────────
+    def _build_criteria_template_row(self, parent) -> None:
+        """判据槽旁的下拉：选中后仍以“判据表路径”进链，下游（读指标/出报告）零改动。
+        模板随包在 `<BUNDLE>/criteria/*.json`；目录不存在（旧安装）就不建这行，不挡路。
+        """
+        import json as _json
+        tpl_dir = core.BUNDLE / "criteria"
+        self.criteria_templates: List[Tuple[str, str]] = []   # [(label, path)]
+        try:
+            for f in sorted(tpl_dir.glob("*.json")):
+                try:
+                    doc = _json.loads(f.read_text(encoding="utf-8"))
+                    first = next(iter((doc.get("scenes") or {}).values()), {}) or {}
+                    self.criteria_templates.append((first.get("label") or f.name, str(f)))
+                except Exception:
+                    continue        # 单个坏文件不挡整个清单
+        except OSError:
+            return
+        if not self.criteria_templates:
+            return
+        row = ttk.Frame(parent)
+        row.pack(fill="x", pady=2)
+        ttk.Label(row, text="内置标准", width=10).pack(side="left")
+        self.criteria_tpl_var = tk.StringVar(value="")
+        box = ttk.Combobox(row, textvariable=self.criteria_tpl_var, state="readonly",
+                           values=[lbl for lbl, _ in self.criteria_templates])
+        box.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        box.bind("<<ComboboxSelected>>", self._apply_criteria_template)
+        # 两入口不打架：手动改路径时下拉回到占位
+        self.paths["criteria"].trace_add(
+            "write", lambda *_: self._sync_criteria_template_box())
+
+    def _apply_criteria_template(self, _event=None) -> None:
+        idx = self.criteria_tpl_var.get()
+        for label, path in self.criteria_templates:
+            if label == idx:
+                self.paths["criteria"].set(path)
+                self.say(f"判据表：已选内置标准「{label}」（报告页也用它）", "ok")
+                return
+
+    def _sync_criteria_template_box(self) -> None:
+        cur = self.paths["criteria"].get().strip()
+        sel = self.criteria_tpl_var.get()
+        # 只在「有选中且路径已不匹配」时复位（含手清空字段）；复位会再触发本 trace，
+        # 此时 sel 已空、条件不再命中，天然收敛。
+        if sel and cur != dict(self.criteria_templates).get(sel, ""):
+            self.criteria_tpl_var.set("")
+        self._remember("criteria")
 
     def _pick(self, key: str) -> None:
         exts = [("JSON", "*.json"), ("DXF", "*.dxf"), ("全部", "*.*")]
@@ -228,6 +284,7 @@ class App:
         self.nb.add(tab, text=" 指标 ")
         self._path_row(tab, "package", "结果包", True)
         self._path_row(tab, "criteria", "判据表", False)
+        self._build_criteria_template_row(tab)
         ttk.Button(tab, text="读六项指标", command=self.run_metrics).pack(anchor="w", pady=6)
 
         self.metrics_tree = ttk.Treeview(tab, columns=self.COLUMNS, show="headings", height=8)
@@ -611,6 +668,176 @@ class App:
         c.create_image(cw // 2, ch // 2, image=self.png_ref)
 
 
+    # ── 真机页（队列 E 阶段1：dialux.real.* 五动作，仅 Windows 真跑）──────
+    def _build_real_tab(self) -> None:
+        tab = ttk.Frame(self.nb, padding=8)
+        self.nb.add(tab, text=" 真机 ")
+
+        self.real_vars: Dict[str, tk.StringVar] = {}
+        for key, label, hint in (
+            ("stf", "STF 路径", "建壳必填"),
+            ("ies", "IES 路径", "布灯必填"),
+            ("grid", "网格", "如 4×4，空=自动"),
+            ("ugr", "UGR 点", "x,y,z，空=复用"),
+            ("pdf", "报表 PDF", "导出目标"),
+            ("furniture", "家具 JSON", "IR 记录"),
+        ):
+            row = ttk.Frame(tab)
+            row.pack(fill="x", pady=2)
+            ttk.Label(row, text=label, width=10).pack(side="left")
+            var = tk.StringVar()
+            self.real_vars[key] = var
+            ttk.Entry(row, textvariable=var).pack(side="left", fill="x", expand=True, padx=(0, 6))
+            ttk.Button(row, text="粘贴", width=6,
+                       command=lambda v=var: self._paste_row(v)).pack(side="left", padx=(0, 4))
+            ttk.Label(row, text=hint, width=15, foreground="#666").pack(side="left")
+
+        btns = ttk.Frame(tab)
+        btns.pack(fill="x", pady=(8, 4))
+        self.real_btns: List[ttk.Button] = []
+        for text, action in (("建壳导入", "import_stf"), ("布灯", "place_luminaires"),
+                             ("放家具", "place_furniture"), ("UGR", "ugr"),
+                             ("报表 PDF", "export_report")):
+            b = ttk.Button(btns, text=text, command=lambda a=action: self.real_action(a))
+            b.pack(side="left", padx=(0, 6))
+            self.real_btns.append(b)
+        self.real_cancel_btn = ttk.Button(btns, text="取消", command=self.real_cancel,
+                                          state="disabled")
+        self.real_cancel_btn.pack(side="left", padx=(12, 0))
+
+        self.real_progress = ttk.Progressbar(tab, maximum=100)
+        self.real_progress.pack(fill="x", pady=(4, 4))
+        self.real_log = tk.Text(tab, height=10, state="disabled",
+                                font=("Menlo", 9), bg="#0f172a", fg="#d7dde5")
+        self.real_log.pack(fill="both", expand=True)
+        self.real_note = tk.StringVar(
+            value="仅 Windows 真跑 DIALux（UIA）；非 Windows 点按钮拿人话说明，离线链不受影响。"
+                  "取消＝杀驱动进程树，DIALux 内是半成品（如实代价，不回滚）。")
+        ttk.Label(tab, textvariable=self.real_note, foreground="#666",
+                  wraplength=640).pack(anchor="w", pady=(4, 0))
+
+    def _real_log_line(self, text: str) -> None:
+        self.real_log.configure(state="normal")
+        self.real_log.insert("end", text + "\n")
+        self.real_log.see("end")
+        self.real_log.configure(state="disabled")
+
+    def _real_params(self, action: str) -> Tuple[Dict[str, Any], str]:
+        """参数行 → 动作参数；空/格式错给修复口径，不发车。"""
+        v = {k: var.get().strip() for k, var in self.real_vars.items()}
+        if action == "import_stf":
+            if not v["stf"]:
+                return {}, "先填 STF 路径（图纸页「生成 DIALux 输入」的产物）"
+            return {"stf": v["stf"]}, ""
+        if action == "place_luminaires":
+            if not v["ies"]:
+                return {}, "先填 IES 路径（需合规会员厂商文件，paywall 挡板会报）"
+            params: Dict[str, Any] = {"ies": v["ies"]}
+            grid = v["grid"].lower().replace("×", "x")
+            if grid:
+                parts = grid.split("x")
+                try:
+                    params["count_x"], params["count_y"] = int(parts[0]), int(parts[1])
+                except (ValueError, IndexError):
+                    return {}, "网格格式应如 4×4（或留空＝DIALux 按空间自动）"
+            return params, ""
+        if action == "place_furniture":
+            if not v["furniture"]:
+                return {}, "先填家具记录 JSON（IR：含 id/bbox/height_m）"
+            try:
+                furniture = json.loads(v["furniture"])
+            except ValueError as exc:
+                return {}, f"家具 JSON 不合法：{exc}"
+            if not isinstance(furniture, dict):
+                return {}, "家具 JSON 必须是对象（含 id/bbox/height_m）"
+            return {"furniture": furniture}, ""
+        if action == "ugr":
+            if not v["ugr"]:
+                return {}, ""                      # 空＝复用工程计算点
+            try:
+                point = [float(x) for x in v["ugr"].replace("，", ",").split(",")]
+            except ValueError:
+                return {}, "UGR 点格式应如 4.785,5.5,1.2（或留空＝复用计算点）"
+            if len(point) != 3:
+                return {}, "UGR 点要三个数：x,y,z"
+            return {"point": point}, ""
+        if action == "export_report":
+            if not v["pdf"]:
+                return {}, "先填报表 PDF 输出路径（绝对路径）"
+            return {"pdf": v["pdf"]}, ""
+        return {}, f"未知真机动作：{action}"
+
+    def real_action(self, action: str) -> None:
+        if self.real_busy or self.busy:
+            return self.say("有任务在跑（先等它结束或点取消）", "warn")
+        params, err = self._real_params(action)
+        if err:
+            return self.say(err, "warn")
+        self.real_busy = True
+        self.real_cancelled = False
+        for b in self.real_btns:
+            b.configure(state="disabled")
+        self.real_cancel_btn.configure(state="normal")
+        self.real_progress.configure(value=0)
+        self._real_log_line("▶ dialux.real.%s  %s" %
+                            (action, json.dumps(params, ensure_ascii=False)[:160]))
+        self.say(f"真机动作 {action} 进行中…")
+
+        # STEP 侧信道：handler 里的 core.run_real 回调 → 主线程（Tk 只在主线程动）
+        app_real.set_step_sink(lambda ev: self.root.after(0, self._on_real_step, ev))
+
+        def run():
+            try:
+                res = _call(f"dialux.real.{action}", params)
+                self.root.after(0, self._on_real_ok, action, res)
+            except Exception as exc:
+                print(traceback.format_exc(), flush=True)   # 全栈留控制台排障
+                self.root.after(0, self._on_real_fail, action, str(exc))
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _on_real_step(self, ev: Dict[str, Any]) -> None:
+        try:
+            self.real_progress.configure(value=float(ev.get("progress") or 0))
+        except (TypeError, tk.TclError):
+            pass
+        mark = "OK" if ev.get("ok") else "✗"
+        detail = f"（{ev.get('detail')}）" if ev.get("detail") else ""
+        self._real_log_line(f"  {float(ev.get('progress') or 0):5.1f}%  "
+                            f"{ev.get('title') or ev.get('name')} {mark}{detail}")
+
+    def _real_finish(self) -> None:
+        app_real.set_step_sink(None)
+        self.real_busy = False
+        for b in self.real_btns:
+            b.configure(state="normal")
+        self.real_cancel_btn.configure(state="disabled")
+
+    def _on_real_ok(self, action: str, res: Dict[str, Any]) -> None:
+        self._real_finish()
+        state = json.dumps(res.get("state") or {}, ensure_ascii=False)
+        self._real_log_line(f"✓ {action} 完成  state={state}")
+        self.say(f"真机动作 {action} 完成", "ok")
+
+    def _on_real_fail(self, action: str, err: str) -> None:
+        self._real_finish()
+        if self.real_cancelled:
+            self._real_log_line(f"✗ 已停止（点过取消）：{err}")
+            self.say("已停止：DIALux 内是半成品（取消的如实代价，不回滚）", "warn")
+        else:
+            self._real_log_line(f"✗ {action} 失败：{err}")
+            self.say(f"{action} 失败：{(err.splitlines() or ['?'])[-1][:160]}", "warn")
+
+    def real_cancel(self) -> None:
+        if not self.real_busy:
+            return
+        if app_real.cancel_active():
+            self.real_cancelled = True
+            self.say("已请求停止（杀驱动进程树）…", "warn")
+        else:
+            self.say("没有正在跑的真机进程可停", "warn")
+
+
 # ------------------------------------------------------------------ 无头自检
 def smoke(pkg: str, criteria: Optional[str], dxf: str, dxf_lum: Optional[str]) -> int:
     """不开可见窗口，把三段各跑一遍（指标 / 图纸[parse＋overlay] / 报告）。"""
@@ -663,7 +890,9 @@ def self_check() -> int:
 
     ids = [c["id"] for c in list_commands()]
     need = ["report.metrics", "report.assemble", "report.assemble_from_pdf",
-            "dialux.parse", "dialux.overlay", "dialux.inputs", "dialux.one_shot"]
+            "dialux.parse", "dialux.overlay", "dialux.inputs", "dialux.one_shot",
+            "dialux.real.import_stf", "dialux.real.place_luminaires",
+            "dialux.real.place_furniture", "dialux.real.ugr", "dialux.real.export_report"]
     missing = [i for i in need if i not in ids]
     payload = {"ok": not missing, "missing": missing, "count": len(ids),
                "python": sys.version.split()[0],
@@ -681,10 +910,36 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--smoke", nargs=4, metavar=("PKG", "CRIT", "DXF", "DXFLUM"),
                     help="无头三段自检（CRIT/DXFLUM 可给空串）")
     ap.add_argument("--self-check", action="store_true", help="只验依赖与动作表")
+    ap.add_argument("--run-real", metavar="ACTION",
+                    help="真机动作直跑（短名：import_stf / place_luminaires / place_furniture / "
+                         "ugr / export_report）：STEP 打 stderr，stdout 回执 JSON")
+    ap.add_argument("--params-json", default="{}", help="与 --run-real 配套的参数（JSON 对象）")
     args = ap.parse_args(argv)
 
     if args.self_check:
         return self_check()
+    if args.run_real:
+        try:
+            params = json.loads(args.params_json or "{}")
+            if not isinstance(params, dict):
+                raise ValueError("参数必须是 JSON 对象")
+        except ValueError as exc:
+            print(json.dumps({"ok": False, "action": args.run_real,
+                              "err": f"--params-json 不是合法 JSON 对象：{exc}"},
+                             ensure_ascii=False))
+            return 1
+        app_real.set_step_sink(
+            lambda ev: print("STEP " + json.dumps(ev, ensure_ascii=False),
+                             file=sys.stderr, flush=True))
+        try:
+            res = _call(f"dialux.real.{args.run_real}", params)
+        except Exception as exc:
+            print(json.dumps({"ok": False, "action": args.run_real, "err": str(exc)},
+                             ensure_ascii=False))
+            return 1
+        print(json.dumps({"ok": True, "action": args.run_real, "result": res},
+                         ensure_ascii=False))
+        return 0
     if args.smoke:
         pkg, crit, dxf, dxf_lum = args.smoke
         return smoke(pkg, crit or None, dxf, dxf_lum or None)

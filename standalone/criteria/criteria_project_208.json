@@ -1,0 +1,86 @@
+{
+ "version": "project-208-video-20261012",
+ "compiled_at": "2026-10-12",
+ "scope": "B2-208 视频会议室 · 项目实例（照度按视频会议室口径，U₀/UGR/LPD 沿用会议室口径）",
+ "based_on": "判据表_v1_20261008.json",
+ "page_convention": "沿用 v1：page_pdf = PDF 页码，page_print = 印刷页码",
+ "notes": [
+  "视频会议室口径仅覆盖照度（≥750 lx）；U₀ / UGR / LPD 沿用会议室口径，来源 JGJ 57-2016 与判据表 v1 会议室行。",
+  "项目加严口径（U₀ ≥0.7 / Ra ≥90）见判据表 v1 的 project_overrides，本实例未采用；若采用须在报告中显式声明。",
+  "同源报表页上印的 ≥500 lx 为计算时填写的目标值，与本项目 ≥750 lx 判据并行存在，不矛盾；报表目标值一致化列为后续动作。"
+ ],
+ "unevidenced": [],
+ "scenes": {
+  "project_208": {
+   "label": "B2-208 视频会议室（项目实例）",
+   "criteria": [
+    {
+     "metric": "illuminance_avg",
+     "label": "维持平均照度 Ē",
+     "op": ">=",
+     "value": 750,
+     "unit": "lx",
+     "standard": "GB/T 50034-2024",
+     "table": "表 5.3.2",
+     "page_pdf": 37,
+     "page_print": 28,
+     "reason": "视频会议室行（cjh 2026-10-12 定案：208 按视频会议室口径）",
+     "status": "verified"
+    },
+    {
+     "metric": "ugr",
+     "label": "统一眩光值 UGR",
+     "op": "<=",
+     "value": 19,
+     "unit": "-",
+     "standard": "GB/T 50034-2024",
+     "table": "表 5.3.2",
+     "page_pdf": 37,
+     "page_print": 28,
+     "reason": "会议室行沿用——视频会议室口径仅覆盖照度",
+     "status": "verified"
+    },
+    {
+     "metric": "uniformity_u0",
+     "label": "照度均匀度 U₀",
+     "op": ">=",
+     "value": 0.6,
+     "unit": "-",
+     "standard": "GB/T 50034-2024",
+     "table": "表 5.3.2",
+     "page_pdf": 37,
+     "page_print": 28,
+     "reason": "会议室行沿用——视频会议室口径仅覆盖照度",
+     "status": "verified"
+    },
+    {
+     "metric": "ra",
+     "label": "显色指数 Ra",
+     "op": ">=",
+     "value": 80,
+     "unit": "-",
+     "standard": "GB/T 50034-2024",
+     "table": "表 5.3.2",
+     "page_pdf": 37,
+     "page_print": 28,
+     "reason": "会议室行沿用——视频会议室口径仅覆盖照度",
+     "status": "verified"
+    },
+    {
+     "metric": "lpd_target",
+     "label": "照明功率密度 LPD",
+     "op": "<=",
+     "value": 6.5,
+     "unit": "W/m²",
+     "standard": "GB/T 50034-2024",
+     "table": "表 6.3.5",
+     "page_pdf": 65,
+     "page_print": 56,
+     "reason": "会议室行沿用——视频会议室口径仅覆盖照度",
+     "status": "verified"
+    }
+   ]
+  }
+ },
+ "extracted_from": "判据表_208视频会议室_项目实例_20261012.json · scenes.project_208（2026-10-17 逐字拆场景，阈值/出处未改）"
+}

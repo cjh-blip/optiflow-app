@@ -12,8 +12,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -88,23 +91,211 @@ def _resolve_repo() -> Path:
     return cands[0]
 
 
-def _resolve_python() -> str:
-    env = os.environ.get("GUANGSHU_PY")
-    if env:
-        return env
-    # 打包版：子任务由 exe 自己跑（--tool 分发），所以解释器就是 exe 自己
-    return sys.executable
+# ── 子进程解释器（派单 B：python 环境探测器）─────────────────────────
+# 冻结 exe 不探测（运行时自带，--tool 自派发）；源码/开发态才探测。
+# 顺序：显式（GUANGSHU_PY / --python）→ 项目根 .python-env → 当前解释器
+#       （sys.executable：规格链外补的一档，保住“用哪个起的就用哪个”的旧行为——
+#        Windows 开发机的 conda 在 D:\dev，不在规格链前三档里）
+#       → 同机 conda envs → PATH 上 python3 → Windows py -3.12。
+# 验证：版本 ≥3.10 且 ezdxf / shapely / fitz 逐个 import（缺哪个报哪个，防“装了解释器缺包”的假绿）；
+#       全挂给修复指令、不甩栈；结果进程内缓存（修好环境要重启才生效）。
+
+PROBE_CODE = (
+    "import json,sys\n"
+    "miss = []\n"
+    "for m in ('ezdxf', 'shapely', 'fitz'):\n"
+    "    try:\n"
+    "        __import__(m)\n"
+    "    except Exception:\n"
+    "        miss.append(m)\n"
+    "print(json.dumps({'exe': sys.executable, 'ver': list(sys.version_info[:2]), 'missing': miss}))\n"
+)
+
+
+def _python_env_name() -> str | None:
+    """项目根 .python-env 声明（公约：沿目录树向上找第一个非空声明）。"""
+    d = HERE
+    while True:
+        try:
+            f = d / ".python-env"
+            if f.is_file():
+                lines = [s.strip() for s in f.read_text(encoding="utf-8").splitlines()]
+                name = next((s for s in lines if s), "")
+                if name:
+                    return name
+        except OSError:
+            pass
+        if d.parent == d:
+            return None
+        d = d.parent
+
+
+def _conda_home_roots() -> list[Path]:
+    roots = [Path.home() / "anaconda3", Path("/opt/anaconda3")]
+    up = os.environ.get("USERPROFILE")
+    if up:
+        roots.append(Path(up) / "anaconda3")
+    return roots
+
+
+def _env_python(env_dir: Path) -> Path:
+    if os.name == "nt":
+        return env_dir / "python.exe"
+    return env_dir / "bin" / "python3"
+
+
+def _candidates(explicit: str | None) -> list[tuple[str, list[str] | None]]:
+    """按探测顺序产出候选：(标签, argv)；argv=None 表示该档没找到（标签即原因）。"""
+    out: list[tuple[str, list[str] | None]] = []
+    seen: set = set()
+
+    def add(label: str, argv: list[str]) -> None:
+        key = tuple(argv)
+        if key not in seen:
+            seen.add(key)
+            out.append((label, argv))
+
+    if explicit:
+        out.append((f"显式指定 {explicit}（GUANGSHU_PY/--python）", [explicit]))
+    name = _python_env_name()
+    if name:
+        hits = []
+        for home in _conda_home_roots():
+            target = home if name == "base" else home / "envs" / name
+            py = _env_python(target)
+            if py.exists():
+                hits.append(py)
+                add(f".python-env「{name}」→ {py}", [str(py)])
+        if not hits:
+            out.append((f".python-env「{name}」→ 未找到该 conda 环境", None))
+    add(f"当前解释器 {sys.executable}（sys.executable）", [sys.executable])
+    for home in _conda_home_roots():
+        envs = home / "envs"
+        try:
+            for e in sorted(envs.iterdir()):
+                if e.is_dir():
+                    py = _env_python(e)
+                    if py.exists():
+                        add(f"conda 环境 {e.name} → {py}", [str(py)])
+        except OSError:
+            continue
+    w = shutil.which("python3")
+    if w:
+        add(f"PATH 上的 python3 → {w}", [w])
+    else:
+        out.append(("PATH 上的 python3 → 未找到", None))
+    if os.name == "nt":
+        p = shutil.which("py")
+        if p:
+            add(f"py -3.12 → {p}", [p, "-3.12"])
+        else:
+            out.append(("py -3.12 → 未找到 py 启动器", None))
+    return out
+
+
+def _probe_env(argv0: str) -> dict:
+    """探测用子进程环境：剥代理与 PYTHON* 污染（不注入 PYTHONPATH——
+    探针要回答“这个解释器自己有没有包”，注入会把别的环境的包带进来造成假绿）；
+    只把候选解释器自己的目录提到 PATH 头（等价 conda activate 后的状态）。"""
+    env = {k: v for k, v in os.environ.items() if k not in PROXY_KEYS + POISON_KEYS}
+    env["PYTHONIOENCODING"] = "utf-8"
+    if os.sep in argv0 or (os.altsep and os.altsep in argv0):   # 绝对/带目录的路径才提 PATH 头
+        prefix = Path(argv0).parent
+        parts = [str(prefix)]
+        if os.name == "nt":
+            parts.append(str(prefix / "Library" / "bin"))       # conda：python.exe 与 Library\\bin 同级树
+        env["PATH"] = os.pathsep.join(parts + [env.get("PATH", "")])
+    return env
+
+
+def _probe_python(argv: list[str]) -> tuple[dict | None, str]:
+    """探测一个候选：返回 (probe JSON, 失败原因)，二选一。"""
+    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}     # 窗口版不闪黑框
+    try:
+        p = subprocess.run([*argv, "-c", PROBE_CODE], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=15,
+                           env=_probe_env(argv[0]), **kw)
+    except subprocess.TimeoutExpired:
+        return None, "探测超时（15 秒）"
+    except OSError as e:
+        return None, f"无法执行：{e.strerror or e}"
+    if p.returncode != 0:
+        tail = (p.stderr or "").strip().splitlines()
+        return None, f"退出码 {p.returncode}：{(tail[-1] if tail else '')[-160:]}"
+    lines = [s for s in (p.stdout or "").strip().splitlines() if s.strip()]
+    if not lines:
+        return None, "探测无输出"
+    try:
+        return json.loads(lines[-1]), ""
+    except ValueError:
+        return None, f"探测输出无法解析：{lines[-1][:80]}"
+
+
+def _probe_reason(data: dict) -> str | None:
+    """可用性判据：返回不可用原因；可用返回 None。"""
+    ver = data.get("ver") or [0, 0]
+    if ver[0] < 3 or (ver[0] == 3 and ver[1] < 10):
+        return f"版本 {ver[0]}.{ver[1]} 低于 3.10"
+    miss = [str(m) for m in (data.get("missing") or [])]
+    if miss:
+        return "缺包 " + "、".join(miss)
+    return None
+
+
+PY: str | None = None        # 子进程解释器（绝对路径）；首次真要跑子进程前才探测（探测会 spawn，别拖 import）
+_PY_ERROR: str = ""           # 探测全挂时的人话（含修复指令）；非空 = 不可用
+_PY_RESOLVED = False
+
+
+def ensure_python() -> None:
+    """惰性解析子进程解释器（派单 B 探测链）。失败写 _PY_ERROR，不抛异常、不甩栈。"""
+    global PY, _PY_ERROR, _PY_RESOLVED
+    if _PY_RESOLVED:
+        return
+    _PY_RESOLVED = True
+    if FROZEN:
+        PY = sys.executable                       # 冻结 exe：不探测——运行时自带，--tool 自派发
+        return
+    explicit = PY or os.environ.get("GUANGSHU_PY")
+    attempts: list[str] = []
+    explicit_why: str | None = None
+    for i, (label, argv) in enumerate(_candidates(explicit)):
+        if argv is None:
+            attempts.append(f"- {label}")
+            continue
+        data, why = _probe_python(argv)
+        reason = why if data is None else _probe_reason(data)
+        if reason:
+            attempts.append(f"- {label}：{reason}")
+            if i == 0 and explicit:
+                explicit_why = reason
+            continue
+        exe = data.get("exe") or argv[0]
+        if explicit_why:
+            print(f"[光枢] 指定的 Python 不可用（{explicit_why}），已改用自动探测：{exe}", file=sys.stderr)
+        PY = exe
+        _PY_ERROR = ""
+        return
+    PY = None
+    _PY_ERROR = (
+        "未找到可用的 Python 解释器（要求：≥3.10，且已装 ezdxf、shapely、fitz 三包）。\n"
+        "已尝试：\n" + ("\n".join(attempts) or "- （无候选）") + "\n"
+        "修复（任选其一）：\n"
+        "1) 装齐依赖：pip install ezdxf shapely pymupdf\n"
+        "2) 指定可用解释器：--python <路径>，或环境变量 GUANGSHU_PY=<路径>\n"
+        "3) 项目根放一行 .python-env（内容为 conda 环境名，如 workshop）\n"
+        "（修复后重启应用生效）"
+    )
 
 
 REPO = _resolve_repo()
-PY = _resolve_python()
 CONFIG = TOOLS / "parse_config.json"
 DEFAULT_CEIL_H = 4.0
 PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
 POISON_KEYS = ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONNOUSERSITE")
 
-# 范围裁剪：本链「只做桌子 + 白板」，排除 9 件柜/架（依据见 App 侧 plan.mjs 注释）
-EXCLUDED_LINEARC = {"001", "002", "003", "006", "012", "014", "016", "018", "021"}
+# 家具范围裁剪（只做桌子＋白板，排除 9 件柜/架；依据见 App 侧 plan.mjs 注释）的口径
+# 已随第三刀·刀B 收进 `optiflow.plan_summary.EXCLUDED_LINEARC`——本文件不再持有第二份。
 
 
 def child_env() -> dict:
@@ -128,7 +319,7 @@ def child_env() -> dict:
             except OSError:
                 pass
         return env
-    prefix = Path(PY).parent if getattr(sys, "frozen", False) else Path(sys.executable).parent
+    prefix = Path(PY or sys.executable).parent        # 跟实际子进程解释器走（PY 可能与起本进程的解释器不同）
     sites = [str(prefix / "Lib" / "site-packages")]
     for base in (os.environ.get("APPDATA"), str(Path.home() / "AppData" / "Roaming")):
         if not base:
@@ -152,16 +343,121 @@ def child_env() -> dict:
 def _script_cmd(rel: str, args: list) -> list:
     """脚本调用：打包版统一走 exe 自己的 --tool 分发（不依赖外部 Python）；开发态直接跑 .py。
     rel 是相对包目录的路径，如 'tools/overlay.py'、'parser/src/main.py'；绝对路径也接。"""
+    ensure_python()                                # 惰性探测；失败时 PY=None，由 _run 拦成错误 dict（不甩栈）
     if FROZEN:
         return [PY, "--tool", str(rel), *args]
     return [PY, str(BUNDLE / rel), *args]
 
 
 def _run(args, timeout=900) -> dict:
+    ensure_python()
+    if _PY_ERROR:                                  # 解释器探测失败：把修复指令当 err 返回，走既有错误通道
+        return {"code": -1, "out": "", "err": _PY_ERROR}
     kw = {"creationflags": 0x08000000} if os.name == "nt" else {}      # CREATE_NO_WINDOW：窗口版不闪黑框
     p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
                        env=child_env(), timeout=timeout, **kw)
     return {"code": p.returncode, "out": p.stdout or "", "err": p.stderr or ""}
+
+
+# ── 真机动作（队列 E 阶段1）：子进程跑 dc 的 real_action runner，流式回传 STEP ──
+def kill_tree(proc: subprocess.Popen) -> None:
+    """杀 runner 及其子进程树（Windows 下 powershell 还挂着 UIA 步骤，单杀父进程会留孤儿）。"""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                           capture_output=True, timeout=15)
+        else:
+            proc.terminate()
+    except Exception:
+        pass                                        # 杀不掉也要把原结果走完，不抛
+
+
+def run_real(action: str, params=None, on_step=None, timeout: int = 600, proc_cb=None) -> dict:
+    """真机动作执行通道（dialux.real.* 的壳侧底座）：子进程跑 dialux-compiler 的
+    ``scripts/real_action.py``，stdout 按 runner 契约逐行 JSON——
+    ``{"type":"step"}`` 回调给 ``on_step``（壳侧做进度条），``{"type":"receipt"}`` 是终局回执。
+
+    返回 ``{"ok": True, "receipt": …}`` 或 ``{"ok": False, "err": 人话}``；
+    任何失败都收成 err 人话不甩栈（注册表纪律：壳负责呈现）。
+    ``proc_cb(proc)`` 把子进程句柄交回调用方（Tk 取消按钮用 kill_tree）。
+    """
+    ensure_python()
+    if _PY_ERROR:
+        return {"ok": False, "err": _PY_ERROR}
+    if FROZEN:
+        return {"ok": False,
+                "err": "冻结包不带真机链（v1 真跑＝源码机形态："
+                       "用 --repo 或 GUANGSHU_REPO 指向 dialux-compiler 检出）"}
+    runner = REPO / "scripts" / "real_action.py"
+    if not runner.exists():
+        return {"ok": False,
+                "err": f"找不到真机 runner：{runner}。\n"
+                       "请用 --repo 或环境变量 GUANGSHU_REPO 指向 dialux-compiler 仓库根（含 scripts/）"}
+    cmd = [PY, str(runner), action, "--params-json",
+           json.dumps(params or {}, ensure_ascii=False)]
+    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, encoding="utf-8", errors="replace",
+                                env=child_env(), bufsize=1, **kw)
+    except OSError as exc:
+        return {"ok": False, "err": f"起不了真机 runner：{exc}"}
+    if proc_cb is not None:
+        proc_cb(proc)
+
+    timed_out: list = []
+
+    def _watchdog() -> None:
+        time.sleep(timeout)
+        if proc.poll() is None:
+            timed_out.append(1)
+            kill_tree(proc)
+
+    threading.Thread(target=_watchdog, daemon=True).start()
+
+    receipt = None
+    strays: list = []
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+            if not isinstance(obj, dict):
+                raise ValueError("非对象")
+        except ValueError:
+            strays.append(line)                    # runner 不该输出非 JSON，但不静默吞
+            continue
+        if obj.get("type") == "step":
+            if on_step is not None:
+                try:
+                    on_step(obj)
+                except Exception:
+                    pass                            # 壳侧进度回调出错不拖垮执行
+        elif obj.get("type") == "receipt":
+            receipt = obj
+    try:
+        proc.wait(timeout=30)                       # 看门狗超时时 stdout 已断，这里只是收尾
+    except subprocess.TimeoutExpired:
+        kill_tree(proc)
+    stderr = ""
+    try:
+        if proc.stderr is not None:
+            stderr = proc.stderr.read() or ""
+    except Exception:
+        pass
+    if timed_out:
+        return {"ok": False,
+                "err": f"真机动作超时（{timeout} s）已终止；DIALux 内可能是半成品，"
+                       "重跑前先看现场"}
+    if receipt is None:
+        tail = (stderr.strip().splitlines() or ["无输出"])[-1][-300:]
+        extra = f"；旁路行：{strays[-1][:160]}" if strays else ""
+        return {"ok": False, "err": f"runner 没给回执（退出码 {proc.returncode}）：{tail}{extra}"}
+    if receipt.get("ok"):
+        return {"ok": True, "receipt": receipt}
+    return {"ok": False, "err": receipt.get("err") or "真机动作失败（runner 未给原因）"}
 
 
 # ── ① 识别：跑解析器 ──────────────────────────────────────────────
@@ -191,14 +487,8 @@ def run_parser(dxf: str, dxf_lum: str | None, out_json: Path, ceil_h: float = DE
     return {"ok": True, "ir_path": str(out_json)}
 
 
-# ── ② 校验：摘要 + 六项检查 ────────────────────────────────────────
-def polygon_area(poly) -> float:
-    a = 0.0
-    for i in range(len(poly)):
-        x1, y1 = poly[i][0], poly[i][1]
-        x2, y2 = poly[(i + 1) % len(poly)][0], poly[(i + 1) % len(poly)][1]
-        a += x1 * y2 - x2 * y1
-    return abs(a) / 2
+# ── ② 校验：摘要（刀B 后＝薄壳，口径在平台 plan_summary） ────────────────────────────────────────
+# 几何口径已随刀B 收进 `optiflow.plan_summary`（polygon_area 不再留第二份）
 
 
 def room_of(ir: dict) -> dict | None:
@@ -209,43 +499,48 @@ def room_of(ir: dict) -> dict | None:
     return max(spaces, key=lambda s: len(s.get("polygon") or []), default=None)
 
 
+def _ensure_optiflow_summary() -> None:
+    """让 `optiflow.plan_summary` 可 import（候选与 app_commands/app_tk 同一套：
+    env → 包内快照 → 同级仓）。摘要口径收进平台后，平台不可用要给**人话**而不是裸栈。"""
+    import importlib.util
+
+    try:
+        if importlib.util.find_spec("optiflow.plan_summary") is not None:
+            return
+    except (ModuleNotFoundError, ValueError):
+        pass
+    for c in (os.environ.get("GUANGSHU_OPTIFLOW"),
+              str(HERE / "optiflow_repo"),        # 打包快照（M5，与两壳同名约定）
+              str(HERE.parent / "optiflow")):
+        if c and (Path(c) / "src" / "optiflow").is_dir():
+            sys.path.append(str(Path(c) / "src"))
+            return
+    raise RuntimeError(
+        "找不到 optiflow 平台仓（摘要与七项检查的唯一口径在 plan_summary.summarize_ir）。"
+        "设 GUANGSHU_OPTIFLOW 或把平台快照放进 standalone/optiflow_repo")
+
+
 def summarize(ir: dict) -> dict:
-    spaces = (ir.get("storeys") or [{}])[0].get("spaces") or []
-    furniture = [s for s in spaces if str(s.get("name", "")).startswith("家具_")]
-    room = room_of(ir) or {}
-    poly = [(float(p[0] or 0), float(p[1] or 0)) for p in (room.get("polygon") or [])]
-    lamps = room.get("luminaires") or []
-    linear = sum(1 for x in lamps if x.get("kind") == "linear")
-    point = sum(1 for x in lamps if x.get("kind") == "point")
-    area = polygon_area(poly) if len(poly) >= 3 else 0.0
-    xs = [p[0] for p in poly] or [0.0]
-    ys = [p[1] for p in poly] or [0.0]
-    closed = len(poly) > 2 and abs(poly[0][0] - poly[-1][0]) < 1e-6 and abs(poly[0][1] - poly[-1][1]) < 1e-6
+    """薄壳（第三刀·刀B，2026-10-19）：IR → 摘要，**只转调** `optiflow.plan_summary.summarize_ir`。
 
-    def short(n):
-        m = re.search(r"LINEARC_(\d+)", str(n or ""))
-        return m.group(1) if m else ""
+    字段映射保持本壳既有形状（读取方一个不改）：平台 `passed` → 这边 `pass`；
+    平台 `main_room` → 这边 `room` ＋ `luminaires`（两边都是主房口径）；`furniture` 五键同源。
+    检查项＝平台七项（原六项并集＋“房间轮廓点 ≥ 3”）。
+    """
+    _ensure_optiflow_summary()
+    from optiflow.plan_summary import summarize_ir
 
-    excluded = [s for s in furniture if short(s.get("name")) in EXCLUDED_LINEARC]
-    checks = [
-        {"name": "有楼层与空间", "pass": bool(ir.get("storeys")) and bool(spaces),
-         "detail": f"storeys={len(ir.get('storeys') or [])}, spaces={len(spaces)}"},
-        {"name": "房间轮廓点 ≥ 3", "pass": len(poly) >= 3, "detail": f"{len(poly)} 点"},
-        {"name": "轮廓闭合（首尾重合）", "pass": closed, "detail": "是" if closed else "否"},
-        {"name": "面积 > 0", "pass": area > 0, "detail": f"{area:.3f} m²"},
-        {"name": "识别到家具", "pass": len(furniture) > 0, "detail": f"{len(furniture)} 件候选"},
-        {"name": "识别到灯位", "pass": len(lamps) > 0, "detail": f"{len(lamps)} 个（线形 {linear} + 点 {point}）"},
-    ]
+    s = summarize_ir(ir)
+    m = s["main_room"]
+    f = s["furniture"]
     return {
-        "ok": all(c["pass"] for c in checks),
-        "room": {"name": room.get("name"), "points": len(poly), "area_m2": round(area, 3),
-                 "bbox_m": [round(max(xs) - min(xs), 3), round(max(ys) - min(ys), 3)],
-                 "ceiling_h_m": (lamps[0].get("z") if lamps else None)},
-        "furniture": {"count": len(furniture), "adopted": len(furniture) - len(excluded),
-                      "excluded": len(excluded), "excluded_ids": sorted(short(s.get("name")) for s in excluded),
-                      "names": [str(s.get("name")) for s in furniture]},
-        "luminaires": {"total": len(lamps), "linear": linear, "point": point},
-        "checks": checks,
+        "ok": all(c["passed"] for c in s["checks"]),
+        "room": {"name": m["name"], "points": m["points"], "area_m2": m["area_m2"],
+                 "bbox_m": m["bbox_m"], "ceiling_h_m": m["ceiling_h_m"]},
+        "furniture": {k: f[k] for k in ("count", "adopted", "excluded", "excluded_ids", "names")},
+        "luminaires": dict(m["luminaires"]),
+        "checks": [{"name": c["name"], "pass": bool(c["passed"]), "detail": c["detail"]}
+                   for c in s["checks"]],
     }
 
 

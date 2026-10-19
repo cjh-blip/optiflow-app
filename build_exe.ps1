@@ -38,6 +38,7 @@ $env:PYTHONPATH = ""
     --add-data "$SA\ui.html;." `
     --add-data "$SA\tools;tools" `
     --add-data "$SA\samples;samples" `
+    --add-data "$SA\criteria;criteria" `
     --add-data "$REPO\src;parser/src" `
     --add-data "$REPO\scripts;parser/scripts" `
     --hidden-import ezdxf `
