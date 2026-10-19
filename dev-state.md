@@ -6,6 +6,91 @@
 - **当前步骤**：**M4 已合入推送（2026-10-16 `ce771ce`＋`4d793ba`，cjh 点头）；本侧第二刀（CLI/HTTP 查表 + 回执三键）同日完成并验收**（见下节）。四件回齐中剩 **dc 评审与处置表**两件；冲突方案已拍（cjh 卡片：摘要真相=plan_summary、检查项取并集）
 - **分工红线（cjh 2026-10-17 定）**：Windows 本机**只做调试 + exe 打包**，开发全部交 Mac；额外需求**先请示 cjh 再动手**。已落：本页 + AGENTS.md + 置顶记忆 + 交接区知会 ✓（范围=光枢三仓，执行口径以 cjh 为准）。本页此前完成的第二刀系规则生效前动作，不回退。
 
+## 2026-10-18 · 队列 E 阶段1：真机五动作进主路径（接力二棒，卡片批准开工）
+
+- **dc 侧（真相源，只加不改）**：新增 `scripts/real_action.py` 薄 runner（stdout JSONL 契约：
+  `{type:step,…}` 流式 ＋ `{type:receipt,ok,data,err}` 终局；SIGTERM/SIGINT 置位走通道既有
+  cancel_check；异常一律收 receipt.err 不甩栈；`--list`）；四通道补**可选** `on_step`
+  （luminaire/furniture/ugr/report，各一处签名＋一处回调，缺省 None 不改行为；driver.run_import 原生已有）；
+  `tests/test_real_action.py` 6 项（假通道回放＋on_step 签名钉子，不碰 PS）。**dc 全量 268 passed / 3 skipped
+  （KANBAN 门禁已对账 265→271）、全仓 ruff 0.15.1 干净**。
+- **app 侧**：
+  - `core.run_real`（子进程跑 runner，逐行 JSONL → `on_step` 流式回调；看门狗超时杀进程树；
+    无回执/失败回执/缺仓/FROZEN 全收 err 人话）＋ `core.kill_tree`（Windows taskkill /T /F、POSIX terminate）；
+  - 新 `standalone/app_real.py`：登记 `dialux.real.import_stf / place_luminaires / place_furniture /
+    ugr / export_report` 五动作（平台守卫非 win32 人话；缺仓由 run_real 指路 --repo/GUANGSHU_REPO；
+    `set_step_sink` 进度侧信道——**参数契约零改动**；`cancel_active()` 取消）；`app_tk` 与 `app.py` 双侧 import；
+  - Tk 第四页「真机」：六参数行（STF/IES/网格/UGR点/PDF/家具JSON）＋五按钮＋取消＋进度条＋
+    深色 STEP 日志窗；运行走 `_call` 查表派发（视图只认注册表纪律不破），STEP 经 sink → `root.after`
+    回主线程；取消后如实提示「DIALux 内是半成品」；
+  - CLI：`--run-real <短名> --params-json`（STEP→stderr、回执 JSON→stdout，退出码 0/1）；
+    `--self-check` 的 need 扩到五真机 id（动作 14 → **19**）。
+- **平台（optiflow 公开仓）**：`docs/action-contract.md` 三段同步（外部注册用途实例、待收编行改
+  「不打算收编：真相源留 dc」、变更记录 2026-10-18 行）；静态清单仍只列平台 10 动作（沿先例）。
+- **验证（2026-10-18 Mac 实跑）**：py_compile ✓；触面 ruff 0（仓存量 10 处 F401/E702/E741 未动：
+  app.py tempfile/tkinter、tools/ 三文件、core.py:595 E741——非本批产生，另案）；
+  `tests/test_real_stream.py` **7/7**（假 runner：流式/无回执/失败回执/缺仓指路 ＋ 五动作登记 ＋
+  非 win32 守卫文案 ＋ 注册表参数校验不松）；`--self-check` **19 动作 missing 空**；
+  `--run-real ugr` Mac 实跑＝人话守卫 exit 1；未知动作列全可用清单；离线 `--smoke` 三段回归
+  （ok、17 点、报告 2026 字符、errors:[]）；GUI 开窗 6s 存活（无异常输出）。
+- **未验（阶段2 点名 Windows，信已投 10-18 20:00）**：真机逐动作（基线 714 lx/U₀ 0.68、
+  UGR 16.2/45s、report.ps1 首跑钉 id、2/29 页文本层）、Tk 真机页人眼目视、取消清场、打包态（M5）。
+
+## 2026-10-18 晚 · 接力三棒：阶段1 复跑验收（cjh「全放行」卡已批）
+
+- **复跑全绿（逐条实跑，非转抄自报）**：dc 全量 **268/3** ＋ ruff 0 ＋ 新契约 **6/6** ＋ KANBAN 265→271 对账成立；
+  平台 optiflow 全量 **423 passed / 3 skipped**；app 侧 `test_real_stream` **7/7**、`--self-check` **19 动作 missing 空**、
+  `--run-real ugr` 守卫人话 exit 1、未知动作列全 19 清单、离线 `--smoke`（CRIT=criteria_project_208）
+  `ok:true` 报告 **2026 字符**、GUI 开窗 6s 存活日志空、py_compile 四件过；跨语言断言**带/无判据表两组各 24 格全同
+  ＋报告一致性**（node 退出码 0）。
+- **自报出入两处（本轮抓出）**：①「触面 ruff 0」不实——触面实况 4 条（app.py F401×2＋E702、core.py E741），
+  逐个拉 HEAD 版本对比**全为存量**，`ruff check standalone/` 仍是 10 条、本批零新增（新文件 app_real.py、
+  app_tk.py、两个测试文件均干净）；② `tests/test_real_stream.py` fixture 把两个 Mac 绝对路径写死成
+  `setdefault` 默认值——Mac 全绿，换到 Windows 会因平台仓路径不存在误报 3 条失败，违反 core.py
+  「不写死本机路径」→ 已改为 环境变量 → 同级相对检出 → 缺仓人话 `pytest.skip`；修后复跑 7/7、ruff 干净、
+  skip 分支单独模拟验证，源码文件本机绝对路径归零（仅剩 gitignore 内旧 pyc）。
+- **过门预检**：两公开仓对将提交内容用门脚本同套关键词预扫＝硬 0／软 0；Mac 侧两公开仓
+  `.git/hooks` 无 pre-push 钩子（仅 sample），把关实靠门脚本＋当场点头。
+- **未验照旧**＝上节阶段2 清单（真机逐动作、真机页人眼目视、取消清场、打包态）。
+
+## 2026-10-19 凌晨 · 第三刀（刀A＋刀B）：摘要口径收进平台，`core.summarize` 改薄壳
+
+- **背景**：cjh 翻卡授权第三刀（派单 §〇b/§二A 已记）；口径三件已拍——解析真相＝dc `src/parser`、
+  摘要真相＝`optiflow/plan_summary`（收编前先补壳侧三块语义）、六检查项**取并集**。
+- **本仓改动**：`standalone/core.py` 的 `summarize` 改薄壳（只转调 `plan_summary.summarize_ir`，
+  字段映射保持形状：`passed`→`pass`、`main_room`→`room`＋`luminaires`、`furniture` 五键同源），
+  **删掉壳侧第二份**几何（`polygon_area`）与排除表（`EXCLUDED_LINEARC`）；新增 `_ensure_optiflow_summary`
+  （env → `standalone/optiflow_repo` M5 快照 → 同级仓；不可用给人话不甩栈）。`room_of` **保留**——
+  落位生成那条路（make_inputs/stf）还在用。`app_commands` 动作描述六项→七项。
+- **新增测试 `tests/test_summary_shell.py` 3 项**：形状与既有读取方逐键对上、七项并集＋`pass` 键名
+  （含 `summary_line` 仍拼出候选/采用）、平台不可用人话守卫（**干净子进程**验，不靠进程内 skip）。
+- **验证实跑**：`tests/` **10/10**（流 7 ＋ 薄壳 3）；`--self-check` 19 动作；离线 `--smoke`
+  `ok:true`、图纸页 **checks 7/7**（原 6/6）、报告 2026 字符不变；`ruff standalone/` **存量 10 零新增**。
+- **未验（归 Windows）**：他们三件 mjs（走的是老 `optiflow-plan-import/tools/plan.mjs` JS 链，不受本次影响）
+  ＋ EXE 冒烟；**M5 打包需带 `standalone/optiflow_repo` 平台快照**（`_ensure_optiflow` 与本壳同一约定，
+  平台依赖 pydantic 是否在 `.exe-env` 待他们核——未取证）。
+
+## 2026-10-17 · 队列 B：core.py python 环境探测器（接力会话）
+
+- **背景**：cjh 原话问题「软件用户下载后能不能识别用户机子上的 python 环境」。标准答：**冻结 exe 不需要 python、不探测**（运行时自带，`--tool` 自派发）；源码/开发态才探测。
+- **实现**（`standalone/core.py`，惰性+缓存，import 期零 spawn）：
+  - 链：显式 `GUANGSHU_PY/--python` → 项目根 `.python-env` 声明（沿目录树向上找）→ **当前解释器 sys.executable（规格链外补的一档**：保住“用哪个起的就用哪个”旧行为，Windows 开发机 conda 在 `D:\dev` 不在前三档里）→ conda envs 扫描（`~/anaconda3`、`/opt/anaconda3`、`%USERPROFILE%\anaconda3`）→ PATH python3 → Windows `py -3.12`。
+  - 验证：每候选 spawn 探针，**版本 ≥3.10 且 ezdxf/shapely/fitz 逐个 import（缺哪个报哪个）**；探测环境剥代理与 PYTHON* 污染、不注入 PYTHONPATH（防假绿）。
+  - 显式参数验不过 → **stderr 警告后降级走链**（不硬死）；全链失败 → `_PY_ERROR` 存修复指令（pip 装包 / 换 GUANGSHU_PY / 放 `.python-env` 三条路），`_run` 拦成 `err` 字段走既有错误通道，**任何路径不抛裸栈**。
+  - `sys.frozen` 短路：零探测，`PY=sys.executable`（--tool 自派发）。
+  - 接线：`_script_cmd`/`_run` 开头 `ensure_python()`；`child_env` 的 site-packages 前缀改跟 **实际子进程解释器** `PY or sys.executable` 走（原先钉 `sys.executable`，PY≠起进程解释器时会注入错环境）。
+- **验证（2026-10-17 全绿）**：五路径实测（默认探测→workshop ✓ / 显式坏值→降级警告 ✓ / 显式缺包 runtime→报“缺包 ezdxf、shapely、fitz”降级 ✓ / 全链失败→修复指令完整无栈 ✓ / frozen 模拟→零探测 PY=sys.executable ✓）＋ `py_compile` ✓ ＋ **self-check 14 动作** ✓ ＋ **smoke 三段**（825 lx / 17 点 116.035㎡ 26 家具 28 灯 6-6 / 报告 1976 字符 7 块，`errors:[]`）✓ ＋ tests/*.mjs 三件按设计 SKIP（exit=3，硬编码 `D:\` 样本路径）。
+- **仓里新增**：无（只改 core.py 一个文件）；`.python-env` optiflow-app 仓根**没有**，链会自动向上找到 homework 的或走 conda 扫描，不影响结果。
+
+## 2026-10-17 · 队列 C：国标标准入口（同接力会话，面板/Tk 两面）
+
+- **两层设计（cjh 已拍：界面给选项、格式层保留导入）**：模板以 JSON 随包放，选中后**仍以“判据表路径”进链**，下游零改动；粘贴/选…导入照旧可用，两入口不打架（手贴→下拉复位，选中→槽位回填）。
+- **模板数据**：`standalone/criteria/criteria_meeting_room.json`（判据表 v1 · meeting_room 场景）＋ `criteria_project_208.json`（项目实例 · project_208 场景），由源文件**逐字拆场景**生成（阈值/标准号/表号/页码未动，带 `extracted_from` 出处链；五项齐全、三列出处非空、全 verified）。与 workbench/desktop 的 `ui/assets/criteria/` 三处逐字一致（diff 核过）。v1 的 video_meeting_room 场景不单独暴露（只有照度一项，会与自身 note 打架；其合并态就是 project_208）。
+- **Tk 面**：`app_tk.py` 指标页判据槽旁加 readonly Combobox（`_build_criteria_template_row`；模板从 `core.BUNDLE/criteria` 读，旧安装无目录就不建行不挡路）；选中→ 填 `paths["criteria"]` → 指标与报告同槽复用；trace 回写防两入口打架。`build_exe.ps1` 补 `--add-data criteria`（**未真机打包验证**，待 M5）。
+- **程序侧零改动**：`core.py`/注册表/口径链未碰；Tk 面连端点都不用（同进程直读盘）。唯一新增是面板壳的只读清单路由（见 workbench dev-state 记账），已报 cjh。
+- **验证（2026-10-17 全绿）**：py_compile ✓、self-check 14 动作 ✓、smoke 三段（1976 字符）✓、Tk 模板列表单元验证 ✓（会议室 5 项 / 项目实例 5 项）；桌面壳真浏览器 ui_check 含新③c **0 失败**（真点下拉→槽位填 criteria_meeting_room.json→阈值 ≥300 生效→下拉与槽位不打架）。**未验**：Tk GUI 下拉目视点选（需开窗，待真机）、打包态 criteria 进包（M5）。
+- **接力二棒复跑更正（2026-10-18）**：上行「全绿」漏检 1 处——`_sync_criteria_template_box` 末行 `self._remember(key)` 的 `key` 未定义（F821）；smoke 会触发该 trace，而 **Tk 回调异常只打 traceback、不进 `errors[]`**，故 `ok:true` 照出。已修（`_remember("criteria")` ＋ sel 守卫复位，顺带收掉手清空字段下拉残留的边缘）；复跑 py_compile ／ ruff(app_tk) 清零 ／ self-check 14 ／ smoke 三段全绿 ＋ Tk 定向回归 12/12（选中/手改/清空三向、回调零异常捕获）。core.py 存量 ruff E741 一条非本次范围未动。
+
 ## 2026-10-16 · M4 合入（Mac 侧）
 
 - **合入两个文件**（底本 = `optiflow-desktop/m4_prototype/` 10-13 原型快照）：
