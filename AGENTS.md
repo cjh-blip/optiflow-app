@@ -38,8 +38,9 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 ## 技术栈与依赖
 
 - 核心 **Python 3.11**（本机 `D:\dev\anaconda3\python.exe`）+ `ezdxf`（解析器要）+ `PyMuPDF`/`pypdf`（读报告）
-- **打包环境**：`.exe-env\`（独立 venv，只装必需包：pymupdf / pypdf / ezdxf / pandas / openpyxl / jsonschema / shapely / **pillow** / pyinstaller）。
+- **打包环境**：`.exe-env\`（独立 venv，只装必需包：pymupdf / pypdf / ezdxf / pandas / openpyxl / jsonschema / shapely / **pillow** / pyinstaller；**2026-10-19 M5 起另加 pydantic 2.12.5 五件**：pydantic / pydantic_core / annotated_types / typing_inspection / typing_extensions —— 包内 `optiflow_repo` 的 `plan_summary` 要用，重建 env 漏装会打破冻结冒烟 7/7）。
   ⚠️ **别用 anaconda 直接打包** —— PyInstaller 会顺着它把所有东西拖进去（连 torch/dask 都试），且 PyQt6/PySide6 互斥会直接中止。
+  ⚠️ **给 `.exe-env` 补装依赖别走 pip 下载**（2026-10-19 五次实测全败）：沙箱把二进制写域限死 `D:\homework`（冻结 exe / venv 解释器写到域外 = EACCES），下载器 pip 路结构性堵死（子进程 TEMP 在写域外 + `env` 字段被静默忽略），改入参绕不过 → 用**本地复制法**：同 ABI 源 `D:\dev\anaconda3`（CPython 3.11.15 win_amd64）整份复制包目录 + `.dist-info` 进 site-packages，再 `import <pkg>` 验版本。全文见 `D:\homework\个人事务\技术笔记\PyInstaller打包实录_20261012.md` 第五节。
 - 窗口壳：**tkinter**（标准库）。核对图在窗口里是 PNG（`tools/overlay_png.py`，几何仍复用 `overlay.py`）。
   ⚠️ **不要再用 pywebview** —— 它靠 pythonnet/.NET，打包后 `Failed to resolve Python.Runtime.Loader.Initialize`，已彻底移除。
 - Hana App 外壳：Node（官方 v2 App 脚手架，`manifestVersion: 2`）
@@ -75,5 +76,5 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 - 逻辑链**闭合**：① 识别 ② 校验 ③ 生成输入 ④ DIALux（人工 SOP）⑤ 抽数出报告 —— ①~③⑤ 都在软件里
 - **交付完成（2026-10-12）**：exe 已交付给老师（`光枢图纸导入_v0.1_win64.zip`，66.0 MB）。形态 = **原生窗口**（tkinter），双击即开，不依赖 Python/浏览器/联网
   - **真机验收（cjh 亲手跑通，冻结产物）**：房间 17 点 / 97.665 m² / 高 4.0 m｜家具候选 22（采用 13，排除 9）｜灯位 28（线 12 + 点 16）｜完整性 6/6 ✓ + 叠加核对图渲染正确
-- 下一步：① 等 Mac 回两件（dc 11 项评审 / 15·35 处置表；冲突方案两处已拍、M4 合入与第二刀均已完成 2026-10-16）→ 转 cjh 拍；② **M5 打包 + 干净机双击验收 = Windows 侧按分工红线的分内活**；开发类缺口（刀A/B 收编、真跑闭环、灯具选型、标准入口）归 Mac 排期；③ 推分支从 `origin/main` 拉、过门禁
+- 下一步：① ~~等 Mac 回两件（dc 11 项评审 / 15·35 处置表）~~ **已回齐并结案（2026-10-19：dc 评审 APPROVE 合入主线、处置表定案不合链）**；② **M5 打包已完成（2026-10-19：pydantic 进 .exe-env + 平台快照灌包 + 冻结冒烟 7/7，提交 `4991578`，见 dev-state《四件收尾总账》）**，剩**干净机双击验收**未见完成记录；当前主线＝E 阶段2 复核轮（等 Mac 第二批改码），进度只看 dev-state.md 顶部；开发类缺口（刀A/B 收编、真跑闭环、灯具选型、标准入口）归 Mac 排期；③ 推分支从 `origin/main` 拉、过门禁
 - 未决：价格（等选型表）、UGR 的值（DIALux 算了但报告无标签）、DWG→DXF
