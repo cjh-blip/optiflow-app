@@ -53,6 +53,23 @@
   `.git/hooks` 无 pre-push 钩子（仅 sample），把关实靠门脚本＋当场点头。
 - **未验照旧**＝上节阶段2 清单（真机逐动作、真机页人眼目视、取消清场、打包态）。
 
+## 2026-10-19 晚 · E 阶段2 项7：取消链接 `cancel_file_dialogs`（app 侧）
+
+- **背景**：回执实测 2/2 轮——取消只杀 runner 进程树，DIALux 里打开着的导入/保存对话框
+  原样残留（人工 PostMessage 取消 id=2 才收掉）→ 属 app 侧接线，分工会内归 Mac。
+- **改法（`standalone/app_real.py`）**：`cancel_active` 先杀树、**再调 dc 现成的
+  `uia.driver.cancel_file_dialogs`**（只动 #32770 文件对话框；本仓不写第二份）；
+  `_cancel_leftover_dialogs` 非 Windows/缺仓/缺 pywin32 全路吞异常回 0（进程已杀，
+  清理失败不许反手变报错，只 `logger.warning`）；清理结果经 `_STEP_SINK` 发
+  `cancel-dialogs` 步进 Tk 日志窗（不改注册表契约与参数）；返回值语义不变（只反眎
+  「是否真发起取消」）。docstring 同步。
+- **验证（都实跑）**：`tests/test_cancel_chain.py` **6 项**（假模块 spy 实测：win32 下必调
+  dc 函数且默认进程名对、杀树与清理都在链上、无进程仍清但回 False、非 win32 干净短路、
+  清理抛异常回 0、STEP 事件到 sink）→ app `tests/` **16 passed**；`--self-check` 19 动作；
+  `--smoke` checks **7/7**、报告 2026 字符、`errors:[]`；触面 ruff 0、`standalone/` 存量 10 未涨。
+- **没跑（如实）**：真机取消轮未复跑（归 Windows 下一轮）；非 Windows 分支外的 win32 真实
+  行为（pywin32 在场与否）未验，靠吞异常兑底。
+
 ## 2026-10-19 凌晨 · 第三刀（刀A＋刀B）：摘要口径收进平台，`core.summarize` 改薄壳
 
 - **背景**：cjh 翻卡授权第三刀（派单 §〇b/§二A 已记）；口径三件已拍——解析真相＝dc `src/parser`、

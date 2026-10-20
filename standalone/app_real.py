@@ -16,12 +16,14 @@
 
 进度侧信道：`set_step_sink()` 让壳（Tk 真机页）收 `core.run_real` 的 STEP 流——
 **契约不动**（handler 签名与回执 shape 照旧），进度不走注册表参数。
-取消：`cancel_active()` 杀 runner 进程树；DIALux 内为半成品，界面须如实提示。
+取消：`cancel_active()` 杀 runner 进程树**＋接 dc `cancel_file_dialogs` 清遗留文件对话框**
+（项7，2026-10-19）；DIALux 内为半成品，界面须如实提示。
 
 纪律：失败抛异常带人话（注册表契约，壳负责呈现）；回执带 `state` / `evidence`。
 """
 from __future__ import annotations
 
+import logging
 import sys
 from typing import Any, Callable, Dict, Optional
 
@@ -29,6 +31,7 @@ import core
 
 from optiflow.commands import COMMANDS, Command, Param, register
 
+logger = logging.getLogger(__name__)
 _STEP_SINK: Optional[Callable[[Dict[str, Any]], None]] = None
 _ACTIVE: Dict[str, Any] = {"proc": None}
 
@@ -40,12 +43,54 @@ def set_step_sink(fn: Optional[Callable[[Dict[str, Any]], None]]) -> None:
 
 
 def cancel_active() -> bool:
-    """取消正在跑的真机动作（杀 runner 进程树）。返回是否真发起了取消。"""
+    """取消正在跑的真机动作：**先杀 runner 进程树，再清 DIALux 遗留文件对话框**。
+
+    返回是否真发起了取消（清理成不成功不影响返回值，成败走日志与 STEP 流）。
+    项7（2026-10-19 E 阶段2 实测 2/2 轮残留模态框）：只杀进程时，打开着的
+    导入/保存对话框会原样留在屏上，得人工 PostMessage id=2 才收得掉——现在
+    接上 dc 现成的 `uia.driver.cancel_file_dialogs`（只动 #32770 文件对话框），
+    本仓不另写第二份。
+    """
     proc = _ACTIVE.get("proc")
+    cancelled = False
     if proc is not None and proc.poll() is None:
         core.kill_tree(proc)
-        return True
-    return False
+        cancelled = True
+    n = _cancel_leftover_dialogs()
+    if n:
+        _emit_cancel_step(n)
+    return cancelled
+
+
+def _cancel_leftover_dialogs() -> int:
+    """调 dc 的 `cancel_file_dialogs`；拿不到（非 Windows／缺仓／缺 pywin32）回 0。
+
+    这是取消链的**尽力而为**清理：进程已经杀了，清理失败绝不能反手变报错，
+    所以全路吞异常只记日志（人话在日志里，不甩栈）。
+    """
+    if sys.platform != "win32":
+        return 0
+    try:
+        repo = str(core.REPO)
+        if repo and repo not in sys.path:
+            sys.path.insert(0, repo)
+        from src.executor.uia.driver import cancel_file_dialogs
+        return int(cancel_file_dialogs())
+    except Exception as exc:  # noqa: BLE001 - 取消链的清理是尽力而为，不向上传
+        logger.warning("清理遗留对话框失败（取消链继续）：%s", exc)
+        return 0
+
+
+def _emit_cancel_step(n: int) -> None:
+    """把清理结果送进 STEP 流（Tk 真机页日志窗）；不改注册表契约与参数。"""
+    if _STEP_SINK is None:
+        return
+    try:
+        _STEP_SINK({"type": "step", "name": "cancel-dialogs",
+                    "title": "清理遗留对话框", "ok": True,
+                    "detail": f"取消 {n} 个文件对话框", "progress": None})
+    except Exception:  # noqa: BLE001 - 回调是壳侧的，别让它攆死取消
+        pass
 
 
 def _guard_real() -> None:
