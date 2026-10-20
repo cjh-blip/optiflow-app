@@ -93,6 +93,8 @@
 
 ## 2026-10-19 · 接箱三封 ＋ 三件回执全绿（12:0x 实跑）
 
+> ⚠️ 本节里「待 cjh 点头 / 未动 / 未推 / 现留着 / 未跑」五处过程态已被同日后续段全部取代：改代理、推三提交、删 dc 远端分支、M5 两件 → 见下方《2026-10-19 · 四件收尾总账（15:0x 抽验结案）》（提交 `4991578`）；E 阶段2 开跑 → 见《E 阶段2 真机七项清单执行与回执（20:09）》。一律以后两节为准。
+
 - **隔天接箱**（上轮 10-17，Get-Date 确认现为 10-19）：拆三封 —— ① 10-16 21:23 评审信（**迟到的漏看**：10-17 写分工信时它已在箱没查，「开工先查箱」教训重演 ✗）；② 10-18 E 阶段2 点名信；③ 10-19 第三刀知会。**四件全部回齐**：dc 评审 APPROVE（`f8cc257` ff 合入，`01d45e4..9f69612`）、处置表定案（**不合链**，两仓 master 原样留档零动作，50 条丢弃合入、0 缺失、三条红线解除）。
 - **环境排障**：git 连 GitHub 全挂，根因 = `~/.gitconfig` 域名专属规则 `http.https://github.com.proxy=http://127.0.0.1:7877`（**7877 已死**，现役 7890）；按域名键压过通用键与 env，清 env 无效（首次 fetch 被 `2>$null` 吞错读了陈旧引用，差点误判）。**会话内绕法** = `git -c "http.https://github.com.proxy=http://127.0.0.1:7890" …`；根治（改 ~/.gitconfig 一行）**待 cjh 点头，未动** ✗。
 - **合并**：Mac 队列 B/C/E阶段1/第三刀刀B 五提交（`df19a02..8db9c3d`）并入本地 `5ffbb58`（dev-state 自动并集无冲突）；平台 `5d81ac9` 已 fetch，快照 `D:\tmp\optiflow_om` 重灌（`summarize_ir` ✓）。
@@ -112,12 +114,12 @@
 - **正向首验 ✓ 三条**：① ugr 默认链不传 ids 即命中实测 id（`ugr-params ok step=15 from=0 to=360`）；② Fail 清理正样本（项2 失败后 #32770=0，上轮留窗）；③ 报表键表对齐（`-PrinterComboId` 绑定错未再出现）。
 - **新交材料**：TabItem 全表（20 个，**ResultMode=[19]**、Name 无一匹配 Report、序位随工具页签会漂→建议正则加 `Result`）；`via=clipboard` 取值在代码中不存在（文案错位）；动作层键表缺 `place_luminaires`=`ies` / `export_report`=`pdf`；项7 真机接线零信号（假模块测试 vs 真机路径差异，回 Mac 查）；ugr 新败码 `calculation-invoke-failed`（按钮 enabled=False，现场无计算点+选中计算表面）。
 - **改点候选 7 条**已随回执交 Mac（剪贴板双发+读回门 / BM_CLICK 超时 / via 文案 / report 正则加 Result / ugr IsEnabled 前置 / cancel 真机接线 / 键表补两动作）。
-- **抽验（统筹亲核）**：dc `309fbb4` detach clean、`dist\_交付` mtime 10-12、room.evo 昨日 19:47 未动、五条点名 detail 逐字在案、settled/cancel-dialogs 确为零样本（progress 上下文核过非矛盾）、证据 6 件全在。git 动作＝仅一次 checkout --detach。
+- **抽验（统筹亲核）**：dc `309fbb4` detach clean、`dist\_交付` mtime 10-12、room.evo 昨日 19:47 未动、五条点名 detail 逐字在案、settled/cancel-dialogs 确为零样本（progress 上下文核过非矛盾）、证据 6 件全在（根＝`optiflow-app\standalone\work\`：总账 `e2r_progress.md`(13KB) 逐项＋全部 detail 原文，分项 `e2r_1\`…`e2r_7_*`；逐项证据路径见回执 §三）。git 动作＝仅一次 checkout --detach。
 - **待办**：等 Mac 第二批改码（重点修剪贴板双发+BM_CLICK 超时）→ 下一轮复核才能解锁 settled/打印链/ugr 等待链三个零样本区。
 
 ## 2026-10-19 · E 阶段2 真机七项清单执行与回执（20:09 投 Mac）
 
-- **机制**：cjh 定「统筹开新对话派单」；首个执行对话前半程（前置：dc detach `b36e511`、e2_1 输入产物、DIALux 启动）被叫停；15:4x 续跑对话 `sess_0mvf36pl5` 七项跑完（跨 18:07~19:58），回执经统筹 20:09 独立抽验后投《交接区\_给Mac_20261019_E阶段2回执.md》。中途经历 120min 等待超时（等待机制断，会话本体未死，补发消息取回回执）。
+- **机制**：cjh 定「统筹开新对话派单」；首个执行对话前半程（前置：dc detach `b36e511`、e2_1 输入产物、DIALux 启动）被叫停；18:03 续跑对话 `sess_0mvf36pl5` 七项跑完（跨 18:07~19:58），回执经统筹 20:09 独立抽验后投《交接区\_给Mac_20261019_E阶段2回执.md》。中途经历 120min 等待超时（等待机制断，会话本体未死，补发消息取回回执）。
 - **七项总判**：✓ 仅项3（place_furniture 单件 12s，ok:true）+ 项6（Tk 真机页六项目视全过，附进度条高值帧/显式重入两条件）；项1/2/4/5/7 ✗，除项7 外均「需改码→按边界停手」型。
 - **三条硬伤（给 Mac 的核心交接件）**：① **settled 假通过**——`Contains($stem)` title 轮询在同名工程（room.evo）首拍即过，项1 GUI 轮 11 步全 OK 但 .evo 仅 +16B；② **SetWindowText 填充三重死**（读回✓/视觉✗/功能✗）+中文 IME 污染键盘路（`D:\`→`D：、`），剪贴板粘贴免疫；③ **取消链无 cancel_file_dialogs 接线**——cancel_active 杀树✓+两级人话✓，但 2/2 轮残留 1 对话框（人工 PostMessage 收尾）。另：UGR 300s 超时但计算 ~45-60s 内已完成（报表层 RUG max 11 实证）；开跑信 ids 键名指引与代码 snake_case 不符（勘误入清单）。
 - **实质拿到**：report.pdf 41.5MB/4页 %PDF-1.7（人工走链）+ 文本层 4页 2316 字符字段全抽（Ē2.09/Uo0.44/RUG11/LPD0.29）；3 页交接区样本复验 714/RUG/Uo 可抽；项5 三处 id 钉到（ButtonPrintDocument / 保存 GetDlgItem(1) / 文件名行宽 ComboBox 最小 T）。**基线 714/0.68、16.2 未复现**（输入代差：占位灯 1W/20lm 桩、项2 真灯未进场、无计算点）——归因已写入回执。
