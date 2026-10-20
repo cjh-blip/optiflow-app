@@ -16,19 +16,24 @@
 
 进度侧信道：`set_step_sink()` 让壳（Tk 真机页）收 `core.run_real` 的 STEP 流——
 **契约不动**（handler 签名与回执 shape 照旧），进度不走注册表参数。
-取消：`cancel_active()` 杀 runner 进程树；DIALux 内为半成品，界面须如实提示。
+取消：`cancel_active()` 杀 runner 进程树**＋接 dc `cancel_file_dialogs` 清遗留文件对话框**
+（项7，2026-10-19）；DIALux 内为半成品，界面须如实提示。
 
 纪律：失败抛异常带人话（注册表契约，壳负责呈现）；回执带 `state` / `evidence`。
 """
 from __future__ import annotations
 
+import logging
+import os
 import sys
+from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 import core
 
 from optiflow.commands import COMMANDS, Command, Param, register
 
+logger = logging.getLogger(__name__)
 _STEP_SINK: Optional[Callable[[Dict[str, Any]], None]] = None
 _ACTIVE: Dict[str, Any] = {"proc": None}
 
@@ -40,12 +45,114 @@ def set_step_sink(fn: Optional[Callable[[Dict[str, Any]], None]]) -> None:
 
 
 def cancel_active() -> bool:
-    """取消正在跑的真机动作（杀 runner 进程树）。返回是否真发起了取消。"""
+    """取消正在跑的真机动作：**先杀 runner 进程树，再清 DIALux 遗留文件对话框**。
+
+    返回是否真发起了取消（清理成不成功不影响返回值，成败走日志与 STEP 流）。
+    项7（2026-10-19 E 阶段2 实测 2/2 轮残留模态框）：只杀进程时，打开着的
+    导入/保存对话框会原样留在屏上，得人工 PostMessage id=2 才收得掉——现在
+    接上 dc 现成的 `uia.driver.cancel_file_dialogs`（只动 #32770 文件对话框），
+    本仓不另写第二份。
+    """
     proc = _ACTIVE.get("proc")
+    cancelled = False
     if proc is not None and proc.poll() is None:
         core.kill_tree(proc)
-        return True
-    return False
+        cancelled = True
+    n, note = _cancel_leftover_dialogs()
+    # 2026-10-20 真机复核：`cancel-dialogs` 三处全缺。旧码只在 n>0 时发事件，
+    # 於是「没清到」「根本没跑」「import 就炸」在日志里长得一模一样；
+    # 现在**一律发**，四个分支各有原因码，静默零从此不可能。
+    _emit_cancel_step(n, note)
+    return cancelled
+
+
+def _purge_foreign_src(repo: str) -> None:
+    """清掉 `sys.modules` 里不属于本仓的 `src` 子树（重试前净场）。
+
+    2026-10-20 真机零信号的候选根因之一：若进程里早被别的检出（或别的仓）
+    绑过 `src` 包，`from src.executor.uia.driver import …` 会解析到那一份、抛
+    ModuleNotFoundError，再被「尽力而为」吞成 logger.warning → 静默 0。
+    判据＝模块文件是否在本仓目录下；本仓这份原样保留（不打断平台
+    `plan_summary` 之类已经在用 src 的调用方），不在的才清。
+    """
+    try:
+        root = str(Path(repo).resolve()) + os.sep
+    except (OSError, ValueError):
+        root = None
+    for key in [k for k in list(sys.modules) if k == "src" or k.startswith("src.")]:
+        mod = sys.modules.get(key)
+        if mod is None:
+            continue
+        f = getattr(mod, "__file__", None)
+        if root and f:
+            try:
+                if str(Path(f).resolve()).startswith(root):
+                    continue                      # 本仓这一份，留着
+            except (OSError, ValueError):
+                pass
+        sys.modules.pop(key, None)
+
+
+def _cancel_leftover_dialogs() -> tuple[int, str]:
+    """调 dc 的 `cancel_file_dialogs`，回 `(清了几个, 原因码)`。
+
+    原因码：`found` / `none-found` / `none-found-no-pywin32` /
+    `non-win32` / `error=<Type>: <msg>`。
+
+    这是取消链的**尽力而为**清理：进程已经杀了，清理失败绝不能反手变报错，
+    所以异常只记日志并转成原因码，不向上传（人话在日志里，不甩栈）。
+    """
+    if sys.platform != "win32":
+        return 0, "non-win32"
+    try:
+        repo = str(core.REPO)
+        if repo and repo not in sys.path:
+            sys.path.insert(0, repo)
+        try:
+            from src.executor.uia.driver import cancel_file_dialogs
+        except ModuleNotFoundError:
+            _purge_foreign_src(repo)              # 可能是别的检出的 src 挡路
+            from src.executor.uia.driver import cancel_file_dialogs
+        n = int(cancel_file_dialogs())
+        if n:
+            return n, "found"
+        # 0 个有两种完全不同的意思，分开记：pywin32 缺时 dc 的 blocking_dialogs
+        # 直接 return []，从外面看同样是 0 —— 而 pywin32 **不在 dc 的
+        # requirements.txt 里**（环境隐性依赖），app 解释器里没有并不意外。
+        try:
+            import win32gui  # noqa: F401 - 与 dc 同一判据：有它才枚举得到模态框
+        except Exception:  # noqa: BLE001 - 探针，不参与清理
+            return 0, "none-found-no-pywin32"
+        return 0, "none-found"
+    except Exception as exc:  # noqa: BLE001 - 取消链的清理是尽力而为，不向上传
+        logger.warning("清理遗留对话框失败（取消链继续）：%s", exc)
+        return 0, f"error={type(exc).__name__}: {exc}"
+
+
+def _emit_cancel_step(n: int, note: str) -> None:
+    """把清理结果**一律**送进 STEP 流（Tk 真机页日志窗）；不改注册表契约与参数。
+
+    2026-10-20 真机三处全缺的直接对策：成功、没清到、非 Windows、抛异常
+    四条路都要在日志窗里留一行，下一轮回执才有得判。
+    """
+    if _STEP_SINK is None:
+        return
+    if n > 0:
+        ok, detail = True, f"取消 {n} 个文件对话框"
+    elif note == "none-found-no-pywin32":
+        ok, detail = False, "0 个：本解释器缺 pywin32（win32gui 导不进），模态框没被扫到"
+    elif note == "non-win32":
+        ok, detail = False, "非 Windows，跳过清理"
+    elif note.startswith("error="):
+        ok, detail = False, ("清理失败：" + note[6:])[:240]
+    else:
+        ok, detail = False, "0 个：未发现可取消的文件对话框（已关 / 枚举扑空），待真机分辨"
+    try:
+        _STEP_SINK({"type": "step", "name": "cancel-dialogs",
+                    "title": "清理遗留对话框", "ok": ok,
+                    "detail": detail, "progress": None})
+    except Exception:  # noqa: BLE001 - 回调是壳侧的，别让它攆死取消
+        pass
 
 
 def _guard_real() -> None:
