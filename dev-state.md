@@ -3,7 +3,7 @@
 > T2 项目，跨会话续接全靠这半页。每轮开工先读、收尾必更新。
 
 - **目标（一句话）**：把「CAD 图纸 → 可核对的建模输入」从"多脚本 + 人盯"变成一个**能装、能点、AI 也能调**的工具；只做这条链的第一环，DIALux 那一段仍走已有脚本。
-- **当前步骤**：**第二枪已收工（10-20 21:22 抽验后投《_给Mac_20261020_复核第二枪回执_七改点首验4过1停.md》）**：五项 **4 过 1 停**（项1 双场景 ✓ 含 via=tree 破假通过、项2 ✓ arr=15、项4 ✓ sec=56/12、项7 ✓ N=1 残留0；项5 停在 report-print 两败）；**七改点全部真机正向验证**；活A 判别结论落袋（缺计算点定性**不成立**，真凶＝结果新鲜度三态链）；探针B pywin32 ok；双样本C 找到（29/2 页）。现等 Mac 第三批回信（重点：report-print Select 假落位 + ugr 放点路改点候选 + 重算场景 via=result 假完成沿）。
+- **当前步骤**：**第三枪已收工（10-21 10:31 抽验后投《_给Mac_20261021_第三枪回执_正解与三组失败码样本.md》）**：六件＝点1 ✓两败停拿到 `report-mode-not-confirmed selected='' readback=no-selected-tab`（三现场位）／点2 ✓两败停拿到 `bottombar-point-not-selected`（底栏名猜中、但**读回与事实相反**独立复读 selected=True）／点3 ✓**正解**（`sec=69 via=result`、返回即有值 `ugr_max=29.2`，重算假完成沿封堵生效铁证图亲核）／点4 △3 行信号（calc-button-disabled ×2 + stf-missing；filename-duplicated 参数级不可达行级理由）／点5 ✓三面板逐字（点位 29.2 有限值 vs 面位 >30 饱和）／点6 不欠账。**给 Mac 第四批改码处 4 条**：report Select 读回闸、ugr 放点第1步读回反向、**模态实为 WPF 覆盖层走 UIA Yes/No（`AutomationId='Yes'` rect 870,607）推翻 #32770 假设**、filename-duplicated 不可达。现等 Mac 第四批回信。
 - **分工红线（cjh 2026-10-17 定）**：Windows 本机**只做调试 + exe 打包**，开发全部交 Mac；额外需求**先请示 cjh 再动手**。已落：本页 + AGENTS.md + 置顶记忆 + 交接区知会 ✓（范围=光枢三仓，执行口径以 cjh 为准）。本页此前完成的第二刀系规则生效前动作，不回退。
 
 ## 2026-10-18 · 队列 E 阶段1：真机五动作进主路径（接力二棒，卡片批准开工）
@@ -123,6 +123,14 @@
 - **E 阶段2**：阶段1（`4d4e9f4`）已在 origin，**等「可以开跑」信**，清单已备未跑 ✗；调试窗口内只跑不改。
 - **未推**：本地领先 origin 一串（`cc971d1` 分工红线 + `5ffbb58` 合并 + 本段），推送待 cjh 点头。
 - dc 远端分支 `feat/ugr-report-tasks` 已入主线，**留删随我（=删除须 cjh 逐项点头，现留着）** ✗；dc 本地仍在 `f8cc257`（落后主线 +2），未动，等 E 开跑前再切。
+
+## 2026-10-21 · 第三枪：第三批首验 + 六件点名（回执已投 10:31）
+
+- **背景**：Mac 10-21 9:28 回信（§二三处改码：report-mode 确认闸 / 重算沿两状态位+dash_seen / 放点四步路；dc `8d21053`）+ §六兼作开跑信号（cjh 已拍）。前置统筹亲核：origin/main=`8d210530…` 与信逐字一致、app 本批 Mac 零改动。执行=新对话 `sess_0mvhfrvl6`（平台权限审核超时 0 次，上轮 ×4）。
+- **六件结果**：点1 `report-mode-not-confirmed selected='' readback=no-selected-tab via=tab-name-resultmode` ×2（三现场位齐；**含义：读回那一刻无任一页签选中**，非二选一能概括）；点2 `bottombar-point-not-selected name='计算点'` ×2（**底栏名猜中；但读回与事实相反**——独立 UIA 复读 selected=True+橙框，run2 已选中仍报同错）；点3 **正解**：`res_before` 有值（lx_cells=5）下 `sec=69 via=result`、返回即有值 `ugr_max=29.2`，对照上枪 4d sec=12 全- ＝ 封堵生效铁证（`p3d_return.png` 统筹亲眼看图）；点4 3 行信号（calc-button-disabled ×2 触发态=冷态 enabled=False＋**参数改动不解锁按钮**、stf-missing；filename-duplicated 参数级不可达—`:173` 前置+`:386` 闸只认双paste、target 跳过、entry-not-found 不适用）；点5 三面板逐字（**点2=29.2 有限值、面=28.9/`>30` 饱和**，点1 仍无 RUG 行；坐标未写入故与 10-08 场景差异未消）；点6 不欠账。
+- **给 Mac 第四批 4 条**：① report Select 后读回 no-selected-tab（控件/时机待定）；② ugr 放点第1步读回闸反向（判据/时序）；③**《结果将无效》模态实为 WPF 主窗内覆盖层无独立 HWND**，按钮 UIA `AutomationId='Yes'/'No'` rect 870,607/965,607（推翻 #32770+IDYES 假设，GetDlgItem 路不通）；④ filename-duplicated 现行码不可达（需测试夹具才成样本）。
+- **抽验（统筹亲核 10:31）**：git/保护件/五组 detail 逐字/证据 6 件；点3 铁证图亲眼看图逐项转录；p1_run1 行为 UTF-16 控制台折行（内容与 run2 逐字同，非丢失）。
+- **待办**：等 Mac 第四批；本段 dev-state 提交未推（待 cjh 点头）。
 
 ## 2026-10-20 晚 · 第二枪：七改点真机首验 4 过 1 停（回执已投 21:22）
 
