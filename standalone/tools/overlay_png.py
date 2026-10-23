@@ -45,8 +45,8 @@ def main() -> int:
     room_poly = [(p[0], p[1]) for p in (room or {}).get("polygon", [])]
     furns = [s for s in spaces if str(s.get("name", "")).startswith("家具_")]
 
-    xs = [p[0] for p in room_poly] or [0.0, 11.9]
-    ys = [p[1] for p in room_poly] or [0.0, 8.78]
+    xs = [p[0] for p in room_poly] or [0.0, 10.0]
+    ys = [p[1] for p in room_poly] or [0.0, 10.0]
     x0, x1, y0, y1 = min(xs) - 0.4, max(xs) + 0.4, min(ys) - 0.4, max(ys) + 0.4
 
     width = max(420, int(a.width))

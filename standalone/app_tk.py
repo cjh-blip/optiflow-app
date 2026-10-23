@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""光枢 · 照明工作台（原生窗口 · M4 合并原型）
+"""光枢 · 照明工作台（原生窗口）
 
 一个窗口四个页签（ttk.Notebook）：
 
     指标  六项国标对标 —— report.metrics（平台口径，与 JS 侧逐格断言过）
     图纸  原单页整体并入 —— 解析 / 叠加核对 / 生成 DIALux 输入 / 一条龙 / 抽数出报告 ＋ 核对画布
     报告  七块 Markdown —— report.assemble（结果包）；PDF 抽数出的报告也落这页
-    真机  DIALux UIA 五动作（建壳导入/布灯/家具/UGR/报表 PDF）—— dialux.real.*（队列 E 阶段1，仅 Windows 真跑）
+    真机  DIALux UIA 五动作（建壳导入/布灯/家具/UGR/报表 PDF）—— dialux.real.*（仅 Windows 真跑）
 
 视图层只认动作注册表 `optiflow.commands.call(...)`：
 
@@ -17,8 +17,7 @@
 - 指标 / 报告用 `report.metrics` / `report.assemble`。
   **解析配置不是动作参数**：`core.run_parser` 内部读 `tools/parse_config.json`。
 
-过渡期口径如实标注：图纸页＝真机链 src/parser 的口径（第三刀待拍）；已与平台
-plan.summary 同图对照、逐字相同（2026-10-13，样例 fixtures 1 房/17 顶点/116.03 m²/28 灯）。
+过渡期口径如实标注：图纸页＝真机链 src/parser 的口径；已与平台 plan.summary 同图对照、逐字相同。
 
 用法（开发态）：
 
@@ -30,11 +29,7 @@ plan.summary 同图对照、逐字相同（2026-10-13，样例 fixtures 1 房/17
     python3 app_tk.py --run-real import_stf --params-json '{"stf": "room.stf"}'
                                     # 真机动作直跑：STEP 打 stderr，stdout 回执 JSON
 
-**验证状态（2026-10-13，Mac 实跑）**：self-check 13 动作全登记；smoke 三段全绿
-（指标 6 行 825 lx／图纸 17 点 116.035 m² 26 家具 28 灯 6-6 检查＋核对 PNG／报告 1709 字符 7 块）；
-dialux.inputs（19 件模型＋STF）、dialux.one_shot 全链、report.assemble_from_pdf
-（交接区抽取器样本 1538 字符 missing 空）、GUI 布局三页泵事件均通过。
-Mac 跑 inputs 需 workshop 环境有 shapely（已装 2.2.0）。
+**验证状态**：self-check 动作全登记；smoke 三段全绿。
 """
 from __future__ import annotations
 
@@ -412,9 +407,8 @@ class App:
         tk.Button(act, text="抽数出报告", font=FONT, relief="flat", bg="#e7ebf0",
                   padx=12, pady=8, command=self.do_report).pack(side="left", padx=8)
 
-        # 过渡期口径如实标注（M3 边界：不假装已统一）
-        tk.Label(tab, text="本页口径＝真机链 src/parser（第三刀待拍）；已与平台 plan.summary "
-                           "同图对照逐字相同（2026-10-13）",
+        # 过渡期口径如实标注
+        tk.Label(tab, text="本页口径＝真机链 src/parser；已与平台 plan.summary 同图对照逐字相同",
                  font=FONT_S, bg=BG, fg="#8a93a3", anchor="w").pack(fill="x", padx=12)
 
         # 结果区：左摘要 / 右核对图
@@ -668,7 +662,7 @@ class App:
         c.create_image(cw // 2, ch // 2, image=self.png_ref)
 
 
-    # ── 真机页（队列 E 阶段1：dialux.real.* 五动作，仅 Windows 真跑）──────
+    # ── 真机页（dialux.real.* 五动作，仅 Windows 真跑）──────
     def _build_real_tab(self) -> None:
         tab = ttk.Frame(self.nb, padding=8)
         self.nb.add(tab, text=" 真机 ")
@@ -903,7 +897,7 @@ def self_check() -> int:
 
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="python app_tk.py",
-                                 description="光枢 · 照明工作台（M4 合并原型：三页 ＋ 注册表派发）")
+                                 description="光枢 · 照明工作台")
     ap.add_argument("--repo", help="dialux-compiler 仓路径（同 GUANGSHU_REPO）")
     ap.add_argument("--python", help="子进程解释器（同 GUANGSHU_PY）")
     ap.add_argument("--optiflow", help="optiflow 平台仓根（同 GUANGSHU_OPTIFLOW）")
