@@ -104,7 +104,7 @@
 ## 2026-10-17 · 队列 C：国标标准入口（同接力会话，面板/Tk 两面）
 
 - **两层设计（cjh 已拍：界面给选项、格式层保留导入）**：模板以 JSON 随包放，选中后**仍以“判据表路径”进链**，下游零改动；粘贴/选…导入照旧可用，两入口不打架（手贴→下拉复位，选中→槽位回填）。
-- **模板数据**：`standalone/criteria/criteria_meeting_room.json`（判据表 v1 · meeting_room 场景）＋ `criteria_project_208.json`（项目实例 · project_208 场景），由源文件**逐字拆场景**生成（阈值/标准号/表号/页码未动，带 `extracted_from` 出处链；五项齐全、三列出处非空、全 verified）。与 workbench/desktop 的 `ui/assets/criteria/` 三处逐字一致（diff 核过）。v1 的 video_meeting_room 场景不单独暴露（只有照度一项，会与自身 note 打架；其合并态就是 project_208）。
+- **模板数据**：`standalone/criteria/criteria_meeting_room.json`（判据表 v1 · meeting_room 场景）＋ `criteria_project_208.json`（项目实例 · sample_room 场景），由源文件**逐字拆场景**生成（阈值/标准号/表号/页码未动，带 `extracted_from` 出处链；五项齐全、三列出处非空、全 verified）。与 workbench/desktop 的 `ui/assets/criteria/` 三处逐字一致（diff 核过）。v1 的 video_meeting_room 场景不单独暴露（只有照度一项，会与自身 note 打架；其合并态就是 sample_room）。
 - **Tk 面**：`app_tk.py` 指标页判据槽旁加 readonly Combobox（`_build_criteria_template_row`；模板从 `core.BUNDLE/criteria` 读，旧安装无目录就不建行不挡路）；选中→ 填 `paths["criteria"]` → 指标与报告同槽复用；trace 回写防两入口打架。`build_exe.ps1` 补 `--add-data criteria`（**未真机打包验证**，待 M5）。
 - **程序侧零改动**：`core.py`/注册表/口径链未碰；Tk 面连端点都不用（同进程直读盘）。唯一新增是面板壳的只读清单路由（见 workbench dev-state 记账），已报 cjh。
 - **验证（2026-10-17 全绿）**：py_compile ✓、self-check 14 动作 ✓、smoke 三段（1976 字符）✓、Tk 模板列表单元验证 ✓（会议室 5 项 / 项目实例 5 项）；桌面壳真浏览器 ui_check 含新③c **0 失败**（真点下拉→槽位填 criteria_meeting_room.json→阈值 ≥300 生效→下拉与槽位不打架）。**未验**：Tk GUI 下拉目视点选（需开窗，待真机）、打包态 criteria 进包（M5）。

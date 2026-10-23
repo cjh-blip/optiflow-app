@@ -146,7 +146,7 @@ td.t{{color:#6b625a}}
 .card .k{{font-size:12px;color:#6b625a}} .card .v{{font-size:20px;font-weight:640;font-variant-numeric:tabular-nums}}
 .note{{font-size:12.5px;color:#6b625a;margin-top:26px;border-top:1px solid #e6dfd5;padding-top:12px}}
 </style></head><body><div class="wrap">
-<h1>208 会议室 · 照明设计报告</h1>
+<h1>示例房间 · 照明设计报告</h1>
 <p class="sub">光枢 · 抽数自动化 ｜ 生成日期 {date.today().isoformat()} ｜ 数据来源 {src.name}</p>
 
 <h2>一、结果概览</h2>

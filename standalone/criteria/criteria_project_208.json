@@ -1,5 +1,5 @@
 {
- "version": "project-208-video-20261012",
+ "version": "sample-room-video-20261012",
  "compiled_at": "2026-10-12",
  "scope": "视频会议室 · 项目实例（照度按视频会议室口径，U₀/UGR/LPD 沿用会议室口径）",
  "based_on": "判据表_v1_20261008.json",
@@ -11,7 +11,7 @@
  ],
  "unevidenced": [],
  "scenes": {
-  "project_208": {
+  "sample_room": {
    "label": "视频会议室（项目实例）",
    "criteria": [
     {
@@ -82,5 +82,5 @@
    ]
   }
  },
- "extracted_from": "判据表_208视频会议室_项目实例_20261012.json · scenes.project_208（2026-10-17 逐字拆场景，阈值/出处未改）"
+ "extracted_from": "判据表_视频会议室_项目实例_20261012.json · scenes.sample_room（2026-10-17 逐字拆场景，阈值/出处未改）"
 }
