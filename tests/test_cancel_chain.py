@@ -211,8 +211,11 @@ def test_shadowed_src_triggers_purge_and_retry(app_real_mod, monkeypatch):
     snapshot = {k: v for k, v in sys.modules.items()
                 if k == "src" or k.startswith("src.")}
     try:
+        # 冷启动：前面测试灌进缓存的 src.* 会让 import 命中子模块、跳过清场重试，单跑/整跑必须同态
+        for k in [k for k in sys.modules if k == "src" or k.startswith("src.")]:
+            sys.modules.pop(k, None)
         shadow = types.ModuleType("src")          # 非包：首 import 必抛 ModuleNotFoundError
-        monkeypatch.setitem(sys.modules, "src", shadow)
+        sys.modules["src"] = shadow               # 手动设：finally 的 snapshot 恢复是唯一还原权威
         n, note = app_real_mod._cancel_leftover_dialogs()
         assert n == 0 and note, "不抛、带原因码回来"
         assert sys.modules.get("src") is not shadow, "挡路的 src 必须在重试前被清掉"
