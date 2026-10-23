@@ -91,7 +91,8 @@ def test_missing_platform_gives_human_error():
     code = (
         "import sys, json\n"
         "sys.path.insert(0, r\"%s\")\n"
-        "import core\n"
+        "import core, pathlib\n"
+        "core.HERE = pathlib.Path(r'/nonexistent/standalone')  # 屏蔽快照/同级仓两候选（与本机有无快照无关）\n"
         "try:\n"
         "    core.summarize({\"storeys\": []})\n"
         "    print(json.dumps({\"raised\": False}))\n"
