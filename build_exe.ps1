@@ -30,6 +30,21 @@ $env:PYTHONNOUSERSITE = "1"
 $env:PYTHONUSERBASE = "$BUILD\userbase"
 $env:PYTHONPATH = ""
 
+# 快照瘦身（批文件2/件4 授权，2026-10-24）：add-data 打包前对两组快照根做词级替换，明文层敏感字样归零。
+# 词表 = standalone\work\scrub_words.json（gitignore 存位，不入 commit、不进包）；日志只报计数不报词。
+# dc 侧先镜像到 .pyi-build\dc_stage 再 scrub —— dc 仓工作树零改动；镜像每次构建重建，天然覆盖再污染。
+$WORDS   = "$SA\work\scrub_words.json"
+$DCSTAGE = "$BUILD\dc_stage"
+if (-not (Test-Path -LiteralPath $WORDS)) { throw "找不到词表 $WORDS" }
+Remove-Item -LiteralPath $DCSTAGE -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path "$DCSTAGE\src", "$DCSTAGE\scripts" | Out-Null
+robocopy "$REPO\src" "$DCSTAGE\src" /E /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "dc src 镜像失败 robocopy=$LASTEXITCODE" }
+robocopy "$REPO\scripts" "$DCSTAGE\scripts" /E /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "dc scripts 镜像失败 robocopy=$LASTEXITCODE" }
+& $PY "$APP\scrub_snapshot.py" --words "$WORDS" --roots "$SA\optiflow_repo" "$DCSTAGE\src" "$DCSTAGE\scripts"
+if ($LASTEXITCODE -ne 0) { throw "scrub_snapshot 失败 exit=$LASTEXITCODE" }
+
 & $PY -m PyInstaller --noconfirm --clean --onedir --noconsole `
     --name $NAME `
     --distpath $DIST --workpath "$BUILD\work" --specpath $BUILD `
@@ -40,8 +55,8 @@ $env:PYTHONPATH = ""
     --add-data "$SA\samples;samples" `
     --add-data "$SA\criteria;criteria" `
     --add-data "$SA\optiflow_repo;optiflow_repo" `
-    --add-data "$REPO\src;parser/src" `
-    --add-data "$REPO\scripts;parser/scripts" `
+    --add-data "$DCSTAGE\src;parser/src" `
+    --add-data "$DCSTAGE\scripts;parser/scripts" `
     --hidden-import ezdxf `
     --hidden-import shapely --hidden-import shapely.geometry --hidden-import shapely.ops `
     --hidden-import pypdf --hidden-import fitz `
