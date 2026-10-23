@@ -52,7 +52,7 @@
  "scenes": {
   "meeting_room": {
    "label": "会议室",
-   "note": "B2-208 项目按视频会议室口径判照度；其余三项沿用本场景（见下）",
+   "note": "项目实例按视频会议室口径判照度；其余三项沿用本场景（见下）",
    "criteria": [
     {
      "metric": "illuminance_avg",

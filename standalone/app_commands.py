@@ -3,7 +3,7 @@
 
 依赖方向：app → 平台 ✓（平台不 import 本文件；壳启动时 import 它即完成登记）。
 
-登记的动作（M3 合并方案 §三.1）：
+登记的动作：
 
     dialux.parse    ← core.run_parser ＋ core.summarize（返回 ir_path ＋ summary ＋ state/evidence）
     dialux.overlay  ← core.make_overlay_png（核对画布用 PNG）

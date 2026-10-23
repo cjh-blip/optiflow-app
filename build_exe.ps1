@@ -73,6 +73,17 @@ if (Test-Path "$DIST\$SHOWN") {
 
 $exe = Get-Item "$DIST\$SHOWN\$SHOWN.exe" -ErrorAction SilentlyContinue
 if (-not $exe) { $exe = Get-Item "$DIST\$NAME\$NAME.exe" }
+
+# 明文层清理（脱敏批文授权件2）：删包内 _internal 下全部 direct_url.json。
+# 它是 PEP 610 安装来源元数据、运行时无人读，但带构建机路径——明文层零容忍，删除成本≈0。
+$internal = Join-Path $exe.Directory.FullName "_internal"
+$duHits = @()
+if (Test-Path -LiteralPath $internal) {
+    $duHits = @(Get-ChildItem -LiteralPath $internal -Recurse -File -Filter "direct_url.json" -ErrorAction SilentlyContinue)
+    foreach ($f in $duHits) { Remove-Item -LiteralPath $f.FullName -Force }
+}
+Write-Host ("  direct_url.json 已清 {0} 个（{1}）" -f $duHits.Count, $internal) -ForegroundColor Cyan
+
 $all = Get-ChildItem $exe.Directory -Recurse -File
 Write-Host ""
 Write-Host "打包完成 ✓" -ForegroundColor Green
