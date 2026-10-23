@@ -1,7 +1,7 @@
 {
  "version": "project-208-video-20261012",
  "compiled_at": "2026-10-12",
- "scope": "B2-208 视频会议室 · 项目实例（照度按视频会议室口径，U₀/UGR/LPD 沿用会议室口径）",
+ "scope": "视频会议室 · 项目实例（照度按视频会议室口径，U₀/UGR/LPD 沿用会议室口径）",
  "based_on": "判据表_v1_20261008.json",
  "page_convention": "沿用 v1：page_pdf = PDF 页码，page_print = 印刷页码",
  "notes": [
@@ -12,7 +12,7 @@
  "unevidenced": [],
  "scenes": {
   "project_208": {
-   "label": "B2-208 视频会议室（项目实例）",
+   "label": "视频会议室（项目实例）",
    "criteria": [
     {
      "metric": "illuminance_avg",
@@ -24,7 +24,7 @@
      "table": "表 5.3.2",
      "page_pdf": 37,
      "page_print": 28,
-     "reason": "视频会议室行（cjh 2026-10-12 定案：208 按视频会议室口径）",
+     "reason": "视频会议室行（项目实例按视频会议室口径取值）",
      "status": "verified"
     },
     {

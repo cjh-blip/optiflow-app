@@ -295,7 +295,7 @@ PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_pro
 POISON_KEYS = ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONNOUSERSITE")
 
 # 家具范围裁剪（只做桌子＋白板，排除 9 件柜/架；依据见 App 侧 plan.mjs 注释）的口径
-# 已随第三刀·刀B 收进 `optiflow.plan_summary.EXCLUDED_LINEARC`——本文件不再持有第二份。
+# 已收进 `optiflow.plan_summary.EXCLUDED_LINEARC`——本文件不再持有第二份。
 
 
 def child_env() -> dict:
@@ -359,7 +359,7 @@ def _run(args, timeout=900) -> dict:
     return {"code": p.returncode, "out": p.stdout or "", "err": p.stderr or ""}
 
 
-# ── 真机动作（队列 E 阶段1）：子进程跑 dc 的 real_action runner，流式回传 STEP ──
+# ── 真机动作：子进程跑 dc 的 real_action runner，流式回传 STEP ──
 def kill_tree(proc: subprocess.Popen) -> None:
     """杀 runner 及其子进程树（Windows 下 powershell 还挂着 UIA 步骤，单杀父进程会留孤儿）。"""
     try:
@@ -487,8 +487,8 @@ def run_parser(dxf: str, dxf_lum: str | None, out_json: Path, ceil_h: float = DE
     return {"ok": True, "ir_path": str(out_json)}
 
 
-# ── ② 校验：摘要（刀B 后＝薄壳，口径在平台 plan_summary） ────────────────────────────────────────
-# 几何口径已随刀B 收进 `optiflow.plan_summary`（polygon_area 不再留第二份）
+# ── ② 校验：摘要（薄壳，口径在平台 plan_summary） ────────────────────────────────────────
+# 几何口径已收进 `optiflow.plan_summary`（polygon_area 不再留第二份）
 
 
 def room_of(ir: dict) -> dict | None:
@@ -521,7 +521,7 @@ def _ensure_optiflow_summary() -> None:
 
 
 def summarize(ir: dict) -> dict:
-    """薄壳（第三刀·刀B，2026-10-19）：IR → 摘要，**只转调** `optiflow.plan_summary.summarize_ir`。
+    """薄壳：IR → 摘要，**只转调** `optiflow.plan_summary.summarize_ir`。
 
     字段映射保持本壳既有形状（读取方一个不改）：平台 `passed` → 这边 `pass`；
     平台 `main_room` → 这边 `room` ＋ `luminaires`（两边都是主房口径）；`furniture` 五键同源。

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""真机动作登记（光枢队列 E 阶段1，2026-10-18）：`dialux.real.*` 五动作进平台同一张表。
+"""真机动作登记：`dialux.real.*` 五动作进平台同一张表。
 
 依赖方向：app → 平台 ✓（形态照 `app_commands`：壳启动时 import 本文件即完成登记；
 `app_tk` 与 `app.py` 两处都 import，`--self-check` 动作数 14 → 19）。
@@ -16,8 +16,8 @@
 
 进度侧信道：`set_step_sink()` 让壳（Tk 真机页）收 `core.run_real` 的 STEP 流——
 **契约不动**（handler 签名与回执 shape 照旧），进度不走注册表参数。
-取消：`cancel_active()` 杀 runner 进程树**＋接 dc `cancel_file_dialogs` 清遗留文件对话框**
-（项7，2026-10-19）；DIALux 内为半成品，界面须如实提示。
+取消：`cancel_active()` 杀 runner 进程树**＋接 dc `cancel_file_dialogs` 清遗留文件对话框**；
+DIALux 内为半成品，界面须如实提示。
 
 纪律：失败抛异常带人话（注册表契约，壳负责呈现）；回执带 `state` / `evidence`。
 """
@@ -48,7 +48,7 @@ def cancel_active() -> bool:
     """取消正在跑的真机动作：**先杀 runner 进程树，再清 DIALux 遗留文件对话框**。
 
     返回是否真发起了取消（清理成不成功不影响返回值，成败走日志与 STEP 流）。
-    项7（2026-10-19 E 阶段2 实测 2/2 轮残留模态框）：只杀进程时，打开着的
+    实测 2/2 轮均有残留：只杀进程时，打开着的
     导入/保存对话框会原样留在屏上，得人工 PostMessage id=2 才收得掉——现在
     接上 dc 现成的 `uia.driver.cancel_file_dialogs`（只动 #32770 文件对话框），
     本仓不另写第二份。
