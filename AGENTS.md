@@ -77,7 +77,7 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 - **真机链全链通（2026-10-23）**：六步 `report-mode → print → printer → save → wait → done` 单跑 16.5 秒，PDF 41.58 MB / 4 页，磁盘字节数与日志计数逐字节一致
 - **当前发布件 v0.4（2026-10-24）**：`dist\光枢图纸导入_v0.4_win64.zip`（73.6 MB，2133 文件）。形态 = **原生窗口**（tkinter），双击即开，不依赖 Python/浏览器/联网。v0.1（2026-10-12，66.0 MB）为历史交付
   - **真机验收（cjh 亲手跑通，冻结产物）**：房间 17 点 / 97.665 m² / 高 4.0 m｜家具候选 22（采用 13，排除 9）｜灯位 28（线 12 + 点 16）｜完整性 6/6 ✓ + 叠加核对图渲染正确
-- **v0.4 收官（2026-10-24，提交 `e000982`，已推 `origin/main`）**：五判据全绿 ＋ 判据三冻结审计 `RESULT_PASS=True`（1 处 E8 豁免已由 Mac 认定）；发布件 `dist\光枢图纸导入_v0.4_win64.zip` **77,147,699B**（包内 exe 18,453,191B，`direct_url.json` 0 条）。**v0.4 是当前最新发布件；`dist\_交付` 里的 v0.1 才是已交付老师那份（冻结区零碰）**。
+- **v0.4 收官（2026-10-24，提交 `e000982`，已推 `origin/main`）**：五判据全绿 ＋ 判据三冻结审计 `RESULT_PASS=True`（1 处 E8 豁免已由 Mac 认定）；发布件 `dist\光枢图纸导入_v0.4_win64.zip` **77,153,114B**（2026-10-26 脱敏重打；包内 exe 18,453,191B 与原包同字节，`direct_url.json` 0 条，四份 sample dxf 的 `C:\Users\24414\` 已全数替换为 `C:\Users\Public\`）。**v0.4 是当前最新发布件；`dist\_交付` 里的 v0.1 才是已交付老师那份（冻结区零碰）**。脱敏前的原包（77,147,699B）留在 `dist\_归档\`。
 - 待办：① **cjh 干净机双击验收**（v0.3/v0.4 一并，唯一产品级探针，尚未完成）；② 平台套件环境红 `test_dxf_cli_entry_still_prints_ir`（ezdxf 缺失 skipif 守卫）——**2026-10-25 核明须在 Windows 侧修，Mac 已无 optiflow／dialux-compiler 现役仓**。
 - **双向自动协同已暂停（2026-10-24，cjh 决定）**：投箱的信不再被自动接收，**新会话不要起巡箱器**；恢复＝cjh 一句话。详见 dev-state.md 顶部同名条与「暂停补记」。
 - 下一步：① **阵列布灯**（DIALux 有参数化对话框，目前最明显的功能缺口）；② M5 打包链已被 v0.4 取代（历史见 dev-state《四件收尾总账》）；③ 开发类缺口（刀A/B 收编、真跑闭环、灯具选型、标准入口）归 Mac 排期；④ 推分支从 `origin/main` 拉、过门禁（详见 dev-state.md 顶部）
