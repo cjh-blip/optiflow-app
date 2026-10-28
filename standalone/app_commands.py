@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 import core
+from command_router import route  # noqa: F401  一句话入口：注册表命令名映射（壳侧派发用）
 
 HERE = Path(__file__).resolve().parent
 
