@@ -944,6 +944,34 @@ class App:
                        command=lambda v=var: self._paste_row(v)).pack(side="left", padx=(0, 4))
             ttk.Label(row, text=hint, width=15, foreground="#666").pack(side="left")
 
+        # ── 选灯 → 送灯（v0.5）：面积/照度/灯数 → 候选 → 送进 DIALux ──
+        sel = ttk.LabelFrame(tab, text="选灯 → 送灯（按面积与目标照度挑灯具，再送进 DIALux）",
+                             padding=6)
+        sel.pack(fill="x", pady=(6, 4))
+        srow = ttk.Frame(sel)
+        srow.pack(fill="x", pady=2)
+        self.sel_vars: Dict[str, tk.StringVar] = {}
+        for key, label, width in (("area", "面积 ㎡", 10), ("lux", "目标 lx", 10),
+                                  ("cct", "色温 K", 10), ("count", "灯数", 10)):
+            ttk.Label(srow, text=label).pack(side="left")
+            var = tk.StringVar()
+            self.sel_vars[key] = var
+            ttk.Entry(srow, textvariable=var, width=width).pack(side="left", padx=(4, 16))
+        ttk.Button(srow, text="选灯", command=self._do_select_luminaire).pack(side="left")
+        self.btn_send = ttk.Button(srow, text="送灯", command=self._do_send_luminaire,
+                                   state="disabled")
+        self.btn_send.pack(side="left", padx=(6, 0))
+
+        self.lst_candidates = tk.Listbox(sel, height=5, font=("Menlo", 9),
+                                         exportselection=False)
+        self.lst_candidates.pack(fill="x", pady=(4, 2))
+        self.lst_candidates.bind("<<ListboxSelect>>", lambda e: self._on_candidate_pick())
+        self.sel_candidates: List[Dict[str, Any]] = []
+        self.sel_state: Dict[str, Any] = {}
+        self.sel_note = tk.StringVar(value="先填面积/目标照度/灯数，再点「选灯」。色温可空。")
+        ttk.Label(sel, textvariable=self.sel_note, foreground="#666",
+                  wraplength=640).pack(anchor="w")
+
         btns = ttk.Frame(tab)
         btns.pack(fill="x", pady=(8, 4))
         self.real_btns: List[ttk.Button] = []
@@ -953,6 +981,8 @@ class App:
             b = ttk.Button(btns, text=text, command=lambda a=action: self.real_action(a))
             b.pack(side="left", padx=(0, 6))
             self.real_btns.append(b)
+        # 送灯也是真机动作：繁忙锁与禁用/恢复跟着同一批按钮走
+        self.real_btns.append(self.btn_send)
         self.real_cancel_btn = ttk.Button(btns, text="取消", command=self.real_cancel,
                                           state="disabled")
         self.real_cancel_btn.pack(side="left", padx=(12, 0))
@@ -973,6 +1003,93 @@ class App:
         self.real_log.insert("end", text + "\n")
         self.real_log.see("end")
         self.real_log.configure(state="disabled")
+
+    def _do_select_luminaire(self) -> None:
+        """面积＋目标照度＋灯数 → plan.select_luminaire → 候选列表。"""
+        area = self.sel_vars["area"].get().strip()
+        lux = self.sel_vars["lux"].get().strip()
+        count = self.sel_vars["count"].get().strip()
+        cct = self.sel_vars["cct"].get().strip()
+        if not (area and lux and count):
+            return self.say("选灯需要面积、目标照度、灯数三项", "warn")
+        params: Dict[str, Any] = {"area_m2": float(area), "target_lux": float(lux),
+                                  "count": int(count)}
+        if cct:
+            params["cct_k"] = int(cct)
+        self.say("选灯中…")
+        try:
+            res = _call("plan.select_luminaire", params)
+        except Exception as exc:  # noqa: BLE001 - 壳负责把人话给用户
+            self.lst_candidates.delete(0, "end")
+            self.sel_candidates = []
+            self.btn_send.configure(state="disabled")
+            self.sel_note.set(f"选灯失败：{exc}")
+            return self.say(f"选灯失败：{exc}", "warn")
+
+        self.sel_candidates = list(res.get("candidates") or [])
+        self.sel_state = dict(res.get("state") or {})
+        self.lst_candidates.delete(0, "end")
+        for c in self.sel_candidates:
+            gap = "—" if c.get("gap") is None else "%.0f" % float(c["gap"])
+            self.lst_candidates.insert(
+                "end", "%-44s %5sW %6sK 差%s lm" % (
+                    str(c.get("file") or "")[:44],
+                    c.get("power_w") if c.get("power_w") is not None else "?",
+                    c.get("cct_k") if c.get("cct_k") is not None else "?",
+                    gap))
+        self.btn_send.configure(state="normal" if self.sel_candidates else "disabled")
+        note = "候选 %d 款（索引 %s 条，单灯目标 %s lm）" % (
+            len(self.sel_candidates), self.sel_state.get("index_size"),
+            self.sel_state.get("per_lamp_flux_lm"))
+        if self.sel_candidates and self.sel_candidates[0].get("note"):
+            note += "｜" + str(self.sel_candidates[0]["note"])
+        self.sel_note.set(note)
+        self.say("选灯完成：%d 款候选" % len(self.sel_candidates), "ok")
+
+    def _on_candidate_pick(self) -> None:
+        picked = bool(self.lst_candidates.curselection())
+        self.btn_send.configure(state="normal" if picked else "disabled")
+
+    def _do_send_luminaire(self) -> None:
+        """选中候选 → dialux.real.send_luminaire（真机动作，走同一把繁忙锁）。"""
+        picked = self.lst_candidates.curselection()
+        if not picked:
+            return self.say("先在候选列表里选一款", "warn")
+        if self.real_busy or self.busy:
+            return self.say("有任务在跑（先等它结束或点取消）", "warn")
+        # 陈旧检查：界面面积与候选来源不一致 → 候选作废，要求重选（Review Focus ⑤）
+        cur_area = self.sel_vars["area"].get().strip()
+        src_area = self.sel_state.get("area_m2")
+        try:
+            stale = (bool(cur_area) and src_area is not None
+                     and abs(float(cur_area) - float(src_area)) > 1e-6)
+        except ValueError:
+            stale = False
+        if stale:
+            self.btn_send.configure(state="disabled")
+            self.lst_candidates.delete(0, "end")
+            self.sel_candidates = []
+            self.say("面积已改，候选作废：请重新点「选灯」", "warn")
+            return
+
+        cand = self.sel_candidates[picked[0]]
+        self.real_busy = True
+        self.real_cancelled = False
+        for b in self.real_btns:
+            b.configure(state="disabled")
+        self.real_cancel_btn.configure(state="normal")
+        self._real_log_line("▶ dialux.real.send_luminaire  %s" % (cand.get("file"),))
+        self.say("送灯进行中…")
+
+        def run() -> None:
+            try:
+                res = _call("dialux.real.send_luminaire", {"luminaire": cand})
+                self.root.after(0, self._on_real_ok, "send_luminaire", res)
+            except Exception as exc:  # noqa: BLE001
+                print(traceback.format_exc(), flush=True)
+                self.root.after(0, self._on_real_fail, "send_luminaire", str(exc))
+
+        threading.Thread(target=run, daemon=True).start()
 
     def _real_params(self, action: str) -> Tuple[Dict[str, Any], str]:
         """参数行 → 动作参数；空/格式错给修复口径，不发车。"""
