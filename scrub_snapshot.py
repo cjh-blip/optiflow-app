@@ -29,7 +29,7 @@ from pathlib import Path
 
 SKIP_NAMES = {"pre_push_check.sh", "direct_url.json"}
 SKIP_SUFFIXES = {".dxf", ".enc"}
-SKIP_DIRS = {".git", "__pycache__"}
+SKIP_DIRS = {".git", "__pycache__", ".hana"}  # .hana 是设计草稿区（design.md worktrees），不进快照
 UTF8_BOM = b"\xef\xbb\xbf"
 
 PLANE_KEYS = ("A_注释文档串", "B_字符串文案", "增补_全短语", "防御_0命中兑底", "D_数据值")
