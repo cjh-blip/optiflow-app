@@ -1,0 +1,15 @@
+{
+  "storeys": [
+    {
+      "spaces": [
+        {
+          "id": "R1",
+          "name": "R1",
+          "polygon": [[0, 0], [3, 0], [3, 4], [0, 4]],
+          "luminaires": [],
+          "furniture": []
+        }
+      ]
+    }
+  ]
+}

@@ -129,6 +129,20 @@ def _cmd_one_shot(*, dxf: str, work: str, dxf_lum: Optional[str] = None,
     }
 
 
+def _cmd_lamp_pick(*, ir: str, criteria: Any = None) -> Dict[str, Any]:
+    """选灯粗估：面积 × 目标照度 ÷ 单灯光通；灯库条目必须带可用 IES。"""
+    import lamp_pick
+
+    return lamp_pick.pick(ir_path=ir, criteria=criteria or {})
+
+
+def _cmd_lamp_send(*, lum_pick: str) -> Dict[str, Any]:
+    """送灯：只调既有 dialux.real.place_luminaires，不新写驱动。"""
+    import lamp_pick
+
+    return lamp_pick.send(lum_pick)
+
+
 # ------------------------------------------------------------------ 登记
 def _reg(cmd: Command) -> None:
     if cmd.id not in COMMANDS:          # 幂等：壳被重复 import 不炸（覆盖要显式 replace=True）
@@ -167,13 +181,20 @@ _reg(Command(
     ),
 ))
 _reg(Command(
-    id="dialux.one_shot", handler=_cmd_one_shot, group="dialux",
-    description="一条龙：解析 → 核对图 → DIALux 输入（三步串行，任一步失败即抛）",
-    returns="{summary, ir_path, overlay, inputs, state, evidence}",
+    id="lamp.pick", handler=_cmd_lamp_pick, group="lamp",
+    description="按房间面积与目标照度粗估灯具数量（灯库必带 IES；只给起点，不替代 DIALux 计算）",
+    returns="{ok, luminaires[{room_id, sku, flux, ugr, ies_path, count}], library}",
     params=(
-        Param("dxf", "path", help="房间布局图 DXF 绝对路径"),
-        Param("work", "path", help="工作目录绝对路径（产物落这里）"),
-        Param("dxf_lum", "path", required=False, help="灯具布置图 DXF（可空）"),
-        Param("ceil_h", "float", required=False, help="净高（米）"),
+        Param("ir", "path", help="IR JSON 绝对路径"),
+        Param("criteria", "json", required=False,
+              help="判据（E_avg 目标照度、UGR 上限、lamp_lib 灯库路径）"),
+    ),
+))
+_reg(Command(
+    id="lamp.send", handler=_cmd_lamp_send, group="lamp",
+    description="把选灯结果逐个 IES 送进本机 DIALux（只调 dialux.real.place_luminaires）",
+    returns="{ok, results[{ies, ok, receipt}]}",
+    params=(
+        Param("lum_pick", "path", help="lamp.pick 输出 JSON 绝对路径"),
     ),
 ))
