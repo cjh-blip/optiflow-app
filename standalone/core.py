@@ -462,7 +462,14 @@ def run_real(action: str, params=None, on_step=None, timeout: int = 600, proc_cb
 
 # ── ① 识别：跑解析器 ──────────────────────────────────────────────
 def run_parser(dxf: str, dxf_lum: str | None, out_json: Path, ceil_h: float = DEFAULT_CEIL_H) -> dict:
+    out_json = Path(out_json)
+    if out_json.suffix.lower() != ".json":                 # 入口校验：目录风格路径会被解析器当成目录，产出 <out>/<out名> 这种错位文件
+        return {"ok": False,
+                "error": f"out 要给 .json 文件路径（不是目录）：{out_json}，例如 D:\\work\\ir.json"}
+    if not dxf:
+        return {"ok": False, "error": "缺少房间布局图路径：dxf 是必填的"}
     out_json.parent.mkdir(parents=True, exist_ok=True)
+    out_json.unlink(missing_ok=True)                        # 先清旧件：否则解析失败会静默返回上一轮的结果
     cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
     cfg["default_ceil_h"] = float(ceil_h or DEFAULT_CEIL_H)
     cfg_path = out_json.with_name(out_json.stem + "_cfg.json")
@@ -482,8 +489,9 @@ def run_parser(dxf: str, dxf_lum: str | None, out_json: Path, ceil_h: float = DE
         args += ["--dwg-lighting", dxf_lum]
     args += ["--config", str(cfg_path), "--out", str(out_json), "--format", "ir"]
     r = _run(args)
-    if not out_json.exists():
-        return {"ok": False, "error": (r["err"] or "解析器未产出 IR").strip()[-500:]}
+    if r["code"] != 0 or not out_json.exists():             # 判据要看退出码：只看文件在不在会把上一轮的结果当成本次成功
+        tail = (r["err"] or f"解析器退出码 {r['code']}，未产出 IR").strip()[-500:]
+        return {"ok": False, "error": tail}
     return {"ok": True, "ir_path": str(out_json)}
 
 
