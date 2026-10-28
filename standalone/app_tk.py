@@ -644,15 +644,29 @@ class App:
         return res
 
     def _pdf_report(self, pdf: str) -> None:
-        """抽数出报告：走平台 report.assemble_from_pdf，结果落到「报告」页。"""
+        """抽数出报告：走平台 report.assemble_from_pdf，结果落到「报告」页；
+        顺手把抽取结果写一份 package.json 到 work 目录（指标页「结果包」吃它，补缺陷 1）。"""
         res = _call("report.assemble_from_pdf", {"report_pdf": pdf})
         md = res.get("markdown") or ""
         if not md.strip():
             raise RuntimeError("抽数结果为空（markdown 无内容）")
         missing = res.get("package_missing") or []
-        note = f"来源：DIALux 报表抽数 · {pdf}" + (f"（未取到：{'、'.join(missing)}）" if missing else "")
+        pkg_path = ""
+        if isinstance(res.get("package"), dict):
+            try:
+                WORK.mkdir(parents=True, exist_ok=True)
+                pkg_path = str(WORK / "package.json")
+                Path(pkg_path).write_text(
+                    json.dumps(res["package"], ensure_ascii=False, indent=2, default=str),
+                    encoding="utf-8")
+            except OSError as exc:
+                pkg_path = ""
+                self.root.after(0, lambda: self.say(f"结果包落盘失败：{exc}", "warn"))
+        note = (f"来源：DIALux 报表抽数 · {pdf}"
+                + (f"（未取到：{'、'.join(missing)}）" if missing else ""))
         self.root.after(0, lambda: self.show_report_markdown(md, note))
-        self.root.after(0, lambda: self.say(f"抽数出报告完成 · {len(md)} 字符", "ok"))
+        tail = f" · 结果包已落盘 {pkg_path}（指标页粘这条路径）" if pkg_path else ""
+        self.root.after(0, lambda: self.say(f"抽数出报告完成 · {len(md)} 字符{tail}", "ok"))
 
     # ── 报告页（report.assemble；PDF 抽数结果也落这页）──────
     def _build_report_tab(self):
