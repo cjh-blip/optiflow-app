@@ -499,12 +499,32 @@ def run_parser(dxf: str, dxf_lum: str | None, out_json: Path, ceil_h: float = DE
 # 几何口径已收进 `optiflow.plan_summary`（polygon_area 不再留第二份）
 
 
+def _is_furniture_space(s: dict) -> bool:
+    """家具伪空间：parser 把小面积环也写成 space，环来的家具 name 前缀「家具_」，
+    块引用来的家具 id 前缀 INSERT_/furniture_。主房不能选它们。"""
+    name = str(s.get("name") or "")
+    sid = str(s.get("id") or "")
+    return name.startswith("家具_") or sid.startswith(("INSERT_", "furniture_"))
+
+
 def room_of(ir: dict) -> dict | None:
     spaces = (ir.get("storeys") or [{}])[0].get("spaces") or []
     for s in spaces:
         if s.get("luminaires"):
             return s
-    return max(spaces, key=lambda s: len(s.get("polygon") or []), default=None)
+    # 没有灯位时：先排除家具伪空间，再按面积最大选主房。
+    # 旧口径是「全部 space 里顶点最多」——弧形房（一圈采样点）会压过面积更大的矩形房，
+    # 半圆两室一厅实测主房被选成 6.24 m² 的半圆，界面看起来像另一间房丢了。
+    real = [s for s in spaces if not _is_furniture_space(s)]
+    pool = real or spaces
+    try:  # 几何口径唯一来源：optiflow.plan_summary（core 不复制第二份）
+        from optiflow.plan_summary import polygon_area  # type: ignore
+    except Exception:  # noqa: BLE001 - 平台不可用时退回顶点数，不让主房选择挂掉
+        return max(pool, key=lambda s: len(s.get("polygon") or []), default=None)
+    return max(pool,
+               key=lambda s: (polygon_area(s.get("polygon") or []),
+                              len(s.get("polygon") or [])),
+               default=None)
 
 
 def _ensure_optiflow_summary() -> None:
