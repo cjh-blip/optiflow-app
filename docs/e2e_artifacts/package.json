@@ -1,0 +1,69 @@
+{
+  "meta": {
+    "channel": "report_print_to_pdf + pymupdf_text"
+  },
+  "rooms": [
+    {
+      "id": "R1",
+      "area_m2": 16.0,
+      "height_m": 4.0
+    }
+  ],
+  "workplane": {
+    "height_m": 0.85,
+    "edge_zone_m": 0.0,
+    "illuminance": {
+      "avg_lx": 1129.0,
+      "target_lx": 500.0,
+      "uniformity_u0": 0.64,
+      "target_u0": 0.6,
+      "emin_lx": null,
+      "emax_lx": null,
+      "uniformity_g2": null
+    },
+    "ugr": null,
+    "grid": null
+  },
+  "metrics_extra": {
+    "lpd_w_m2": 22.5,
+    "ra": null,
+    "cct_k": null,
+    "energy_kwh_a": 891.0,
+    "energy_max_kwh_a": 600.0,
+    "maintenance_factor": 0.8,
+    "reflectance": {
+      "ceiling": 70.0,
+      "wall": 50.0,
+      "floor": 20.0
+    },
+    "flux_total_lm": null,
+    "power_total_w": null
+  },
+  "luminaires": [
+    {
+      "count": 12,
+      "manufacturer": "Opple 欧普照明",
+      "sku": "140063718",
+      "model": "LEDPanelRc-S-Re295-30W-4000-WH-U19",
+      "flux_lm": 3500.0,
+      "power_w": 30.0,
+      "efficacy_lm_w": 116.7,
+      "ugr": null,
+      "pos": null,
+      "rot": null,
+      "positions": []
+    }
+  ],
+  "artifacts": {
+    "report_pdf": "D:\\tmp\\e2e_B\\report.pdf"
+  },
+  "integrity": {
+    "luminaire_count": 12,
+    "positions_count": null,
+    "checks": {
+      "selection_vs_ir": null,
+      "ir_vs_evo": null
+    }
+  },
+  "_missing": []
+}

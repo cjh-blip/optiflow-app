@@ -1,0 +1,28 @@
+{
+  "items": [
+    {
+      "name": "测试面板灯 600x600 36W",
+      "lumcat": "TEST-PANEL-36W",
+      "manufacturer": "Test Fixture",
+      "power_w": 36,
+      "flux_lm": 3600,
+      "cct_k": 4000,
+      "ugr": 19,
+      "cr": 80,
+      "ies": "D:\\homework\\optiflow-app\\tests\\fixtures\\ies\\panel_36w.ies",
+      "note": "端到端验证用最小合法 IES：3600 lm / 36 W"
+    },
+    {
+      "name": "测试筒灯 4 寸 12W",
+      "lumcat": "TEST-DOWN-12W",
+      "manufacturer": "Test Fixture",
+      "power_w": 12,
+      "flux_lm": 900,
+      "cct_k": 4000,
+      "ugr": 19,
+      "cr": 80,
+      "ies": "D:\\homework\\optiflow-app\\tests\\fixtures\\ies\\down_12w.ies",
+      "note": "端到端验证用最小合法 IES：900 lm / 12 W"
+    }
+  ]
+}
