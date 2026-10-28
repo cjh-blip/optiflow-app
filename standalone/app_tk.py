@@ -615,6 +615,7 @@ class App:
         row.pack(fill="x", pady=6)
         ttk.Button(row, text="生成七块报告", command=self.run_report).pack(side="left")
         ttk.Button(row, text="保存到产出目录", command=self.save_report).pack(side="left", padx=8)
+        ttk.Button(row, text="打包交付", command=self.pack_delivery).pack(side="left", padx=8)
         self.report_note = tk.StringVar(value="")
         ttk.Label(tab, textvariable=self.report_note, foreground="#666").pack(anchor="w")
         self.report_text = tk.Text(tab, wrap="word", height=22)
@@ -662,6 +663,75 @@ class App:
         out.write_text(self._report_markdown, encoding="utf-8")
         self.say(f"已保存：{out}", "ok")
         return str(out)
+
+    def pack_delivery(self) -> None:
+        """打包交付：报告 md + 结果包 json + 交接摘要 → zip；可选附 DIALux 工程与报表 PDF。
+        对标测评「报告生成」完整方案压缩包（工程 + 仿真 PDF + 设计说明 + 交接摘要）。"""
+        import zipfile
+        import datetime
+        md = self._report_markdown
+        if not md:
+            self.say("还没有报告可存：先点「生成七块报告」或图纸页「抽数出报告」", "warn")
+            return
+        pkg = None
+        raw = self.paths["package"].get().strip()
+        if raw:
+            p = Path(raw)
+            if p.exists():
+                try:
+                    pkg = json.loads(p.read_text(encoding="utf-8"))
+                except Exception:
+                    pkg = None
+        evo = filedialog.askopenfilename(
+            title="选 DIALux 工程文件（可取消）",
+            filetypes=[("DIALux 工程", "*.evo *.dialux"), ("所有文件", "*.*")])
+        pdf = filedialog.askopenfilename(
+            title="选 DIALux 仿真报告 PDF（可取消）",
+            filetypes=[("PDF", "*.pdf"), ("所有文件", "*.*")])
+        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M")
+        out_zip = WORK / f"交付包_{stamp}.zip"
+        with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("照明设计说明.md", md)
+            z.writestr("交接摘要.md", self._handoff_summary(pkg))
+            if pkg:
+                z.writestr("结果包.json", json.dumps(pkg, ensure_ascii=False, indent=2))
+            if evo:
+                z.write(evo, "DIALux工程" + Path(evo).suffix)
+            if pdf:
+                z.write(pdf, "DIALux仿真报告.pdf")
+        self.say(f"交付包已生成：{out_zip}", "ok")
+
+    def _handoff_summary(self, pkg) -> str:
+        """交接摘要：关键指标（判据对照）＋ 灯具清单 ＋ 交接说明。"""
+        import datetime
+        lines = ["# 交接摘要", "", f"- 生成时间：{datetime.datetime.now():%Y-%m-%d %H:%M}", ""]
+        if pkg is not None:
+            try:
+                rows = _call("report.metrics", {"package": pkg})["rows"]
+                lines += ["## 关键指标", ""]
+                for r in rows:
+                    lines.append(
+                        f"- {r['label']}：{r['valueText']}（判据 {r['threshold'] or '未设'}，{r['verdict'] or '—'}）")
+                lines.append("")
+            except Exception as exc:
+                lines += ["## 关键指标", "", f"读取失败：{exc}", ""]
+            lums = pkg.get("luminaires") or []
+            if lums:
+                lines += ["## 灯具清单", ""]
+                for l in lums:
+                    name = l.get("manufacturer") or ""
+                    if l.get("sku"):
+                        name = f"{name} {l['sku']}".strip()
+                    elif l.get("model"):
+                        name = f"{name} {l['model']}".strip()
+                    lines.append(f"- {name or '未知型号'} × {l.get('count') or '?'}（{l.get('power_w') or '?'} W）")
+                lines.append("")
+        lines += ["## 交接说明", "",
+                  "- DIALux 工程文件：双击可在 DIALux evo 打开，几何、灯具、计算点均已就位。",
+                  "- 仿真报告 PDF：DIALux 导出的原始报告，数值以包内「照明设计说明.md」抽数为准。",
+                  "- 结果包.json：抽数原始数据，「指标」页可再读六项。",
+                  "- 达标结论见「照明设计说明.md」判定列；未取证项已在指标页标注。", ""]
+        return "\n".join(lines)
 
     # ── 图纸页显示 ────────────────────────────────────────
     def _show_summary(self, s):
