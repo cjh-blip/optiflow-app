@@ -213,7 +213,8 @@ def build(name, outlines, legs_spec):
         if kept == 0:
             vv, ff, _ = prism(poly, 0.0, TOP_H - TOP_T)
             objects.append(mesh(f"{name}_S{k+1}_slab", vv, ff, "steel"))
-        xs = [p[0] for p in poly]; ys = [p[1] for p in poly]
+        xs = [p[0] for p in poly]
+        ys = [p[1] for p in poly]
         manifest.append({"solid": k + 1, "area_m2": round(abs(_area(poly)), 4),
                          "bbox_m": [round(max(xs) - min(xs), 4), round(max(ys) - min(ys), 4)],
                          "legs": kept, "top_height_m": TOP_H, "height_status": "trial assumption"})
