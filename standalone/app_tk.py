@@ -104,18 +104,43 @@ import app_real  # noqa: E401,E402,F401  触发真机 UIA 五动作登记（dial
 from optiflow.commands import call as registry_call  # noqa: E402
 
 WORK = core.WORK
-BG = "#f7f8fa"
-FG = "#0f172a"
-MUTED = "#5b6472"
-ACCENT = "#1d4ed8"
-FONT = ("Microsoft YaHei UI", 11)
-FONT_S = ("Microsoft YaHei UI", 11)
-FONT_H = ("Microsoft YaHei UI", 12, "bold")
+# ── design.md §1 颜色 token（tkinter 命名空间，两壳一套数值）──
+BG = "#f7f8fa"                    # background
+FG = "#0f172a"                    # text
+MUTED = "#666666"                 # text-muted
+ACCENT = "#1d4ed8"                # primary
+SURFACE = "#ffffff"               # surface（卡片、输入框底）
+BORDER = "#d7d7d2"                # border（描边、分隔）
+BTN_SECONDARY = "#e7ebf0"         # btn-secondary（次级按钮底）
+OK = "#2f7a4f"                    # ok（成功状态）
+WARN = "#b4552d"                  # warn（警告状态）
+ERROR = "#b4453a"                 # error（错误状态、必填星号）
+FONT = ("Microsoft YaHei UI", 10)
+FONT_S = ("Microsoft YaHei UI", 9)
+FONT_H = ("Microsoft YaHei UI", 11, "bold")
 
 
 def _call(command_id: str, params: Dict[str, Any]) -> Any:
     """查表派发。视图层只认命令 id，不认 core 函数名。"""
     return registry_call(command_id, params)
+
+
+def _enable_dpi_awareness() -> None:
+    """高分屏感知（design.md §7）：必须在首个 tk.Tk() 之前调。
+    不设感知＝Windows 对窗口做位图拉伸，高分屏文字发虚。失败静默降级。"""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)   # Win 8.1+ Per-Monitor
+        return
+    except (AttributeError, OSError):
+        pass
+    try:
+        import ctypes
+        ctypes.windll.user32.SetProcessDPIAware()        # 旧系统回退
+    except (AttributeError, OSError):
+        pass
 
 
 def _recent_path() -> Path:
@@ -163,10 +188,10 @@ class App:
         r.geometry("1180x860")
         r.minsize(960, 700)
 
-        pad = {"padx": 14, "pady": 6}
+        pad = {"padx": 12, "pady": 8}
         head = tk.Frame(r, bg=BG)
         head.pack(fill="x", **pad)
-        tk.Label(head, text="光枢 · 照明工作台", font=("Microsoft YaHei UI", 15, "bold"),
+        tk.Label(head, text="光枢 · 照明工作台", font=FONT_H,
                  bg=BG, fg=FG).pack(side="left")
         tk.Label(head, text="指标 · 图纸 · 报告 · 真机 —— 一个窗口走完",
                  font=FONT_S, bg=BG, fg=MUTED).pack(side="left", padx=12)
@@ -175,7 +200,7 @@ class App:
         self.status.pack(fill="x", padx=16, pady=(0, 4))
 
         self.nb = ttk.Notebook(r)
-        self.nb.pack(fill="both", expand=True, padx=14, pady=(0, 10))
+        self.nb.pack(fill="both", expand=True, padx=12, pady=(0, 8))
         self.real_busy = False
         self.real_cancelled = False
         self._build_metrics_tab()
@@ -270,7 +295,7 @@ class App:
             _save_recent(self.recent)
 
     def say(self, msg, kind="info"):
-        color = {"ok": "#15803d", "warn": "#b45309"}.get(kind, MUTED)
+        color = {"ok": OK, "warn": WARN}.get(kind, MUTED)
         # 状态栏只给两行：长错误回去看日志与产物区，不能把窗口挤成报错墙
         text = " / ".join(str(msg).splitlines()[:2])
         if len(text) > 160:
@@ -378,20 +403,16 @@ class App:
         self.bc_note.set(" ｜ ".join(bits))
         self.say("选灯反推完成（口径 plan.light_backcalc；不排灯位、不推荐型号）", "ok")
 
-    # ── 图纸页（＝他们的原单页整体并入）────────────────────
+    # ── 图纸页（＝他们的原单页整体并入；基准页＝首页三步卡片区）──────
     def _build_plan_tab(self):
         tab = tk.Frame(self.nb, bg=BG)
         self.nb.add(tab, text=" 图纸 ")
         self.tab_plan = tab
 
-        pad = {"padx": 10, "pady": 4}
-        tip = tk.Label(tab,
-                       text="第一步：选「房间布局」（DXF），点 ② 段「一条龙」。灯具图与报告 PDF 都可以留空。",
-                       font=FONT, bg="#eef2ff", fg="#1e3a8a", anchor="w", padx=10, pady=8)
-        tip.pack(fill="x", padx=10, pady=(8, 0))
-
-        box = tk.LabelFrame(tab, text=" 图纸与参数 ", font=FONT_S, bg=BG, fg=MUTED,
-                            bd=1, relief="solid")
+        pad = {"padx": 12, "pady": 4}
+        box = tk.LabelFrame(tab, text=" 图纸与参数 ", font=FONT_S, bg=SURFACE, fg=MUTED,
+                            bd=0, relief="flat", highlightthickness=1,
+                            highlightbackground=BORDER, highlightcolor=BORDER)
         box.pack(fill="x", **pad)
 
         self.v_dxf = tk.StringVar()
@@ -403,101 +424,88 @@ class App:
         self._row(box, "灯具布置", self.v_lum, 1)
         self._row(box, "报告 PDF", self.v_pdf, 2)
 
-        row = tk.Frame(box, bg=BG)
-        row.grid(row=3, column=0, columnspan=3, sticky="w", padx=10, pady=(2, 10))
-        tk.Label(row, text="净高（m）", font=FONT_S, bg=BG, fg=MUTED).pack(side="left")
-        tk.Entry(row, textvariable=self.v_h, width=7, font=FONT).pack(side="left", padx=(6, 18))
-        tk.Button(row, text="填入示例路径", font=FONT_S, command=self.fill_demo).pack(side="left")
+        row = tk.Frame(box, bg=SURFACE)
+        row.grid(row=3, column=0, columnspan=3, sticky="w", padx=12, pady=(4, 8))
+        tk.Label(row, text="净高（m）", font=FONT_S, bg=SURFACE, fg=MUTED).pack(side="left")
+        tk.Entry(row, textvariable=self.v_h, width=7, font=FONT, bg=SURFACE, fg=FG,
+                 highlightthickness=1, highlightbackground=BORDER,
+                 highlightcolor=ACCENT).pack(side="left", padx=(8, 16))
+        tk.Button(row, text="填入示例路径", font=FONT_S, relief="flat", bg=BTN_SECONDARY,
+                  fg=FG, command=self.fill_demo).pack(side="left")
 
         act = tk.Frame(tab, bg=BG)
         act.pack(fill="x", **pad)
-
-        def _seg(title, right: int = 8):
-            seg = tk.LabelFrame(act, text=title, font=FONT_S, bg=BG, fg=MUTED,
-                                bd=1, relief="solid")
-            seg.pack(side="left", fill="x", expand=True, padx=(0, right))
-            return seg
-
-        prep = _seg(" ① 准备 ")
-        tk.Button(prep, text="解析", font=FONT, relief="flat", bg="#e7ebf0", padx=12, pady=8,
-                  command=self.do_parse).pack(side="left", padx=6, pady=7)
-        tk.Button(prep, text="叠加核对", font=FONT, relief="flat", bg="#e7ebf0", padx=12, pady=8,
-                  command=self.do_overlay).pack(side="left", padx=6, pady=7)
-
-        plan = _seg(" ② 出方案 ")
         # macOS 的 aqua 主题会忽略 tk.Button 的 bg：白字落在白底上等于隐形。按窗口系统分支配色。
         aqua = self.root.tk.call("tk", "windowingsystem") == "aqua"
-        accent_colors = ({"bg": BG, "fg": ACCENT} if aqua
-                         else {"bg": ACCENT, "fg": "white"})
-        self.btn_all = tk.Button(plan, text="一条龙", font=FONT_H,
-                                 activebackground="#1e40af",
-                                 relief="flat", padx=16, pady=8, command=self.do_all,
-                                 **accent_colors)
-        self.btn_all.pack(side="left", padx=6, pady=7)
-        tk.Button(plan, text="生成 DIALux 输入", font=FONT, relief="flat", bg="#e7ebf0",
-                  padx=12, pady=8,
-                  command=self.do_inputs).pack(side="left", padx=6, pady=7)
-        tk.Button(plan, text="一键选灯", font=FONT, relief="flat", bg="#e7ebf0",
-                  padx=12, pady=8,
-                  command=self.do_lamp_pick).pack(side="left", padx=6, pady=7)
-
-        deliver = _seg(" ③ 交付 ", right=0)
-        tk.Button(deliver, text="抽数出报告", font=FONT, relief="flat", bg="#e7ebf0",
-                  padx=12, pady=8,
-                  command=self.do_report).pack(side="left", padx=6, pady=7)
-        tk.Button(deliver, text="打交付包", font=FONT, relief="flat", bg="#e7ebf0",
-                  padx=12, pady=8,
-                  command=self.do_delivery).pack(side="left", padx=6, pady=7)
+        accent = ({"bg": BG, "fg": ACCENT} if aqua else {"bg": ACCENT, "fg": "white"})
+        self.btn_all = tk.Button(act, text="一条龙（解析 + 核对 + 输入）", font=FONT_H,
+                                 activebackground="#1e40af", relief="flat", padx=16, pady=8,
+                                 command=self.do_all, **accent)
+        self.btn_all.pack(side="left")
+        for text, cmd in (("解析", self.do_parse), ("叠加核对", self.do_overlay),
+                          ("生成 DIALux 输入", self.do_inputs),
+                          ("抽数出报告", self.do_report),
+                          ("一键选灯", self.do_lamp_pick),
+                          ("打交付包", self.do_delivery)):
+            tk.Button(act, text=text, font=FONT, relief="flat", bg=BTN_SECONDARY, fg=FG,
+                      padx=12, pady=8, command=cmd).pack(side="left", padx=8)
 
         # 过渡期口径如实标注
         tk.Label(tab, text="本页口径＝真机链 src/parser；已与平台 plan.summary 同图对照逐字相同",
-                 font=FONT_S, bg=BG, fg="#8a93a3", anchor="w").pack(fill="x", padx=12)
+                 font=FONT_S, bg=BG, fg=MUTED, anchor="w").pack(fill="x", padx=12)
 
         # 结果区：左摘要 / 右核对图
         body = tk.Frame(tab, bg=BG)
-        body.pack(fill="both", expand=True, padx=10, pady=4)
+        body.pack(fill="both", expand=True, padx=12, pady=4)
 
         left = tk.Frame(body, bg=BG, width=380)
         left.pack(side="left", fill="y")
         left.pack_propagate(False)
-        self.sum = tk.LabelFrame(left, text=" 摘要 ", font=FONT_S, bg=BG, fg=MUTED,
-                                 bd=1, relief="solid")
+        self.sum = tk.LabelFrame(left, text=" 摘要 ", font=FONT_S, bg=SURFACE, fg=MUTED,
+                                 bd=0, relief="flat", highlightthickness=1,
+                                 highlightbackground=BORDER, highlightcolor=BORDER)
         self.sum.pack(fill="x")
-        self.sum_body = tk.Label(self.sum, text="（点「一条龙」或「解析」）", font=FONT, bg=BG,
-                                 fg=MUTED, justify="left", anchor="w")
-        self.sum_body.pack(fill="x", padx=10, pady=8)
+        self.sum_body = tk.Label(self.sum, text="（点「一条龙」或「解析」）", font=FONT,
+                                 bg=SURFACE, fg=MUTED, justify="left", anchor="w")
+        self.sum_body.pack(fill="x", padx=12, pady=8)
 
-        self.chk = tk.LabelFrame(left, text=" 完整性检查 ", font=FONT_S, bg=BG, fg=MUTED,
-                                 bd=1, relief="solid")
-        self.chk.pack(fill="x", pady=(10, 0))
-        self.chk_body = tk.Label(self.chk, text="—", font=FONT_S, bg=BG, fg=MUTED,
+        self.chk = tk.LabelFrame(left, text=" 完整性检查 ", font=FONT_S, bg=SURFACE, fg=MUTED,
+                                 bd=0, relief="flat", highlightthickness=1,
+                                 highlightbackground=BORDER, highlightcolor=BORDER)
+        self.chk.pack(fill="x", pady=(8, 0))
+        self.chk_body = tk.Label(self.chk, text="—", font=FONT_S, bg=SURFACE, fg=MUTED,
                                  justify="left", anchor="w")
-        self.chk_body.pack(fill="x", padx=10, pady=8)
+        self.chk_body.pack(fill="x", padx=12, pady=8)
 
-        self.out = tk.LabelFrame(left, text=" 产物 ", font=FONT_S, bg=BG, fg=MUTED,
-                                 bd=1, relief="solid")
-        self.out.pack(fill="x", pady=(10, 0))
-        self.out_body = tk.Label(self.out, text="—", font=FONT_S, bg=BG, fg=MUTED,
+        self.out = tk.LabelFrame(left, text=" 产物 ", font=FONT_S, bg=SURFACE, fg=MUTED,
+                                 bd=0, relief="flat", highlightthickness=1,
+                                 highlightbackground=BORDER, highlightcolor=BORDER)
+        self.out.pack(fill="x", pady=(8, 0))
+        self.out_body = tk.Label(self.out, text="—", font=FONT_S, bg=SURFACE, fg=MUTED,
                                  justify="left", anchor="w", wraplength=340)
-        self.out_body.pack(fill="x", padx=10, pady=8)
+        self.out_body.pack(fill="x", padx=12, pady=8)
 
         right = tk.LabelFrame(body, text=" 叠加核对（蓝=房间 / 橙=家具，压在图纸线条上，重合即对） ",
-                              font=FONT_S, bg=BG, fg=MUTED, bd=1, relief="solid")
+                              font=FONT_S, bg=SURFACE, fg=MUTED, bd=0, relief="flat",
+                              highlightthickness=1, highlightbackground=BORDER,
+                              highlightcolor=BORDER)
         right.pack(side="left", fill="both", expand=True, padx=(12, 0))
         self.canvas = tk.Canvas(right, bg="white", highlightthickness=0)
-        self.canvas.pack(fill="both", expand=True, padx=6, pady=6)
+        self.canvas.pack(fill="both", expand=True, padx=8, pady=8)
         self.canvas.create_text(20, 20, anchor="nw", fill=MUTED, font=FONT_S, text="核对图还没生成")
         self.canvas.bind("<Configure>", lambda e: self._redraw_png())
         self.png_path: Optional[str] = None
 
     def _row(self, parent, label, var, r):
-        tk.Label(parent, text=label, font=FONT_S, bg=BG, fg=MUTED, width=8, anchor="w") \
-            .grid(row=r, column=0, sticky="w", padx=10, pady=5)
-        tk.Entry(parent, textvariable=var, font=FONT).grid(row=r, column=1, sticky="we", pady=5)
-        tk.Button(parent, text="粘贴", font=FONT_S, relief="flat", bg="#e7ebf0",
-                  command=lambda v=var: self._paste_row(v)).grid(row=r, column=2, padx=(10, 4))
-        tk.Button(parent, text="浏览…", font=FONT_S, relief="flat", bg="#e7ebf0",
-                  command=lambda v=var: self._pick_row(v)).grid(row=r, column=3, padx=(0, 10))
+        tk.Label(parent, text=label, font=FONT_S, bg=SURFACE, fg=MUTED, width=8, anchor="w") \
+            .grid(row=r, column=0, sticky="w", padx=12, pady=4)
+        tk.Entry(parent, textvariable=var, font=FONT, bg=SURFACE, fg=FG,
+                 highlightthickness=1, highlightbackground=BORDER,
+                 highlightcolor=ACCENT).grid(row=r, column=1, sticky="we", pady=4)
+        tk.Button(parent, text="粘贴", font=FONT_S, relief="flat", bg=BTN_SECONDARY, fg=FG,
+                  command=lambda v=var: self._paste_row(v)).grid(row=r, column=2, padx=(8, 4))
+        tk.Button(parent, text="浏览…", font=FONT_S, relief="flat", bg=BTN_SECONDARY, fg=FG,
+                  command=lambda v=var: self._pick_row(v)).grid(row=r, column=3, padx=(0, 8))
         parent.columnconfigure(1, weight=1)
 
     def _paste_row(self, var):
@@ -645,12 +653,11 @@ class App:
 
     def _pdf_report(self, pdf: str) -> None:
         """抽数出报告：走平台 report.assemble_from_pdf，结果落到「报告」页；
-        顺手把抽取结果写一份 package.json 到 work 目录（指标页「结果包」吃它，补缺陷 1）。"""
+        顺手把结果包落盘 package.json 并填入指标页（缺陷 1 修复：打通 PDF ↔ json 两页）。"""
         res = _call("report.assemble_from_pdf", {"report_pdf": pdf})
         md = res.get("markdown") or ""
         if not md.strip():
             raise RuntimeError("抽数结果为空（markdown 无内容）")
-        missing = res.get("package_missing") or []
         pkg_path = ""
         if isinstance(res.get("package"), dict):
             try:
@@ -659,14 +666,17 @@ class App:
                 Path(pkg_path).write_text(
                     json.dumps(res["package"], ensure_ascii=False, indent=2, default=str),
                     encoding="utf-8")
+                self.paths["package"].set(pkg_path)
+                self._remember("package")
             except OSError as exc:
                 pkg_path = ""
                 self.root.after(0, lambda: self.say(f"结果包落盘失败：{exc}", "warn"))
+        missing = res.get("package_missing") or []
         note = (f"来源：DIALux 报表抽数 · {pdf}"
                 + (f"（未取到：{'、'.join(missing)}）" if missing else ""))
         self.root.after(0, lambda: self.show_report_markdown(md, note))
-        tail = f" · 结果包已落盘 {pkg_path}（指标页粘这条路径）" if pkg_path else ""
-        self.root.after(0, lambda: self.say(f"抽数出报告完成 · {len(md)} 字符{tail}", "ok"))
+        suffix = f" · 结果包已存 {pkg_path}" if pkg_path else ""
+        self.root.after(0, lambda: self.say(f"抽数出报告完成 · {len(md)} 字符{suffix}", "ok"))
 
     # ── 报告页（report.assemble；PDF 抽数结果也落这页）──────
     def _build_report_tab(self):
@@ -739,7 +749,7 @@ class App:
                   f"灯位        {lum['total']} 个（线形 {lum['linear']} + 点 {lum['point']}）"))
         ok = sum(1 for c in s["checks"] if c["pass"])
         self.chk_body.configure(
-            fg=("#15803d" if s["ok"] else "#b45309"),
+            fg=(OK if s["ok"] else WARN),
             text=f"{ok}/{len(s['checks'])} 通过\n" + "\n".join(
                 ("✓ " if c["pass"] else "✗ ") + c["name"] + "  " + str(c.get("detail", ""))
                 for c in s["checks"]))
@@ -1046,6 +1056,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         pkg, crit, dxf, dxf_lum = args.smoke
         return smoke(pkg, crit or None, dxf, dxf_lum or None)
 
+    _enable_dpi_awareness()
     root = tk.Tk()
     App(root)
     root.mainloop()
