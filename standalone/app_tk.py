@@ -669,8 +669,9 @@ class App:
                 self.paths["package"].set(pkg_path)
                 self._remember("package")
             except OSError as exc:
+                err = str(exc)
                 pkg_path = ""
-                self.root.after(0, lambda: self.say(f"结果包落盘失败：{exc}", "warn"))
+                self.root.after(0, lambda err=err: self.say(f"结果包落盘失败：{err}", "warn"))
         missing = res.get("package_missing") or []
         note = (f"来源：DIALux 报表抽数 · {pdf}"
                 + (f"（未取到：{'、'.join(missing)}）" if missing else ""))
