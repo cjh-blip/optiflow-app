@@ -468,6 +468,8 @@ def run_parser(dxf: str, dxf_lum: str | None, out_json: Path, ceil_h: float = DE
                 "error": f"out 要给 .json 文件路径（不是目录）：{out_json}，例如 D:\\work\\ir.json"}
     if not dxf:
         return {"ok": False, "error": "缺少房间布局图路径：dxf 是必填的"}
+    if not Path(dxf).is_file():
+        return {"ok": False, "error": f"图纸不存在或不是文件：{dxf}"}
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.unlink(missing_ok=True)                        # 先清旧件：否则解析失败会静默返回上一轮的结果
     cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
