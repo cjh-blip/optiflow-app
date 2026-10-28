@@ -21,7 +21,8 @@
    "baseline": 0.6,
    "origin": "项目自定义",
    "note": "项目加严",
-   "status": "custom"
+   "status": "custom",
+   "clause": "5.3.2"
   },
   {
    "metric": "ra",
@@ -32,7 +33,8 @@
    "baseline": 80,
    "origin": "项目自定义",
    "note": "项目加严",
-   "status": "custom"
+   "status": "custom",
+   "clause": "5.3.2"
   }
  ],
  "unevidenced": [
@@ -65,7 +67,9 @@
      "page_pdf": 37,
      "page_print": 28,
      "reason": "会议室，0.75 m 水平面，照度标准值",
-     "status": "verified"
+     "status": "verified",
+     "clause": "5.3.2",
+     "quote": "办公建筑照明标准值应符合表 5.3.2 的规定。"
     },
     {
      "metric": "ugr",
@@ -78,7 +82,9 @@
      "page_pdf": 37,
      "page_print": 28,
      "reason": "会议室",
-     "status": "verified"
+     "status": "verified",
+     "clause": "5.3.2",
+     "quote": "办公建筑照明标准值应符合表 5.3.2 的规定。"
     },
     {
      "metric": "uniformity_u0",
@@ -91,7 +97,9 @@
      "page_pdf": 37,
      "page_print": 28,
      "reason": "会议室",
-     "status": "verified"
+     "status": "verified",
+     "clause": "5.3.2",
+     "quote": "办公建筑照明标准值应符合表 5.3.2 的规定。"
     },
     {
      "metric": "ra",
@@ -104,7 +112,9 @@
      "page_pdf": 37,
      "page_print": 28,
      "reason": "会议室",
-     "status": "verified"
+     "status": "verified",
+     "clause": "5.3.2",
+     "quote": "办公建筑照明标准值应符合表 5.3.2 的规定。"
     },
     {
      "metric": "lpd_target",
@@ -117,7 +127,9 @@
      "page_pdf": 65,
      "page_print": 56,
      "reason": "普通办公室、会议室，LPD 目标值",
-     "status": "verified"
+     "status": "verified",
+     "clause": "6.3.5",
+     "quote": "办公建筑和其他类型建筑中具有办公用途场所的照明功率密度限值的现行值应符合现行强制性工程建设规范《建筑节能与可再生能源利用通用规范》GB 55015 的规定，目标值应符合表 6.3.5 的规定。"
     }
    ]
   }
