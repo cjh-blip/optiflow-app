@@ -20,18 +20,52 @@ import pytest
 HERE = Path(__file__).resolve().parent.parent          # optiflow-app
 STANDALONE = HERE / "standalone"
 
-_platform = os.environ.get("GUANGSHU_OPTIFLOW")
-if _platform:
-    _src = str(Path(_platform) / "src")
-    if _src not in sys.path:
-        sys.path.insert(0, _src)
-if str(STANDALONE) not in sys.path:
-    sys.path.insert(0, str(STANDALONE))
+
+def _resolve_platform() -> Path | None:
+    """平台仓根（含 src/optiflow）：解析与守卫**共用这一套候选**。
+
+    2026-10-28 Mac 侧实测教训：守卫只看目录存在、却不把目录塞进 sys.path，
+    结果是「不 skip → 导不进来 → 走 except 退化 → 断言失败」，单跑红、全量绿。
+    """
+    cands = []
+    env = os.environ.get("GUANGSHU_OPTIFLOW")
+    if env:
+        cands.append(Path(env))
+    cands.append(HERE.parent / "dialux-compiler-received" / "optiflow")
+    cands.append(STANDALONE / "optiflow_repo")
+    for c in cands:
+        if (c / "src" / "optiflow" / "__init__.py").exists():
+            return c
+    return None
+
+
+_PLATFORM = _resolve_platform()
 
 pytestmark = pytest.mark.skipif(
-    not _platform and not (HERE.parent / "dialux-compiler-received" / "optiflow").is_dir(),
-    reason="缺平台仓（设 GUANGSHU_OPTIFLOW 指向含 src/optiflow 的仓根）",
+    _PLATFORM is None,
+    reason="缺平台仓（GUANGSHU_OPTIFLOW 或 receipt 目录都没有含 src/optiflow 的仓根）",
 )
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _paths():
+    """运行时才动 sys.path（不在模块级插，避免污染其他测试的 import）。
+
+    壳目录必须排在平台 src 之前：平台仓 `src/` 下有个同名 `core` 包，
+    一旦它排前面，`import core` 拿到的不是壳，`core.REPO` 直接 AttributeError。
+    """
+    added: list[str] = []
+    src = str(_PLATFORM / "src")            # type: ignore[union-attr]
+    shell = str(STANDALONE)
+    for p in (src, shell):
+        if p in sys.path:
+            sys.path.remove(p)
+        sys.path.insert(0, p)
+        added.append(p)
+    yield
+    for p in added:
+        if p in sys.path:
+            sys.path.remove(p)
 
 
 def _rect(w: float, h: float):
