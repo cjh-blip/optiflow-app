@@ -1,0 +1,25 @@
+[VERSION]
+STFF=1.0
+Progname=optiflow-core
+Progvers=0.1
+
+[PROJECT]
+Name=optiflow_plan
+Date=2026-10-29
+Planer=optiflow-core
+Description=
+NrRooms=1
+Room1=ROOM.R1
+
+[ROOM.R1]
+Name=2F
+Description=2F
+Height=4
+NrPoints=4
+Point1=0 0 0
+Point2=4 0 0
+Point3=4 4 0
+Point4=0 4 0
+NrStruct=0
+NrLums=0
+NrFurns=0
