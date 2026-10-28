@@ -110,7 +110,8 @@ FG = "#0f172a"                    # text
 MUTED = "#666666"                 # text-muted
 ACCENT = "#1d4ed8"                # primary
 SURFACE = "#ffffff"               # surface（卡片、输入框底）
-BORDER = "#d7d7d2"                # border（描边、分隔）
+BORDER = "#dddee1"                # border（卡片描边、分隔；＝§1 声明的 rgba(15,23,42,.14)）
+BORDER_STRONG = "#c3c8d1"         # border-strong（可交互控件轮廓：按钮、输入框）
 BTN_SECONDARY = "#e7ebf0"         # btn-secondary（次级按钮底）
 OK = "#2f7a4f"                    # ok（成功状态）
 WARN = "#b4552d"                  # warn（警告状态）
@@ -118,6 +119,7 @@ ERROR = "#b4453a"                 # error（错误状态、必填星号）
 FONT = ("Microsoft YaHei UI", 10)
 FONT_S = ("Microsoft YaHei UI", 9)
 FONT_H = ("Microsoft YaHei UI", 11, "bold")
+FONT_T = ("Microsoft YaHei UI", 14, "bold")   # 页标题（比 FONT_H 高一级，否则头部无层级）
 
 
 def _call(command_id: str, params: Dict[str, Any]) -> Any:
@@ -127,20 +129,31 @@ def _call(command_id: str, params: Dict[str, Any]) -> Any:
 
 def _enable_dpi_awareness() -> None:
     """高分屏感知（design.md §7）：必须在首个 tk.Tk() 之前调。
-    不设感知＝Windows 对窗口做位图拉伸，高分屏文字发虚。失败静默降级。"""
+    不设感知＝Windows 对窗口做位图拉伸，高分屏文字发虚。
+    SetProcessDpiAwareness 返回 HRESULT，失败时 Python 不抛异常，得判返回值。
+    1 = PROCESS_SYSTEM_DPI_AWARE（全进程统一缩放，单窗口够用）；2 才是 Per-Monitor。"""
     if sys.platform != "win32":
         return
     try:
         import ctypes
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)   # Win 8.1+ Per-Monitor
-        return
+        if ctypes.windll.shcore.SetProcessDpiAwareness(1) == 0:   # S_OK
+            return
     except (AttributeError, OSError):
         pass
     try:
         import ctypes
-        ctypes.windll.user32.SetProcessDPIAware()        # 旧系统回退
+        ctypes.windll.user32.SetProcessDPIAware()                 # 旧系统 / 调用失败回退
     except (AttributeError, OSError):
         pass
+
+
+def _ui_scale(root: tk.Tk) -> float:
+    """Tk 按系统 DPI 缩放字号（winfo_fpixels('1i')/72），但 geometry 是设备像素。
+    窗口尺寸、固定列宽、wraplength 必须乘同一系数，否则 150% 上「框没大、字大一圈」。"""
+    try:
+        return max(1.0, round(root.winfo_fpixels("1i") / 96.0, 2))
+    except tk.TclError:
+        return 1.0
 
 
 def _recent_path() -> Path:
@@ -177,6 +190,7 @@ class App:
             self.paths[key] = tk.StringVar(value=self.recent.get(key, ""))
         self._report_markdown = ""
         self._report_note = ""
+        self.ui_scale = _ui_scale(root)          # 100%=1.0，150%=1.5；geometry 不跟 DPI 走，得自己乘
         WORK.mkdir(parents=True, exist_ok=True)
         self._build()
 
@@ -185,13 +199,17 @@ class App:
         r = self.root
         r.title("光枢 · 照明工作台")
         r.configure(bg=BG)
-        r.geometry("1180x860")
-        r.minsize(960, 700)
+        s = self.ui_scale
+        sw, sh = r.winfo_screenwidth(), r.winfo_screenheight()
+        w = min(int(round(1180 * s)), max(960, sw - 48))
+        h = min(int(round(860 * s)), max(700, sh - 96))
+        r.geometry(f"{w}x{h}")
+        r.minsize(min(int(round(960 * s)), w), min(int(round(700 * s)), h))
 
         pad = {"padx": 12, "pady": 8}
         head = tk.Frame(r, bg=BG)
         head.pack(fill="x", **pad)
-        tk.Label(head, text="光枢 · 照明工作台", font=FONT_H,
+        tk.Label(head, text="光枢 · 照明工作台", font=FONT_T,
                  bg=BG, fg=FG).pack(side="left")
         tk.Label(head, text="指标 · 图纸 · 报告 · 真机 —— 一个窗口走完",
                  font=FONT_S, bg=BG, fg=MUTED).pack(side="left", padx=12)
@@ -425,13 +443,16 @@ class App:
         self._row(box, "报告 PDF", self.v_pdf, 2)
 
         row = tk.Frame(box, bg=SURFACE)
-        row.grid(row=3, column=0, columnspan=3, sticky="w", padx=12, pady=(4, 8))
+        row.grid(row=3, column=0, columnspan=3, sticky="w", padx=12, pady=(3, 8))
         tk.Label(row, text="净高（m）", font=FONT_S, bg=SURFACE, fg=MUTED).pack(side="left")
         tk.Entry(row, textvariable=self.v_h, width=7, font=FONT, bg=SURFACE, fg=FG,
-                 highlightthickness=1, highlightbackground=BORDER,
+                 bd=0, relief="flat", highlightthickness=1,
+                 highlightbackground=BORDER_STRONG,
                  highlightcolor=ACCENT).pack(side="left", padx=(8, 16))
-        tk.Button(row, text="填入示例路径", font=FONT_S, relief="flat", bg=BTN_SECONDARY,
-                  fg=FG, command=self.fill_demo).pack(side="left")
+        tk.Button(row, text="填入示例路径", font=FONT_S, bd=0, relief="flat",
+                  bg=BTN_SECONDARY, fg=FG, highlightthickness=1,
+                  highlightbackground=BORDER_STRONG, highlightcolor=ACCENT,
+                  command=self.fill_demo).pack(side="left")
 
         act = tk.Frame(tab, bg=BG)
         act.pack(fill="x", **pad)
@@ -441,14 +462,20 @@ class App:
         self.btn_all = tk.Button(act, text="一条龙（解析 + 核对 + 输入）", font=FONT_H,
                                  activebackground="#1e40af", relief="flat", padx=16, pady=8,
                                  command=self.do_all, **accent)
-        self.btn_all.pack(side="left")
+        self.btn_all.pack(side="left", padx=(0, 16))
         for text, cmd in (("解析", self.do_parse), ("叠加核对", self.do_overlay),
-                          ("生成 DIALux 输入", self.do_inputs),
-                          ("抽数出报告", self.do_report),
+                          ("生成 DIALux 输入", self.do_inputs)):
+            tk.Button(act, text=text, font=FONT, bd=0, relief="flat", bg=BTN_SECONDARY,
+                      fg=FG, highlightthickness=1, highlightbackground=BORDER_STRONG,
+                      highlightcolor=ACCENT, padx=12, pady=10,
+                      command=cmd).pack(side="left", padx=(0, 8))
+        for text, cmd in (("抽数出报告", self.do_report),
                           ("一键选灯", self.do_lamp_pick),
                           ("打交付包", self.do_delivery)):
-            tk.Button(act, text=text, font=FONT, relief="flat", bg=BTN_SECONDARY, fg=FG,
-                      padx=12, pady=8, command=cmd).pack(side="left", padx=8)
+            tk.Button(act, text=text, font=FONT, bd=0, relief="flat", bg=BTN_SECONDARY,
+                      fg=FG, highlightthickness=1, highlightbackground=BORDER_STRONG,
+                      highlightcolor=ACCENT, padx=12, pady=10,
+                      command=cmd).pack(side="left", padx=(0, 8))
 
         # 过渡期口径如实标注
         tk.Label(tab, text="本页口径＝真机链 src/parser；已与平台 plan.summary 同图对照逐字相同",
@@ -458,7 +485,7 @@ class App:
         body = tk.Frame(tab, bg=BG)
         body.pack(fill="both", expand=True, padx=12, pady=4)
 
-        left = tk.Frame(body, bg=BG, width=380)
+        left = tk.Frame(body, bg=BG, width=int(round(380 * self.ui_scale)))
         left.pack(side="left", fill="y")
         left.pack_propagate(False)
         self.sum = tk.LabelFrame(left, text=" 摘要 ", font=FONT_S, bg=SURFACE, fg=MUTED,
@@ -482,29 +509,37 @@ class App:
                                  highlightbackground=BORDER, highlightcolor=BORDER)
         self.out.pack(fill="x", pady=(8, 0))
         self.out_body = tk.Label(self.out, text="—", font=FONT_S, bg=SURFACE, fg=MUTED,
-                                 justify="left", anchor="w", wraplength=340)
+                                 justify="left", anchor="w",
+                                 wraplength=int(round(340 * self.ui_scale)))
         self.out_body.pack(fill="x", padx=12, pady=8)
 
-        right = tk.LabelFrame(body, text=" 叠加核对（蓝=房间 / 橙=家具，压在图纸线条上，重合即对） ",
-                              font=FONT_S, bg=SURFACE, fg=MUTED, bd=0, relief="flat",
-                              highlightthickness=1, highlightbackground=BORDER,
-                              highlightcolor=BORDER)
+        right = tk.LabelFrame(body, text=" 叠加核对 ", font=FONT_S, bg=SURFACE, fg=MUTED,
+                              bd=0, relief="flat", highlightthickness=1,
+                              highlightbackground=BORDER, highlightcolor=BORDER)
         right.pack(side="left", fill="both", expand=True, padx=(12, 0))
         self.canvas = tk.Canvas(right, bg="white", highlightthickness=0)
-        self.canvas.pack(fill="both", expand=True, padx=8, pady=8)
-        self.canvas.create_text(20, 20, anchor="nw", fill=MUTED, font=FONT_S, text="核对图还没生成")
+        self.canvas.pack(fill="both", expand=True, padx=8, pady=(8, 4))
+        self.canvas.create_text(20, 20, anchor="nw", fill=MUTED, font=FONT_S,
+                                text="核对图还没生成\n点上方「叠加核对」后这里显示叠加图")
+        tk.Label(right, text="蓝＝房间 ／ 橙＝家具，压在图纸线条上，重合即对",
+                 font=FONT_S, bg=SURFACE, fg=MUTED, anchor="w").pack(
+                     fill="x", padx=8, pady=(0, 8))
         self.canvas.bind("<Configure>", lambda e: self._redraw_png())
         self.png_path: Optional[str] = None
 
     def _row(self, parent, label, var, r):
         tk.Label(parent, text=label, font=FONT_S, bg=SURFACE, fg=MUTED, width=8, anchor="w") \
             .grid(row=r, column=0, sticky="w", padx=12, pady=4)
-        tk.Entry(parent, textvariable=var, font=FONT, bg=SURFACE, fg=FG,
-                 highlightthickness=1, highlightbackground=BORDER,
+        tk.Entry(parent, textvariable=var, font=FONT, bg=SURFACE, fg=FG, bd=0, relief="flat",
+                 highlightthickness=1, highlightbackground=BORDER_STRONG,
                  highlightcolor=ACCENT).grid(row=r, column=1, sticky="we", pady=4)
-        tk.Button(parent, text="粘贴", font=FONT_S, relief="flat", bg=BTN_SECONDARY, fg=FG,
+        tk.Button(parent, text="粘贴", font=FONT_S, bd=0, relief="flat", bg=BTN_SECONDARY,
+                  fg=FG, highlightthickness=1, highlightbackground=BORDER_STRONG,
+                  highlightcolor=ACCENT,
                   command=lambda v=var: self._paste_row(v)).grid(row=r, column=2, padx=(8, 4))
-        tk.Button(parent, text="浏览…", font=FONT_S, relief="flat", bg=BTN_SECONDARY, fg=FG,
+        tk.Button(parent, text="浏览…", font=FONT_S, bd=0, relief="flat", bg=BTN_SECONDARY,
+                  fg=FG, highlightthickness=1, highlightbackground=BORDER_STRONG,
+                  highlightcolor=ACCENT,
                   command=lambda v=var: self._pick_row(v)).grid(row=r, column=3, padx=(0, 8))
         parent.columnconfigure(1, weight=1)
 
@@ -689,6 +724,7 @@ class App:
         row.pack(fill="x", pady=6)
         ttk.Button(row, text="生成七块报告", command=self.run_report).pack(side="left")
         ttk.Button(row, text="保存到产出目录", command=self.save_report).pack(side="left", padx=8)
+        ttk.Button(row, text="打包交付", command=self.pack_delivery).pack(side="left", padx=8)
         self.report_note = tk.StringVar(value="")
         ttk.Label(tab, textvariable=self.report_note, foreground="#666").pack(anchor="w")
         self.report_text = tk.Text(tab, wrap="word", height=22)
@@ -736,6 +772,75 @@ class App:
         out.write_text(self._report_markdown, encoding="utf-8")
         self.say(f"已保存：{out}", "ok")
         return str(out)
+
+    def pack_delivery(self) -> None:
+        """打包交付：报告 md + 结果包 json + 交接摘要 → zip；可选附 DIALux 工程与报表 PDF。
+        对标测评「报告生成」完整方案压缩包（工程 + 仿真 PDF + 设计说明 + 交接摘要）。"""
+        import zipfile
+        import datetime
+        md = self._report_markdown
+        if not md:
+            self.say("还没有报告可存：先点「生成七块报告」或图纸页「抽数出报告」", "warn")
+            return
+        pkg = None
+        raw = self.paths["package"].get().strip()
+        if raw:
+            p = Path(raw)
+            if p.exists():
+                try:
+                    pkg = json.loads(p.read_text(encoding="utf-8"))
+                except Exception:
+                    pkg = None
+        evo = filedialog.askopenfilename(
+            title="选 DIALux 工程文件（可取消）",
+            filetypes=[("DIALux 工程", "*.evo *.dialux"), ("所有文件", "*.*")])
+        pdf = filedialog.askopenfilename(
+            title="选 DIALux 仿真报告 PDF（可取消）",
+            filetypes=[("PDF", "*.pdf"), ("所有文件", "*.*")])
+        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M")
+        out_zip = WORK / f"交付包_{stamp}.zip"
+        with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("照明设计说明.md", md)
+            z.writestr("交接摘要.md", self._handoff_summary(pkg))
+            if pkg:
+                z.writestr("结果包.json", json.dumps(pkg, ensure_ascii=False, indent=2))
+            if evo:
+                z.write(evo, "DIALux工程" + Path(evo).suffix)
+            if pdf:
+                z.write(pdf, "DIALux仿真报告.pdf")
+        self.say(f"交付包已生成：{out_zip}", "ok")
+
+    def _handoff_summary(self, pkg) -> str:
+        """交接摘要：关键指标（判据对照）＋ 灯具清单 ＋ 交接说明。"""
+        import datetime
+        lines = ["# 交接摘要", "", f"- 生成时间：{datetime.datetime.now():%Y-%m-%d %H:%M}", ""]
+        if pkg is not None:
+            try:
+                rows = _call("report.metrics", {"package": pkg})["rows"]
+                lines += ["## 关键指标", ""]
+                for r in rows:
+                    lines.append(
+                        f"- {r['label']}：{r['valueText']}（判据 {r['threshold'] or '未设'}，{r['verdict'] or '—'}）")
+                lines.append("")
+            except Exception as exc:
+                lines += ["## 关键指标", "", f"读取失败：{exc}", ""]
+            lums = pkg.get("luminaires") or []
+            if lums:
+                lines += ["## 灯具清单", ""]
+                for lu in lums:
+                    name = lu.get("manufacturer") or ""
+                    if lu.get("sku"):
+                        name = f"{name} {lu['sku']}".strip()
+                    elif lu.get("model"):
+                        name = f"{name} {lu['model']}".strip()
+                    lines.append(f"- {name or '未知型号'} × {lu.get('count') or '?'}（{lu.get('power_w') or '?'} W）")
+                lines.append("")
+        lines += ["## 交接说明", "",
+                  "- DIALux 工程文件：双击可在 DIALux evo 打开，几何、灯具、计算点均已就位。",
+                  "- 仿真报告 PDF：DIALux 导出的原始报告，数值以包内「照明设计说明.md」抽数为准。",
+                  "- 结果包.json：抽数原始数据，「指标」页可再读六项。",
+                  "- 达标结论见「照明设计说明.md」判定列；未取证项已在指标页标注。", ""]
+        return "\n".join(lines)
 
     # ── 图纸页显示 ────────────────────────────────────────
     def _show_summary(self, s):
