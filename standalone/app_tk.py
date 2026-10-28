@@ -108,9 +108,9 @@ BG = "#f7f8fa"
 FG = "#0f172a"
 MUTED = "#5b6472"
 ACCENT = "#1d4ed8"
-FONT = ("Microsoft YaHei UI", 10)
-FONT_S = ("Microsoft YaHei UI", 9)
-FONT_H = ("Microsoft YaHei UI", 11, "bold")
+FONT = ("Microsoft YaHei UI", 11)
+FONT_S = ("Microsoft YaHei UI", 11)
+FONT_H = ("Microsoft YaHei UI", 12, "bold")
 
 
 def _call(command_id: str, params: Dict[str, Any]) -> Any:
@@ -182,6 +182,7 @@ class App:
         self._build_plan_tab()
         self._build_report_tab()
         self._build_real_tab()
+        self.nb.select(self.tab_plan)          # 首屏就是「导入图纸」，不是指标页
 
     # ── 通用小件（指标/报告页的粘贴路径行）─────────────────
     def _path_row(self, parent, key: str, label: str, required: bool) -> None:
@@ -270,7 +271,11 @@ class App:
 
     def say(self, msg, kind="info"):
         color = {"ok": "#15803d", "warn": "#b45309"}.get(kind, MUTED)
-        self.status.configure(text=msg, fg=color)
+        # 状态栏只给两行：长错误回去看日志与产物区，不能把窗口挤成报错墙
+        text = " / ".join(str(msg).splitlines()[:2])
+        if len(text) > 160:
+            text = text[:157] + "…"
+        self.status.configure(text=text, fg=color)
         print(msg, flush=True)
 
     # ── 指标页（report.metrics）──────────────────────────
@@ -280,7 +285,11 @@ class App:
         self._path_row(tab, "package", "结果包", True)
         self._path_row(tab, "criteria", "判据表", False)
         self._build_criteria_template_row(tab)
-        ttk.Button(tab, text="读六项指标", command=self.run_metrics).pack(anchor="w", pady=6)
+        mrow = ttk.Frame(tab)
+        mrow.pack(anchor="w", pady=6)
+        ttk.Button(mrow, text="读六项指标", command=self.run_metrics).pack(side="left")
+        ttk.Button(mrow, text="国标入库…", command=self.do_criteria_ingest).pack(
+            side="left", padx=(10, 0))
 
         self.metrics_tree = ttk.Treeview(tab, columns=self.COLUMNS, show="headings", height=8)
         for col, width in zip(self.COLUMNS, (150, 110, 130, 90, 210)):
@@ -373,8 +382,14 @@ class App:
     def _build_plan_tab(self):
         tab = tk.Frame(self.nb, bg=BG)
         self.nb.add(tab, text=" 图纸 ")
+        self.tab_plan = tab
 
         pad = {"padx": 10, "pady": 4}
+        tip = tk.Label(tab,
+                       text="第一步：选「房间布局」（DXF），点 ② 段「一条龙」。灯具图与报告 PDF 都可以留空。",
+                       font=FONT, bg="#eef2ff", fg="#1e3a8a", anchor="w", padx=10, pady=8)
+        tip.pack(fill="x", padx=10, pady=(8, 0))
+
         box = tk.LabelFrame(tab, text=" 图纸与参数 ", font=FONT_S, bg=BG, fg=MUTED,
                             bd=1, relief="solid")
         box.pack(fill="x", **pad)
@@ -396,16 +411,43 @@ class App:
 
         act = tk.Frame(tab, bg=BG)
         act.pack(fill="x", **pad)
-        self.btn_all = tk.Button(act, text="一条龙（解析 + 核对 + 输入）", font=FONT_H,
-                                 bg=ACCENT, fg="white", activebackground="#1e40af",
-                                 relief="flat", padx=16, pady=8, command=self.do_all)
-        self.btn_all.pack(side="left")
-        for text, cmd in (("解析", self.do_parse), ("叠加核对", self.do_overlay),
-                          ("生成 DIALux 输入", self.do_inputs)):
-            tk.Button(act, text=text, font=FONT, relief="flat", bg="#e7ebf0", padx=12, pady=8,
-                      command=cmd).pack(side="left", padx=8)
-        tk.Button(act, text="抽数出报告", font=FONT, relief="flat", bg="#e7ebf0",
-                  padx=12, pady=8, command=self.do_report).pack(side="left", padx=8)
+
+        def _seg(title, right: int = 8):
+            seg = tk.LabelFrame(act, text=title, font=FONT_S, bg=BG, fg=MUTED,
+                                bd=1, relief="solid")
+            seg.pack(side="left", fill="x", expand=True, padx=(0, right))
+            return seg
+
+        prep = _seg(" ① 准备 ")
+        tk.Button(prep, text="解析", font=FONT, relief="flat", bg="#e7ebf0", padx=12, pady=8,
+                  command=self.do_parse).pack(side="left", padx=6, pady=7)
+        tk.Button(prep, text="叠加核对", font=FONT, relief="flat", bg="#e7ebf0", padx=12, pady=8,
+                  command=self.do_overlay).pack(side="left", padx=6, pady=7)
+
+        plan = _seg(" ② 出方案 ")
+        # macOS 的 aqua 主题会忽略 tk.Button 的 bg：白字落在白底上等于隐形。按窗口系统分支配色。
+        aqua = self.root.tk.call("tk", "windowingsystem") == "aqua"
+        accent_colors = ({"bg": BG, "fg": ACCENT} if aqua
+                         else {"bg": ACCENT, "fg": "white"})
+        self.btn_all = tk.Button(plan, text="一条龙", font=FONT_H,
+                                 activebackground="#1e40af",
+                                 relief="flat", padx=16, pady=8, command=self.do_all,
+                                 **accent_colors)
+        self.btn_all.pack(side="left", padx=6, pady=7)
+        tk.Button(plan, text="生成 DIALux 输入", font=FONT, relief="flat", bg="#e7ebf0",
+                  padx=12, pady=8,
+                  command=self.do_inputs).pack(side="left", padx=6, pady=7)
+        tk.Button(plan, text="一键选灯", font=FONT, relief="flat", bg="#e7ebf0",
+                  padx=12, pady=8,
+                  command=self.do_lamp_pick).pack(side="left", padx=6, pady=7)
+
+        deliver = _seg(" ③ 交付 ", right=0)
+        tk.Button(deliver, text="抽数出报告", font=FONT, relief="flat", bg="#e7ebf0",
+                  padx=12, pady=8,
+                  command=self.do_report).pack(side="left", padx=6, pady=7)
+        tk.Button(deliver, text="打交付包", font=FONT, relief="flat", bg="#e7ebf0",
+                  padx=12, pady=8,
+                  command=self.do_delivery).pack(side="left", padx=6, pady=7)
 
         # 过渡期口径如实标注
         tk.Label(tab, text="本页口径＝真机链 src/parser；已与平台 plan.summary 同图对照逐字相同",
@@ -499,6 +541,57 @@ class App:
             return self.say("先填报告 PDF 路径", "warn")
         self._work("抽数中（大报告要等一两分钟）…", lambda: self._pdf_report(pdf))
 
+    def do_lamp_pick(self):
+        ir = getattr(self, "last_ir", None)
+        if not ir or not Path(ir).exists():
+            return self.say("先点「解析」生成 IR，再选灯", "warn")
+        self._work("选灯中…", lambda: self._lamp_pick(ir))
+
+    def _lamp_pick(self, ir: str) -> None:
+        import lamp_pick
+
+        r = lamp_pick.pick(ir_path=ir, criteria={"E_avg": 300})
+        if not r.get("ok"):
+            raise RuntimeError(r.get("error") or "选灯失败")
+        out = WORK / "lamp_pick.json"
+        out.write_text(json.dumps(r, ensure_ascii=False, indent=2), encoding="utf-8")
+        first = r["luminaires"][0]
+        self.root.after(0, lambda: self.say(
+            f"选灯：{first['name']} × {first['count']}（{first['room_area_m2']} m² × "
+            f"{first['target_lux']} lx）→ {out}", "ok"))
+
+    def do_delivery(self):
+        job = filedialog.askdirectory(title="选这次设计的产物目录")
+        if not job:
+            return
+        self._work("打包中…", lambda: self._delivery(job))
+
+    def _delivery(self, job: str) -> None:
+        import delivery
+
+        out = WORK / f"交付_{Path(job).name}.zip"
+        r = delivery.make_delivery(job_dir=job, out_zip=str(out))
+        if not r.get("ok"):
+            raise RuntimeError(r.get("error") or "打包失败")
+        self.root.after(0, lambda: self.say(
+            f"交付包：{r['zip_path']}（{len(r['entries'])} 项）", "ok"))
+
+    def do_criteria_ingest(self):
+        pdf = filedialog.askopenfilename(filetypes=[("PDF", "*.pdf"), ("全部", "*.*")])
+        if not pdf:
+            return
+        self._work("国标入库中…", lambda: self._criteria_ingest(pdf))
+
+    def _criteria_ingest(self, pdf: str) -> None:
+        import criteria_lib
+
+        lib_dir = WORK / "criteria_lib"
+        r = criteria_lib.ingest_pdf(pdf, str(lib_dir))
+        if not r.get("ok"):
+            raise RuntimeError(r.get("error") or "国标入库失败")
+        self.root.after(0, lambda: self.say(
+            f"国标入库 {r['clauses']} 条（库共 {r['total']} 条）→ {lib_dir}", "ok"))
+
     def _work(self, msg, fn):
         if self.busy:
             return
@@ -530,6 +623,7 @@ class App:
 
         res = _call("dialux.parse", {"dxf": dxf, "dxf_lum": lum,
                                      "out": str(WORK / "ir.json"), "ceil_h": ceil_h})
+        self.last_ir = res["ir_path"]
         s = res["summary"]
         self.root.after(0, lambda: self._show_summary(s))
 
