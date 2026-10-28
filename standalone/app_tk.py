@@ -36,6 +36,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import threading
 import tkinter as tk
@@ -187,12 +188,29 @@ class App:
         self.recent = _load_recent()
         self.paths: Dict[str, tk.StringVar] = {}
         for key in ("package", "criteria"):
-            self.paths[key] = tk.StringVar(value=self.recent.get(key, ""))
+            self.paths[key] = tk.StringVar(value=self._restore_path(key))
         self._report_markdown = ""
         self._report_note = ""
         self.ui_scale = _ui_scale(root)          # 100%=1.0，150%=1.5；geometry 不跟 DPI 走，得自己乘
         WORK.mkdir(parents=True, exist_ok=True)
         self._build()
+
+    def _restore_path(self, key: str) -> str:
+        """回填上次记住的路径——**只回填磁盘上还在的那个**。
+
+        历史残留（如调试时期留下的 D:\tmp\nope.json）指向的文件早没了，盲信 recent.json
+        会让「判据表」一开机就顶着一个死路径。回填不了就留空，并把死条目从内存里的
+        recent 摘掉（下次 _save_recent 落盘时也就不再写回）。"""
+        value = str(self.recent.get(key) or "").strip()
+        if not value:
+            return ""
+        try:
+            if Path(value).exists():
+                return value
+        except OSError:                     # 非法路径字符等：按“不存在”处理
+            pass
+        self.recent.pop(key, None)
+        return ""
 
     # ── 骨架 ──────────────────────────────────────────────
     def _build(self):
@@ -444,6 +462,28 @@ class App:
                   highlightbackground=BORDER_STRONG, highlightcolor=ACCENT,
                   command=self.fill_demo).pack(side="left")
 
+        # 解析器仓库：GUI 里直接换仓，改完立刻生效（走 core.set_repo 重绑 REPO，不用重启、
+        # 也不用先设环境变量）。预填＝当前解析出来的那个路径，下面一行就地显示结果或人话错误。
+        self.v_repo = tk.StringVar(value=str(core.REPO))
+        rrow = tk.Frame(box, bg=SURFACE)
+        rrow.grid(row=4, column=0, columnspan=4, sticky="we", padx=12, pady=(0, 2))
+        tk.Label(rrow, text="解析器仓库", font=FONT_S, bg=SURFACE, fg=MUTED, width=8,
+                 anchor="w").pack(side="left")
+        repo_entry = tk.Entry(rrow, textvariable=self.v_repo, font=FONT, bg=SURFACE, fg=FG,
+                              bd=0, relief="flat", highlightthickness=1,
+                              highlightbackground=BORDER_STRONG, highlightcolor=ACCENT)
+        repo_entry.pack(side="left", fill="x", expand=True)
+        repo_entry.bind("<Return>", self._apply_repo)       # 回车即生效
+        repo_entry.bind("<FocusOut>", self._apply_repo)     # 改完点别处也算数
+        tk.Button(rrow, text="浏览…", font=FONT_S, bd=0, relief="flat", bg=BTN_SECONDARY,
+                  fg=FG, highlightthickness=1, highlightbackground=BORDER_STRONG,
+                  highlightcolor=ACCENT, command=self._pick_repo).pack(side="left", padx=(8, 0))
+
+        self.repo_note = tk.Label(box, font=FONT_S, bg=SURFACE, anchor="w",
+                                  justify="left", wraplength=int(round(760 * self.ui_scale)))
+        self.repo_note.grid(row=5, column=0, columnspan=4, sticky="we", padx=12, pady=(0, 8))
+        self._repo_note_refresh()
+
         act = tk.Frame(tab, bg=BG)
         act.pack(fill="x", **pad)
         self.btn_all = tk.Button(act, text="一条龙（解析 + 核对 + 输入）", font=FONT_H,
@@ -539,6 +579,48 @@ class App:
             filetypes=[("DXF / PDF", "*.dxf *.DXF *.pdf"), ("全部", "*.*")])
         if p:
             var.set(p)
+
+    # ── 解析器仓库（D4：GUI 里换仓，改完立刻生效）─────────────
+    def _pick_repo(self):
+        opts = {"title": "选解析器仓库根（含 src/main.py 的 dialux-compiler 检出）"}
+        if Path(core.REPO).is_dir():
+            opts["initialdir"] = str(core.REPO)
+        chosen = filedialog.askdirectory(**opts)
+        if chosen:
+            self.v_repo.set(chosen)
+            self._apply_repo()
+
+    def _apply_repo(self, _event=None) -> bool:
+        """把输入框里的路径交给 core.set_repo 重绑 REPO；成功/失败都在这行里说清楚。"""
+        raw = self.v_repo.get().strip()
+        try:
+            same = os.path.normcase(os.path.abspath(raw)) == \
+                   os.path.normcase(os.path.abspath(str(core.REPO)))
+        except (OSError, ValueError):
+            same = False
+        if same and (core.REPO / "src" / "main.py").is_file():
+            return True                                   # 没改就别刷屏（FocusOut 会反复触发）
+        try:
+            resolved = core.set_repo(raw)
+        except ValueError as exc:
+            self._repo_note_refresh(f"解析器仓库没改：{exc}", "warn")
+            self.say(f"解析器仓库不可用：{exc}", "warn")
+            return False
+        self.v_repo.set(str(resolved))
+        self._repo_note_refresh(f"解析器仓库已切换：{resolved}（立即生效，无需重启）", "ok")
+        self.say(f"解析器仓库已切换：{resolved}", "ok")
+        return True
+
+    def _repo_note_refresh(self, msg: str = "", kind: str = "info") -> None:
+        if msg:
+            self.repo_note.configure(text=msg, fg={"ok": OK, "warn": ERROR}.get(kind, MUTED))
+        elif (core.REPO / "src" / "main.py").is_file():
+            self.repo_note.configure(text=f"当前解析器：{core.REPO}", fg=MUTED)
+        else:
+            self.repo_note.configure(
+                text=f"当前解析器：{core.REPO}（缺 src/main.py —— 解析会失败；"
+                     f"在上面填仓库根，或设 GUANGSHU_REPO / 传 --repo）",
+                fg=ERROR)
 
     # ── 图纸页动作（一律查表派发 dialux.*）─────────────────
     def fill_demo(self):
@@ -767,12 +849,41 @@ class App:
         return "\n".join(lines)
 
     # ── 图纸页显示 ────────────────────────────────────────
+    # 这两条检查天生可以是 0（图纸上就没有家具 / 灯具），0 不等于画错。
+    # 只在**显示层**把 ✗ 换成中性 ○ 并补一句提示；plan_summary 里的 pass/fail 语义不动。
+    OPTIONAL_CHECKS = {
+        "识别到家具": "本图无家具，正常",
+        "识别到灯位": "本图无灯具图，正常",
+    }
+
+    def _check_line(self, c) -> str:
+        """一条检查 → 一行文字。可选检查计数为 0 时用 ○（中性），其余照旧 ✓/✗。"""
+        name = c["name"]
+        detail = str(c.get("detail", ""))
+        hint = self.OPTIONAL_CHECKS.get(name)
+        if hint and not c["pass"] and self._check_count_is_zero(detail):
+            return f"○ {name}  {detail}（{hint}）"
+        return ("✓ " if c["pass"] else "✗ ") + name + "  " + detail
+
+    @staticmethod
+    def _check_count_is_zero(detail: str) -> bool:
+        """检查详情里的计数是不是 0：'候选 0 件' / '0 盏'。取不到数就当非 0（不误报中性）。"""
+        nums = re.findall(r"\d+", detail)
+        return bool(nums) and all(float(n) == 0 for n in nums[:1])
+
     def _show_summary(self, s):
         room, fur, lum = s["room"], s["furniture"], s["luminaires"]
+        # 房间总数与合计面积来自 core.summarize 的 room_count / area_total_m2
+        # （＝plan_summary 的 rooms，与右侧检查同一数据源），界面不在这里算几何。
+        n_rooms = s.get("room_count")
+        area_total = s.get("area_total_m2")
+        total_line = ("房间数      ?（合计 ? m²）" if n_rooms is None or area_total is None
+                      else f"房间数      {n_rooms} 间（合计 {area_total} m²）")
         self.sum_body.configure(
             fg=FG,
-            text=(f"房间轮廓    {room['points']} 点\n"
-                  f"净面积      {room['area_m2']} m²\n"
+            text=(f"{total_line}\n"
+                  f"房间轮廓    {room['points']} 点\n"
+                  f"净面积      {room['area_m2']} m²（主房）\n"
                   f"外包尺寸    {' × '.join(str(v) for v in room.get('bbox_m') or [])} m\n"
                   f"净高        {room.get('ceiling_h_m') or '?'} m\n"
                   f"家具候选    {fur['count']} 件（采用 {fur['adopted']}，排除 {fur['excluded']} 件柜/架）\n"
@@ -780,9 +891,8 @@ class App:
         ok = sum(1 for c in s["checks"] if c["pass"])
         self.chk_body.configure(
             fg=(OK if s["ok"] else WARN),
-            text=f"{ok}/{len(s['checks'])} 通过\n" + "\n".join(
-                ("✓ " if c["pass"] else "✗ ") + c["name"] + "  " + str(c.get("detail", ""))
-                for c in s["checks"]))
+            text=f"{ok}/{len(s['checks'])} 通过\n" +
+                 "\n".join(self._check_line(c) for c in s["checks"]))
 
     def _show_inputs(self, ins):
         self.out_body.configure(text=(f"DIALux 输入（STF）：\n{ins.get('stf')}\n\n"
