@@ -5,6 +5,8 @@
 
 $ErrorActionPreference = "Stop"
 
+$VERSION = "0.5.0"   # 与交付单/Release 对齐，只用于日志与产物追溯
+
 $PY    = "D:\homework\optiflow-app\.exe-env\Scripts\python.exe"   # 精简打包环境（只有必需包，不拖 anaconda 全家桶）
 $APP   = "D:\homework\optiflow-app"
 $SA    = "$APP\standalone"
@@ -102,5 +104,6 @@ Write-Host ("  direct_url.json 已清 {0} 个（{1}）" -f $duHits.Count, $inter
 $all = Get-ChildItem $exe.Directory -Recurse -File
 Write-Host ""
 Write-Host "打包完成 ✓" -ForegroundColor Green
+Write-Host ("  版本  : {0}" -f $VERSION)
 Write-Host ("  exe   : {0}" -f $exe.FullName)
 Write-Host ("  总大小: {0:N1} MB / {1} 个文件" -f (($all | Measure-Object Length -Sum).Sum / 1MB), $all.Count)
