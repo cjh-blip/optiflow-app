@@ -81,7 +81,7 @@ def pick(ir_path: str, criteria: Dict[str, Any]) -> Dict[str, Any]:
         return {"ok": False, "error": f"灯库里没有 UGR ≤ {max_ugr} 且光通有效的灯具"}
 
     def efficacy(row: Dict[str, Any]) -> float:
-        watt = float(row.get("watt") or 0)
+        watt = float(row.get("watt") or row.get("power_w") or 0)  # 灯库字段名两种写法都要认
         return float(row["flux_lm"]) / watt if watt > 0 else float(row["flux_lm"])
 
     usable.sort(key=efficacy, reverse=True)
@@ -107,7 +107,7 @@ def pick(ir_path: str, criteria: Dict[str, Any]) -> Dict[str, Any]:
             "sku": best.get("sku"),
             "name": best.get("name"),
             "flux": flux,
-            "watt": best.get("watt"),
+            "watt": best.get("watt") or best.get("power_w"),
             "ugr": best.get("ugr"),
             "ies_path": best["ies_path"],
             "count": count,
