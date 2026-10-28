@@ -598,8 +598,8 @@ def make_inputs(ir_path: str, out_dir: Path) -> dict:
     room = room_of(ir) or {}
     stf = build_stf(room.get("name"), [(p[0], p[1]) for p in room.get("polygon") or []],
                     (room.get("luminaires") or [{}])[0].get("z") or DEFAULT_CEIL_H,
-                    [{"kind": l.get("kind"), "x": l.get("x"), "y": l.get("y"), "z": l.get("z")}
-                     for l in room.get("luminaires") or []])
+                    [{"kind": lum.get("kind"), "x": lum.get("x"), "y": lum.get("y"), "z": lum.get("z")}
+                     for lum in room.get("luminaires") or []])
     stf_path = out_dir / "room.stf"
     stf_path.write_text(stf, encoding="utf-8")
 
@@ -647,6 +647,105 @@ def make_overlay(dxf: str, ir_path: str, out_svg: Path, dxf_lum: str | None = No
 
 
 # ── ⑤ 抽数与报告 ─────────────────────────────────────────────────
+_METRIC_KEYS = ("E_avg", "U0", "UGR", "Ra", "CCT", "LPD")
+
+
+def _ugr_max(ugr) -> float | None:
+    """UGR 在结果包里是点记录列表（未勾眩光则为 None）→ 取最不利值。"""
+    if isinstance(ugr, dict):
+        value = ugr.get("ugr_max")
+        return float(value) if value is not None else None
+    if isinstance(ugr, list):
+        vals = [r.get("ugr_max") for r in ugr
+                if isinstance(r, dict) and r.get("ugr_max") is not None]
+        return float(max(vals)) if vals else None
+    return None
+
+
+def _metrics_of(pkg: dict) -> dict:
+    """结果包 → 六项指标。键名与交付摘要、判据表一致；抽不到的字段留 None。"""
+    wp = pkg.get("workplane") or {}
+    il = wp.get("illuminance") or {}
+    extra = pkg.get("metrics_extra") or {}
+    return {
+        "E_avg": il.get("avg_lx"),
+        "U0": il.get("uniformity_u0"),
+        "UGR": _ugr_max(wp.get("ugr")),
+        "Ra": extra.get("ra"),
+        "CCT": extra.get("cct_k"),
+        "LPD": extra.get("lpd_w_m2"),
+    }
+
+
+def _cross_check_lum(lum_drawing: str | None, pkg: dict) -> dict:
+    """灯具布局图可选：给了就核灯位数，没给就如实说「单路」，不假装双路。"""
+    if not lum_drawing:
+        return {"status": "单路", "note": "未提供灯具布局图，指标只来自报表 PDF 文本层"}
+    try:
+        _ensure_optiflow_summary()
+        import ezdxf
+
+        from optiflow.adapters.dialux.dxf import ParseConfig, extract_luminaires
+
+        lumis = extract_luminaires(ezdxf.readfile(lum_drawing), ParseConfig())
+    except Exception as e:  # noqa: BLE001 - 对照失败不能把主报告带下水
+        return {"status": "未对照", "note": f"灯具图读不了：{str(e)[-160:]}"}
+    report_count = (pkg.get("luminaires") or {}).get("count")
+    if report_count is None:
+        return {"status": "未对照",
+                "drawing": len(lumis), "report": None,
+                "note": f"灯具图 {len(lumis)} 个灯位；报表无灯具表可对"}
+    same = len(lumis) == int(report_count)
+    return {
+        "status": "一致" if same else "不一致",
+        "drawing": len(lumis), "report": int(report_count),
+        "note": "" if same else "灯位数不一致，先核对图纸与报表是否同一版",
+    }
+
+
+def run_report(pdf: str, lum_drawing: str | None, out_dir: str) -> dict:
+    """报表 PDF → 六项指标 ＋ 取证结论；灯具布局图可选。
+
+    为什么缺灯具图也要能出：说明书承诺「灯具布置可以留空」，用户手里也更常只有报表。
+    单路抽数走平台 `report.extract`（只读文本层，不猜），抽不到的字段留 None 并在
+    verdict 标「未取证」；同时落一份 metrics.json，交付打包按固定文件名认它。
+    """
+    if not str(pdf or "").strip():
+        return {"ok": False, "error": "缺少 pdf 路径（报表 PDF 必填）"}
+    src = Path(pdf)
+    if not src.exists():
+        return {"ok": False, "error": f"报表 PDF 不存在：{src}"}
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    try:
+        _ensure_optiflow_summary()
+        from optiflow.adapters.dialux.report import extract
+
+        pkg = extract(src)
+    except Exception as e:  # noqa: BLE001 - 壳层给人话，不甩裸栈
+        return {"ok": False, "error": f"抽数失败：{str(e)[-300:]}"}
+    metrics = _metrics_of(pkg)
+    verdict = {k: ("取证" if v is not None else "未取证") for k, v in metrics.items()}
+    cross = _cross_check_lum(lum_drawing, pkg)
+    payload = {
+        **metrics,
+        "verdict": verdict,
+        "source_pdf": str(src),
+        "package_missing": pkg.get("_missing") or [],
+        "cross_check": cross,
+    }
+    metrics_json = out / "metrics.json"
+    metrics_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {
+        "ok": True,
+        "metrics": metrics,
+        "verdict": verdict,
+        "metrics_json": str(metrics_json),
+        "package_missing": payload["package_missing"],
+        "cross_check": cross,
+    }
+
+
 def extract_report(pdf: str, out_html: Path, out_json: Path) -> dict:
     out_html.parent.mkdir(parents=True, exist_ok=True)
     r = _run(_script_cmd("tools/report.py", ["--pdf", pdf,
