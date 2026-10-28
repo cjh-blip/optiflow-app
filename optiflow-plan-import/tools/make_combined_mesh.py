@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from make_cad_furniture import (  # noqa: E402
-    TOP_H, TOP_T, LEG, LEG_INSET, chunk, zstring, material, prism, mesh,
+    TOP_H, TOP_T, LEG, LEG_INSET, chunk, material, prism, mesh,
     dedup, rect, inside, scooped_square,
 )
 

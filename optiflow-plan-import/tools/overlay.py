@@ -37,7 +37,7 @@ def read_dxf_entities(path: Path):
     """只收 ENTITIES 段内的几何，返回 [('LINE', ax, ay, bx, by) | ('ARC', cx, cy, r, a0, a1)]，单位 cm。"""
     out = []
     try:
-        lines = [l.rstrip("\r\n") for l in path.read_text(encoding="utf-8", errors="ignore").splitlines()]
+        lines = [ln.rstrip("\r\n") for ln in path.read_text(encoding="utf-8", errors="ignore").splitlines()]
     except OSError:
         return out
 

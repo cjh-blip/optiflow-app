@@ -17,10 +17,8 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
-import tkinter                                   # 显式导入：让 PyInstaller 静态分析能看见（否则冻结后可能无窗口静默退出）
 import traceback
 import urllib.request
 import webbrowser
@@ -393,7 +391,8 @@ def main() -> int:
 
     if a.cli:                                                   # 纯命令行：不碰界面
         if not a.dxf:
-            print("--cli 需要 --dxf"); return 2
+            print("--cli 需要 --dxf")
+            return 2
         r = core.run_all(a.dxf, a.dxf_lum, a.pdf, Path(a.out), a.ceil_h, steps=_registry_steps())
         print(json.dumps(r, ensure_ascii=False, indent=2))
         if r.get("ok") and r.get("summary"):

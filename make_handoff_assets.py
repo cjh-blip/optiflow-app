@@ -67,12 +67,12 @@ def build_svg(ir, out: Path, scale=64.0, pad=48.0) -> None:
             continue
         pts = " ".join(f"{P(x, y)[0]:.1f},{P(x, y)[1]:.1f}" for x, y in fp)
         o.append(f'<polygon points="{pts}" fill="#e5e7eb" stroke="#6b7280" stroke-width="1.2"/>')
-    for l in lamps:
+    for lamp in lamps:
         try:
-            x, y = float(l["x"]), float(l["y"])
+            x, y = float(lamp["x"]), float(lamp["y"])
         except (KeyError, TypeError, ValueError):
             continue
-        if l.get("kind") == "linear":
+        if lamp.get("kind") == "linear":
             w, h = FURN_RECT_W_MM / 1000 * scale, FURN_RECT_H_MM / 1000 * scale
             cx, cy = P(x, y)
             o.append(f'<rect x="{cx - w/2:.1f}" y="{cy - h/2:.1f}" width="{w:.1f}" height="{h:.1f}" '
@@ -124,7 +124,7 @@ def build_table(ir, manifest, out: Path) -> None:
         L.append(f"| {k} | {UNPLACED.get(k, '—')} | **不做（范围外，非待办）** | cjh 2026-10-11 定：只做桌子 + 白板；靠墙/壁装件不入范围。**三层理由：影响小（判断，未单独做对照计算）/ 主观不想做 / 壁装能力现在也不够** |")
     L += ["", "## 房间与口径", "",
           f"- 房间：**{room.get('name')}**，{len(room.get('polygon') or [])} 点 / **97.665 m²** / 高 **4.0 m**（净高 4.0 覆盖了 config 默认的 2.8）",
-          f"- 灯位：**28**（线形 12 + 点灯 16），坐标与 IR 逐位一致",
+          "- 灯位：**28**（线形 12 + 点灯 16），坐标与 IR 逐位一致",
           "- 白板：模型侧用**库件**（`Flip Chart 白板 1`，位置 11.459, 1.850，rotZ −90）；计算几何为等效立板 → **不涉及「越墙 0.073 m」例外**",
           "- 数值口径：家具候选 22（解析器识别）→ **采用 13**（排除 9 件柜/架）", ""]
     out.write_text("\n".join(L), encoding="utf-8")
@@ -138,7 +138,8 @@ def main() -> int:
 
     p = core.run_parser(DXF, LUM, work / "ir.json", 4.0)
     if not p["ok"]:
-        print(json.dumps({"ok": False, "error": p["error"]}, ensure_ascii=False)); return 1
+        print(json.dumps({"ok": False, "error": p["error"]}, ensure_ascii=False))
+        return 1
     ir = json.loads(Path(p["ir_path"]).read_text(encoding="utf-8"))
     ins = core.make_inputs(p["ir_path"], work)
     manifest = json.loads(Path(ins["placement"]).read_text(encoding="utf-8")) if ins.get("placement") else None

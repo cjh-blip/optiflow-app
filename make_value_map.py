@@ -54,7 +54,8 @@ def main() -> int:
     for name, desc, tag, when in IMAGES:
         src = (SRC_EXTRA.get(name, EV)) / name
         if not src.exists():
-            rows.append((name, desc, tag, when, "缺 ✗")); continue
+            rows.append((name, desc, tag, when, "缺 ✗"))
+            continue
         shutil.copy2(src, img_dir / name)
         rows.append((name, desc, tag, when, f"{src.stat().st_size/1024:.0f} KB"))
 
@@ -67,7 +68,7 @@ def main() -> int:
             txt = page.get_text()
             m = rx.search(txt)
             if m:
-                line = next((l.strip() for l in txt.splitlines() if l.strip()), "")
+                line = next((ln.strip() for ln in txt.splitlines() if ln.strip()), "")
                 line = " ".join(txt[m.start():m.start() + 60].split())
                 hits.append((i, line))
             if len(hits) >= 3:
