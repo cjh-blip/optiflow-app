@@ -655,15 +655,60 @@ def build_stf(room_name, polygon, ceil_h, lamps, project_name="optiflow_plan", d
     return "\n".join(L) + "\n"
 
 
+def build_stf_rooms(rooms, project_name="optiflow_plan", date_str=None) -> str:
+    """多房间 STF：`NrRooms` 按实际房间数写，每房一段 `[ROOM.Rn]`。
+
+    rooms: `[{name, polygon(米制点), ceil_h, lamps}]`。调用方负责先排除家具伪空间。
+    2026-10-29 修正：之前 make_inputs 只取主房（room_of），半圆两室一厅的第二个房间
+    根本没进 DIALux（实测 room.stf 里 NrRooms=1）。STF 格式本身支持多房，是生成端丢了。
+    """
+    import datetime
+
+    n = len(rooms)
+    if n == 0:
+        raise ValueError("STF 至少要有一个房间")
+    L = ["[VERSION]", "STFF=1.0", "Progname=optiflow-core", "Progvers=0.1", "",
+         "[PROJECT]", f"Name={project_name}",
+         f"Date={date_str or datetime.date.today().isoformat()}",
+         "Planer=optiflow-core", "Description=", f"NrRooms={n}"]
+    L += [f"Room{i + 1}=ROOM.R{i + 1}" for i in range(n)]
+    L.append("")
+    for idx, room in enumerate(rooms, start=1):
+        name = room.get("name") or f"ROOM{idx}"
+        poly = room.get("polygon") or []
+        lamps = room.get("lamps") or []
+        ceil_h = room.get("ceil_h") or DEFAULT_CEIL_H
+        L += [f"[ROOM.R{idx}]", f"Name={name}", f"Description={name}",
+              f"Height={_f3(ceil_h)}", f"NrPoints={len(poly)}"]
+        L += [f"Point{i + 1}={_f3(p[0])} {_f3(p[1])} 0" for i, p in enumerate(poly)]
+        for i, r in enumerate(lamps):
+            linear = r.get("kind") == "linear"
+            shape = (f"RECT-{RECT_W_MM:.1f}x{RECT_H_MM:.1f}-{i}" if linear
+                     else f"CIRCLE-r{CIRCLE_R_CM}-{i}")
+            L += [f"Lum{i + 1}={shape}",
+                  f"Lum{i + 1}.Pos={_f3(r['x'])} {_f3(r['y'])} {_f3(r.get('z') or ceil_h)}",
+                  f"Lum{i + 1}.Rot=0 0 0"]
+        L += ["NrStruct=0", f"NrLums={len(lamps)}", "NrFurns=0", ""]
+    return "\n".join(L)
+
+
 def make_inputs(ir_path: str, out_dir: Path) -> dict:
     """出 STF + 家具模型 + 合并网格 + 落位计划（复用已验证的两个生成器）"""
     out_dir.mkdir(parents=True, exist_ok=True)
     ir = json.loads(Path(ir_path).read_text(encoding="utf-8"))
-    room = room_of(ir) or {}
-    stf = build_stf(room.get("name"), [(p[0], p[1]) for p in room.get("polygon") or []],
-                    (room.get("luminaires") or [{}])[0].get("z") or DEFAULT_CEIL_H,
-                    [{"kind": lum.get("kind"), "x": lum.get("x"), "y": lum.get("y"), "z": lum.get("z")}
-                     for lum in room.get("luminaires") or []])
+    # 全量房间（排除家具伪空间）：STF 要装下所有房间，不只主房
+    rooms_raw = [s for s in (ir.get("storeys") or [{}])[0].get("spaces") or []
+                 if not _is_furniture_space(s) and len(s.get("polygon") or []) >= 3]
+    if not rooms_raw:
+        rooms_raw = [room_of(ir) or {}]
+    stf = build_stf_rooms([
+        {"name": s.get("name"),
+         "polygon": [(p[0], p[1]) for p in s.get("polygon") or []],
+         "ceil_h": (s.get("luminaires") or [{}])[0].get("z") or DEFAULT_CEIL_H,
+         "lamps": [{"kind": lum.get("kind"), "x": lum.get("x"), "y": lum.get("y"),
+                    "z": lum.get("z")} for lum in s.get("luminaires") or []]}
+        for s in rooms_raw
+    ])
     stf_path = out_dir / "room.stf"
     stf_path.write_text(stf, encoding="utf-8")
 
