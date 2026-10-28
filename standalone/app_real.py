@@ -267,6 +267,37 @@ _reg(Command(
         Param("ids", "json", required=False, help="控件 id 逃生舱（键名同 ps1 参数）"),
     ),
 ))
+def _cmd_send_luminaire(*, luminaire: Any, count_x: Optional[int] = None,
+                        count_y: Optional[int] = None,
+                        cache_dir: Optional[str] = None) -> Dict[str, Any]:
+    """选好的灯具 → 取 IES → 进 DIALux 布灯（复用既有 place_luminaires，不开新 UIA 通道）。
+
+    只做三件事：校验入参、确保 IES 在本地、转调既有真机步骤。
+    下游失败（含「真机忙」）**原样上抛**，不得静默成成功。
+    """
+    if not isinstance(luminaire, dict):
+        raise ValueError(f"灯具记录应为字典（收到 {type(luminaire).__name__}）")
+    from optiflow.ies_fetch import ensure_ies
+
+    ies = ensure_ies(luminaire, cache_dir=cache_dir)
+    prototype = luminaire.get("luminaire") or luminaire.get("id")
+    return _cmd_place_luminaires(ies=str(ies), prototype_name=prototype,
+                                 count_x=count_x, count_y=count_y)
+
+
+_reg(Command(
+    id="dialux.real.send_luminaire", handler=_cmd_send_luminaire, group="dialux.real",
+    description=("真机：选好的灯具 → 取 IES（本地优先、在线兜底）→ 进 DIALux 布灯；"
+                 "独占前台，同一时刻只允许一个真机调用"),
+    returns="{steps, ies, state, evidence}",
+    params=(
+        Param("luminaire", "json", help="灯具记录（含 file / download_url / luminaire 名）"),
+        Param("count_x", "int", required=False, help="横向件数（缺省沿用 DIALux 自动排布）"),
+        Param("count_y", "int", required=False, help="纵向件数"),
+        Param("cache_dir", "path", required=False,
+              help="IES 缓存目录（缺省查 GUANGSHU_IES_DIR 或当前目录 ies/）"),
+    ),
+))
 _reg(Command(
     id="dialux.real.export_report", handler=_cmd_export_report, group="dialux.real",
     description="真机：DIALux 报表打印到 PDF（report.ps1 骨架，首跑用 ids 钉控件 id）＋离线段提文本层",

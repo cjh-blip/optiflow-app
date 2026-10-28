@@ -61,7 +61,14 @@ def _sample_ir():
 def test_shell_shape_compatible_with_existing_readers(core):
     """① 形状：ok/room/furniture/luminaires/checks 四块＋键名与既有读取方逐键对上。"""
     r = core.summarize(_sample_ir())
-    assert set(r) == {"ok", "room", "furniture", "luminaires", "checks"}
+    # 2026-10-29 D1：新增 room_count/rooms/area_total_m2（摘要首行「房间数 N 间（合计 X m²）」！
+    # 与「读到房间 / 面积为正」两条检查同源＝plan_summary 的 rooms；既有五块一个键都没动。
+    assert set(r) == {"ok", "room", "furniture", "luminaires", "checks",
+                      "room_count", "rooms", "area_total_m2"}
+    assert r["room_count"] == len(r["rooms"]) >= 1
+    assert all(set(x) == {"name", "vertices", "area_m2"} for x in r["rooms"])
+    # 合计在平台侧 round(...,2)，主房面积 round(...,3)：允许四舍五入差（不是口径差）
+    assert r["area_total_m2"] >= r["room"]["area_m2"] - 0.01
     assert set(r["room"]) == {"name", "points", "area_m2", "bbox_m", "ceiling_h_m"}
     assert set(r["furniture"]) == {"count", "adopted", "excluded", "excluded_ids", "names"}
     assert set(r["luminaires"]) == {"total", "linear", "point"}
