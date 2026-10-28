@@ -182,6 +182,17 @@ _reg(Command(
     ),
 ))
 _reg(Command(
+    id="dialux.one_shot", handler=_cmd_one_shot, group="dialux",
+    description="一条龙：解析 → 核对图 → DIALux 输入（三步串行，任一步失败即抛）",
+    returns="{summary, ir_path, overlay, inputs, state, evidence}",
+    params=(
+        Param("dxf", "path", help="房间布局图 DXF 绝对路径"),
+        Param("work", "path", help="工作目录绝对路径（产物落这里）"),
+        Param("dxf_lum", "path", required=False, help="灯具布置图 DXF（可空）"),
+        Param("ceil_h", "float", required=False, help="净高（米）"),
+    ),
+))
+_reg(Command(
     id="lamp.pick", handler=_cmd_lamp_pick, group="lamp",
     description="按房间面积与目标照度粗估灯具数量（灯库必带 IES；只给起点，不替代 DIALux 计算）",
     returns="{ok, luminaires[{room_id, sku, flux, ugr, ies_path, count}], library}",
