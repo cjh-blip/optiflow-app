@@ -289,6 +289,32 @@ def ensure_python() -> None:
 
 
 REPO = _resolve_repo()
+
+
+def set_repo(path) -> Path:
+    """运行期改解析器仓库：写 GUANGSHU_REPO → 重跑三级回退 → 重绑模块级 REPO。
+
+    **为什么要有它**：`REPO` 在 import 时就定死了，壳在 import 之后才拿到用户填的路径
+    （GUI 的「解析器仓库」一行），只改环境变量对已经绑好的全局名无效。这里把三件事
+    一次做完，下游 `run_parser` / `run_real` / `child_env` 读的都是新值，**不必重启**。
+
+    判据与 `_resolve_repo` 同一套（该目录下有 `src/main.py`）；不合格抛 ValueError，
+    由壳侧就地显示人话（不甩栈、不把整个窗口拖下水）。返回重绑后的路径。
+    """
+    global REPO
+    raw = str(path or "").strip().strip('"')
+    if not raw:
+        raise ValueError("解析器仓库路径为空（要指向含 src/main.py 的仓库根）")
+    p = Path(raw).expanduser()
+    if not p.is_dir():
+        raise ValueError(f"目录不存在：{p}")
+    if not (p / "src" / "main.py").is_file():
+        raise ValueError(f"不像解析器仓库（缺 src/main.py）：{p}")
+    os.environ["GUANGSHU_REPO"] = str(p)
+    REPO = _resolve_repo()
+    return REPO
+
+
 CONFIG = TOOLS / "parse_config.json"
 DEFAULT_CEIL_H = 4.0
 PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
@@ -522,6 +548,11 @@ def room_of(ir: dict) -> dict | None:
             return s
     if not spaces:
         return None
+    # 没有灯位时：先排除家具伪空间，再按面积最大选主房。
+    # 旧口径是「全部 space 里顶点最多」——弧形房（一圈采样点）会压过面积更大的矩形房。
+    # 几何口径的唯一实现在 `optiflow.geometry`；**不要**从 `optiflow.plan_summary` 导
+    # `polygon_area`，它只是在函数内局部导入，模块顶层并不导出（2026-10-28 实测 ImportError，
+    # 那样会静默退回顶点数，主房判据看起来改了实际没生效）。
     try:
         _ensure_optiflow_summary()
         from optiflow.geometry import polygon_area
@@ -530,7 +561,8 @@ def room_of(ir: dict) -> dict | None:
     real = [s for s in spaces if not _is_furniture_space(s)]
     pool = real or spaces
     return max(pool, key=lambda s: (polygon_area(s.get("polygon") or []),
-                                    len(s.get("polygon") or [])))
+                                    len(s.get("polygon") or [])),
+               default=None)
 
 
 def _ensure_optiflow_summary() -> None:
@@ -569,6 +601,12 @@ def summarize(ir: dict) -> dict:
     f = s["furniture"]
     return {
         "ok": all(c["passed"] for c in s["checks"]),
+        # 全体房间与合计面积：与「读到房间 / 面积为正」两条检查同一数据源（平台 rooms/room_count），
+        # 界面摘要第一行直接读这里——**不在壳里再算一遍几何**。
+        "room_count": s["room_count"],
+        "rooms": [{"name": r["name"], "vertices": r["vertices"], "area_m2": r["area_m2"]}
+                  for r in s["rooms"]],
+        "area_total_m2": s["area_total_m2"],
         "room": {"name": m["name"], "points": m["points"], "area_m2": m["area_m2"],
                  "bbox_m": m["bbox_m"], "ceiling_h_m": m["ceiling_h_m"]},
         "furniture": {k: f[k] for k in ("count", "adopted", "excluded", "excluded_ids", "names")},
