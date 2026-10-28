@@ -1,0 +1,21 @@
+{
+  "version": "test-fixture-v1",
+  "items": [
+    {
+      "sku": "TEST-PANEL-36W",
+      "name": "测试面板灯 36W",
+      "flux_lm": 3600,
+      "watt": 36,
+      "ugr": 19,
+      "ies": "ies/panel_36w.ies"
+    },
+    {
+      "sku": "TEST-DOWN-12W",
+      "name": "测试筒灯 12W",
+      "flux_lm": 900,
+      "watt": 12,
+      "ugr": 22,
+      "ies": "ies/down_12w.ies"
+    }
+  ]
+}

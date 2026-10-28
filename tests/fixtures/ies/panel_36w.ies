@@ -1,0 +1,11 @@
+IESNA:LM-63-2002
+[TEST] Guangshu fixture panel 36W
+[MANUFAC] Test Fixture
+[LUMCAT] TEST-PANEL-36W
+[LUMINAIRE] 600x600 recessed panel, 3600 lm
+TILT=NONE
+1 3600 1 1 1 1 2 0 0 0
+1.0 1.0 36.0
+0 0 90
+0 90
+1.0 1.0 1.0

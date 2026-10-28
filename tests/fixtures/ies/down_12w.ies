@@ -1,0 +1,11 @@
+IESNA:LM-63-2002
+[TEST] Guangshu fixture downlight 12W
+[MANUFAC] Test Fixture
+[LUMCAT] TEST-DOWN-12W
+[LUMINAIRE] 4-inch downlight, 900 lm
+TILT=NONE
+1 900 1 1 1 1 2 0 0 0
+1.0 1.0 12.0
+0 0 90
+0 90
+1.0 1.0 1.0
