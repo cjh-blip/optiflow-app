@@ -501,12 +501,36 @@ def run_parser(dxf: str, dxf_lum: str | None, out_json: Path, ceil_h: float = DE
 # 几何口径已收进 `optiflow.plan_summary`（polygon_area 不再留第二份）
 
 
+def _is_furniture_space(s: dict) -> bool:
+    """家具伪空间：环来的家具 name 前缀「家具_」，块引用来的 id 前缀 INSERT_/furniture_。
+    主房不能选它们（与平台 `plan_summary._is_furniture_space` 一字不改地一致）。"""
+    name = str(s.get("name") or "")
+    sid = str(s.get("id") or "")
+    return name.startswith("家具_") or sid.startswith(("INSERT_", "furniture_"))
+
+
 def room_of(ir: dict) -> dict | None:
+    """单主房：先挑有灯位的 space；没有则先排除家具伪空间、再按面积最大选（面积同则比顶点数）。
+
+    2026-10-28 变更（原口径「顶点最多」）：半圆两室一厅的主房会被选成 6.24 m² 的半圆房
+    （18 个采样点压过 16.00 m² 的矩形房），界面看着像另一间房丢了；无灯位时还会挑中
+    22 点的家具伪空间。与平台 `plan_summary._main_room` 同口径。
+    几何口径延迟导入平台，不复制第二份；平台不可用时退回顶点数（不挡在一龙头）。"""
     spaces = (ir.get("storeys") or [{}])[0].get("spaces") or []
     for s in spaces:
         if s.get("luminaires"):
             return s
-    return max(spaces, key=lambda s: len(s.get("polygon") or []), default=None)
+    if not spaces:
+        return None
+    try:
+        _ensure_optiflow_summary()
+        from optiflow.geometry import polygon_area
+    except Exception:  # noqa: BLE001 - 只兜导入失败：平台不可用时退回顶点数，不挡在一龙头上
+        return max(spaces, key=lambda s: len(s.get("polygon") or []), default=None)
+    real = [s for s in spaces if not _is_furniture_space(s)]
+    pool = real or spaces
+    return max(pool, key=lambda s: (polygon_area(s.get("polygon") or []),
+                                    len(s.get("polygon") or [])))
 
 
 def _ensure_optiflow_summary() -> None:
