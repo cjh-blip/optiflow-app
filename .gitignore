@@ -13,3 +13,10 @@ _启动光枢.bat
 Guangshu/.cache/
 trials/
 .hana/
+
+# WebView2 桌面壳（Rust）：构建产物与调试留痕不入库
+/shell/target/
+/shell/*.out.txt
+/shell/*.err.txt
+/shell/shot.png
+/shell/shot.py

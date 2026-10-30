@@ -406,7 +406,8 @@ def main() -> int:
         return _run_tk()
 
     # ① 已经有一个在跑？那就用它，自己不重复起（避免两个实例抢同一端口）
-    for p in range(a.port, a.port + 6):
+    #    --port 0 = 由系统分配，没有"固定端口上的旧实例"可找，跳过探测
+    for p in ([] if a.port == 0 else range(a.port, a.port + 6)):
         if existing_instance(p):
             u = f"http://127.0.0.1:{p}/"
             print(f"已有「光枢」在 {u} 运行——直接用它，这个窗口可以关掉。", flush=True)
@@ -416,11 +417,13 @@ def main() -> int:
                 print(f"浏览器没自动打开的话，手动访问：{u}", flush=True)
             return 0
 
-    # ② 没有的话：绑定（端口被别的程序占就往下试）
+    # ② 没有的话：绑定（端口被别的程序占就往下试；--port 0 交给系统挑，永不撞）
     srv, port, last_err = None, None, None
-    for p in range(a.port, a.port + 6):
+    ports = [0] if a.port == 0 else range(a.port, a.port + 6)
+    for p in ports:
         try:
-            srv, port = Srv(("127.0.0.1", p), Handler), p
+            srv = Srv(("127.0.0.1", p), Handler)
+            port = srv.server_address[1]                  # 绑 0 时回读系统真正给的端口
             break
         except OSError as e:
             last_err = e

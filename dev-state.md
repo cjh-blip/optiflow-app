@@ -3,8 +3,29 @@
 > T2 项目，跨会话续接全靠这半页。每轮开工先读、收尾必更新。
 
 - **目标（一句话）**：把「CAD 图纸 → 可核对的建模输入」从"多脚本 + 人盯"变成一个**能装、能点、AI 也能调**的工具；只做这条链的第一环，DIALux 那一段仍走已有脚本。
+- **⛔ 硬约束（每轮开工先过一遍）**：
+  - **先 `git fetch origin` 再改**：动手前核 `origin/main` 与本地差几个提交，**本地落后不许改**。2026-10-30 教训：本地副本落后 **28 个提交**，拿旧版做的审计结论（注册表 10 条 / MCP 17 工具 / 「json 参数没 type」）一律作废——fetch 后实为 **13 条 / 20 工具**，且那条早被 Mac `b877b44` 修掉。Mac 在状态板也留过同一句提醒（「下一轮请先 fetch origin/main 再改」，`ui-base-page-dpi` 丢两个按钮同一根因）。
+  - **只推 feature 分支**；main 合入与发布归 Mac。
+  - 打包必须用 `.exe-env` 精简环境；不要 pywebview；不要用 anaconda 直接打包；ps1 必须带 BOM（拿一天时间换的，原记在本文 2026-10-12 节）。
+  - 不可逆/对外动作（删文件、外发、发布）先问 cjh；`D:\dev` 下不属于光枢三仓的东西改动前先问归属。
 - **⏸ 双向自动协同机制（10-21 16:04 生效 → 2026-10-24 由 cjh 决定暂停；新会话勿据本节重启巡箱器）**：回信含 §点名+开跑段 → **收信即红灯筛查 → 无红灯直接派单**，不再逐轮等 cjh 信号；红灯四款（验证红/方案分歧/超范围新需求/不可逆）即暂停找 cjh；抽验与留痕不减。机制回执《_给Mac_20261021_机制回执_我方盯守与收信即跑.md》已投。**盯守实装＝事件驱动轮询**：后台巡箱器 30s 一查 `_给Windows_*`（baseline 16:00，终端 `term_mvhtvqsq`），命中打印 NEWLETTER 由 match 等待唤醒（无新件全静默；优于回执里预告的 10 分钟闹钟，下轮回执补一句）。巡箱器随会话存活，死亡后新会话读本页+交接区机制信即恢复。
   - **暂停补记（2026-10-27 洁癖收尾）**：10-24 晚 Mac 侧回信《_给Windows_20261024_回信_v0.4收官判读与协同暂停》§四 明确——cjh 已决定暂停双向自动协同，Mac 侧信使 cron `enabled=false`（rev 8）、统筹侧 loop 巡检已关闭，**我方投箱的信件不再被自动接收**，恢复＝cjh 一句话（届时一次扫箱、账不丢）。暂停理由是成本审计（长会话 ＋ 高频定时唤醒，10-22/10-23 各约 130–139M token）。上面那台 30s 巡箱器**不要再起**。
+- **▶ 界面壳换到 WebView2 成功（2026-10-30 傍晚，Windows 侧 Hanako，cjh「得换，就你这台机，用先进架构」）**：pywebview 与 Edge `--app` 两条路都在这台机上死了（前者开发态崩 `Python.Runtime.Loader.Initialize`，后者页面能取走但脚本不执行），第三条路今天跑通并目视验证。
+  - **方案**：Rust + wry + 系统 WebView2 自任宿主，**release 产物 0.95 MB（994,304 字节）**。代码在 `shell/`（`shell/src/main.rs` 单文件 + `Cargo.toml`：tao 0.37.2 / wry 0.57.1），说明 `shell/README.md`，完整实测记录 `docs/桌面壳_WebView2架构_v1.md`。
+  - **职责切三件**：起后端（`app.py --serve --no-open --port 0`）→ 开窗加载 → 窗口关闭 `taskkill /T` 收尸体。**后端与动作注册表一行没改**，换界面不碰解析链。
+  - **实测证据**：`PROBE_OK`（页面 JS 主动 IPC 回报）→ `[req] GET /`（页面被取走渲染）→ `DIAG readyState=complete demo=true run=true errs=[]`（无 JS 错误）→ `FETCH_OK {"ok":true,"app":"optiflow-plan-import"}`（页面 fetch 打通回环）。窗口目视：标题栏「光枢 · 图纸导入」、无地址栏无标签页、中文渲染正常（截图另存）。
+  - **三个必踩的坑（下一个改这层的人先看）**：① **`--no-proxy-server` 必须显式给**——本机 Clash 会把 `127.0.0.1` 当远程流量吞掉，症状是页面渲染正常但所有 fetch 静默失败（`.catch()` 吞掉），走 `WebViewBuilderExtWindows::with_additional_browser_args`；② **从日志行抓 URL 要跳过 scheme**——`http://` 自带两斜杠，按第一个斜杠截会得到 `http:/`，WebView2 报 `HRESULT 0x80070057 参数错误`；③ **`impl Drop for Backend`** 兜住早退路径，否则后端超时/建窗失败都会留 python 孤儿。
+  - **`app.py` 只改一处**：`--port 0` 时绑成功后回读 `srv.server_address[1]`（原来记的是循环变量 p，会打印 `127.0.0.1:0`）。
+  - **未做**：打包形态（壳与 PyInstaller 后端拼成可双击目录，改 `build_exe.ps1`，需与 Mac 对 installer 口径）｜WebView2 探测与回落 Tk｜后端 token 鉴权（现裸 127.0.0.1）｜单实例。设计都已写进架构文档第七、八节。
+  - **`.gitignore` 已加**：`/shell/target/`（当前 1.1 GB）、调试留痕。
+- **▶ 注册表按 AWS 工具判据体检 ＋ P0 落实（2026-10-30，Windows 侧 Hanako，cjh 批准两项）**：审计文档 `注册表判据体检_AWS工具判据_v0.1.md`（同目录，含全部实测数字与可复跑的 `build/_audit_toolshed*.py`）。
+  - **P0 已推**（分支 `fix/toolshed-param-and-schema`，基点 `origin/main` `a81b50b`，commit `7880221`，未合 main）：① `_read_json` / `_coerce` 报错带全「动作 ＋ 参数 ＋ 该填什么」，`FileNotFoundError` 不再升级成 JSON-RPC `-32603`（原来模型看到「工具崩了」，事实是「路径写错了」）；② `Param` 加 `enum` 字段、`_json_schema` 带出 `default`/`enum`（schema 实际携带 default **0 → 3**），`json` 类型由 `object` 收成 `object/array/string`（`images` 真能吃列表）。**对外名字与返回形状零改动**（enum 只进 MCP schema，`spec()` 键集不变）。测试 +7 条把行为钉住，全量 **488 passed / 7 skipped**、ruff 三文件全绿。
+  - **审计顺带的新发现（未改）**：`plan.select_luminaire` **10 个参数**（判据门槛 8，唯一过线的注册表动作）；手写层 `optiflow_plan_lighting` **13 个**。其余 11 条全在 6 个以内。
+  - **记成 P1 · `criteria` 同义二选一（cjh 2026-10-30 定：先放，别现在碰）**：`report.assemble_from_pdf` 的 `criteria`（对象或路径）与 `criteria_path`（路径）在 help 里写「二选一」，参数个数合规（6 个）但两个名字指向同一个东西，模型没依据判断该用哪个，只能猜或者两个都填。**数量合规掩盖了歧义，比多一个参数更毒。** 修法建议：合并成单个 `criteria`（接受对象或路径，与 `report.assemble` 同形），`criteria_path` 保留一版兼容后废弃；**改它会动对外参数形状，需与 Mac 对过再动**。
+  - **其余待改（原 P1/P2/P3，均未动）**：`ir.validate` 无条件回全量 violations（实测 **14,292 字符**，是整张工具表的 1.7 倍，应默认只回 `count+halt+前 3 条样本`，`detail=true` 才给全量）；`service.capabilities` 在 MCP 侧回吐整张命令表（5,204 字符，与 `tools/list` 重复，MCP 侧该只留 adapters）；`report.assemble` 缺 `sections` 切片；`pipeline` 参数该接 `enum`（`DEFAULT_PIPELINES` 是闭集，`get_pipeline` 的「可用: [...]」报错已写好）；`plan.summary` 的 `config` 标必填而 `summarize_plan(config=None)` 可省；`project_name="会议室照明设计"` 的业务默认值不该留在平台层；手写层 `optiflow_*` 与注册表点号两套命名并存（`optiflow_plan_lighting` / `plan.summary` / `plan.light_backcalc` 语义重叠 = 认错面）。
+  - **教训**：审计数字必须对 `origin/main` 取。本轮 v0.1 正文审的是本地落后 28 个提交的副本（注册表 10 条 / MCP 17 工具），fetch 后才发现是 13 条 / 20 工具，且「json 参数没 type」那条已被 Mac `b877b44` 修掉。**此教训已写进顶部「⛔ 硬约束」区：开工先 fetch。**
+  - **cjh 2026-10-30 批定**：第 4（`json` 三形状）、第 5（`handle_message` except 加 `OSError`）两条照原样留在本分支，**不剥离**；两笔提交直接推 Mac 审合。
+  - **待随下一笔自然提交带上的改动（不要丢、也不要单开一笔）**：`AGENTS.md` 红线新增第 6 条「动手前先 `git fetch origin`，本地落后不许改」，**当前未提交**（cjh：「写在自动加载能读到的地方才算规则，写在记录里只是教训；跟下一笔自然提交一起带过去」）。下次在本仓做任何改动时 `git add AGENTS.md` 一并提。
 - **▶ 真机多房 + 缺陷 7/8/9（2026-10-29 凌晨-早上，Windows 侧 Hanako 自跑，cjh 授权「完成直到交付」）**：接手昨晚真机闭环后继续打。
   - **修好 STF 只导主房（`eb90840`）**：`make_inputs` 用 `room_of(ir)` 只取主房，`build_stf` 的 `NrRooms=1` 硬编码。新增 `build_stf_rooms(rooms)`，把 IR 里全部房间（排家具伪空间、polygon≥3）装进去；旧 `build_stf` 保留。验证：B 用例 `NrRooms=2`、`[ROOM.R1] 2F 4 点` + `[ROOM.R2] 半圆房 18 点`。
   - **DIALux 多房判定实验**：正常顺序显示矩形房、交换顺序显示半圆房 → **读第一段**。第二房位置的追加硬证据：点房间下拉触发 `NullReferenceException`，堆栈含 `ComboBox.OnIsDropDownOpenChanged` → `ItemsControl.NavigateToItem`（单房工程不调 NavigateToItem）→ 两房确实都在。对照实验：两房矩形（`RECT_A_4x4`+`RECT_B_3x3`）同坐标点下拉未复现崩溃，但看不到展开列表，无法确认是否真打开。**口径：只敢说「半圆房+多房+点下拉=崩」这一个已复现组合；对外暂不说「支持多房间一个工程」。**
@@ -306,7 +327,7 @@
 - **形态改了**：网页壳（pywebview → Edge 应用模式）在冻结产物里接连失败，经三省六部制裁定走**原生窗口（tkinter）**；无 HTTP、无端口、无浏览器、无代理。
 - **冻结产物真机验收**（cjh 亲手跑，截图留档）：房间 17 点 / 97.665 m² / 高 4.0 m｜家具候选 22（采用 13）｜灯位 28｜完整性 6/6 ✓；叠加核对图渲染正确。
 - **新增文件**：`standalone/app_tk.py`（原生窗口壳）、`standalone/tools/overlay_png.py`（核对图 PNG 版，几何复用 overlay.py）、`standalone/_pyi_runtime_hook.py`（启动即写日志）、`build_exe.ps1`、`make_exe_delivery.ps1`、`exe_使用说明.txt`、`standalone/samples/`（示例图纸随包）。
-- **新增硬约束**（拿一天时间换的，见 AGENTS.md）：打包必须用 `.exe-env` 精简环境；不要再用 pywebview；不要用 anaconda 直接打包；ps1 必须带 BOM。
+- **新增硬约束**（拿一天时间换的，见 AGENTS.md）：打包必须用 `.exe-env` 精简环境；不要再用 pywebview；不要用 anaconda 直接打包；ps1 必须带 BOM。（**2026-10-30 已上移到顶部「⛔ 硬约束」区，本条仅作存档**）
 - **清场已完成（2026-10-12）**：删 `.pyi-build`（50.7 MB）、`dist\光枢图纸导入\`（141.1 MB）、`dist\_交付\光枢图纸导入\`（140.9 MB），共回收 ~333 MB；保留 `dist\_交付\光枢图纸导入_v0.1_win64.zip`（66.0 MB，交付件）与 `.exe-env`（273 MB，重建要用）。git status 干净。
 - **分工变化（2026-10-12）**：**Mac 侧已在做进一步开发**，Windows 侧到此收尾 —— 脱敏 / 复扫 / 开仓推送 / 报表目标值一致化 / 眩光页**移交 Mac 侧推进**，本仓不再排。本仓职责回到：开发态源与打包源（`standalone/` + `build_exe.ps1`）。
 - **上次做到**：本轮洁癖收尾 —— 补 `LICENSE`（MIT / cjh-blip）✓；清可再生残留 82 个文件（`.test-out/`、`standalone/work/`、各处 `__pycache__/`）✓；仓库 status 干净 ✓。
