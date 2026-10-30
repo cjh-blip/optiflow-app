@@ -1,8 +1,23 @@
 # 光枢 MCP 判断切分设计 v0.1
 
-> 2026-10-28 · Windows 侧（Hanako）· 状态：**设计稿，未动代码**
+> 2026-10-28 · Windows 侧（Hanako）· 状态：**设计稿，判断逻辑零改动**
 > 起因：cjh「有些判断用脚本不太可靠」→ 先盘点判断、再定哪些切成 MCP 工具。
-> 本文所有现状数字均在 2026-10-28 实测，不引旧记录。
+> 本文现状数字均为 2026-10-28 实测，不引旧记录。
+
+## 勘误与时效（2026-10-28 晚 · 洁癖收尾）
+
+初稿当天平台侧与壳侧继续在动，本稿引用的现状数字已有两轮变化。**现役数字已就地改对，历史值只留本节，正文不再保留过期说法。** 设计判断本身（四类根因、三层切法、判定记录形状、红线）一处未改，仍然成立。
+
+| 项 | 初稿（10-28 白天） | 现役（10-28 晚复核） | 处置 |
+|---|---|---|---|
+| MCP 工具数 | 17（7 手写 + 10 动作） | **32（7 手写 + 25 动作）** | 正文改现役值 |
+| 平台动作 `COMMANDS` | 10 | **13**（新增 `plan.route_intent` / `plan.select_luminaire` / `furniture.from_ir`） | 正文改现役值 |
+| 缺口 G1 壳侧动作缺席 | 缺席 | **已关闭**：`mcp.py` 已 import `app_commands` / `app_real`（带回退），实测壳侧 4 + 真机 6 全在列 | 缺口表改「已关闭」 |
+| 缺口 G2 json 参数无 type | 空 schema | **已关闭**：`type_map` 已含 `"json": ["object", "array", "string"]`，并补发默认值与枚举 | 缺口表改「已关闭」 |
+| 缺口 G3 只有 text、无 outputSchema | 未支持 | **仍开**：`PROTOCOL_VERSION` 还是 `2024-11-05` | 保持待办 |
+| 本稿提交状态 | 「没有提交」 | **已入库** `9b9f5de`（`feat/webview2-shell` 分支，尚未进 main） | 第九节已更正 |
+
+另：初稿的规模数字当天全部变了（`report.py` 612→680 行、`parser/dxf.py` 30.7 KB→47.6 KB、`core.py` 720→928 行），已一并更新为实测值。**规模数字只作判断密度参考，不作验收依据**，下次接手请重新量。
 
 ---
 
@@ -10,9 +25,9 @@
 
 三件事，按重要性排：
 
-1. **光枢已经有 MCP server 了**，`standalone/optiflow_repo/src/optiflow/mcp.py`（15.2 KB），stdio 传输，`initialize / ping / tools/list / tools/call` 全实现，实测 `--self-check` 出 **17 个工具**（7 个人写 + 10 个从动作注册表自动生成）。协议处理（`handle_message`）与传输（`serve_stdio`）分离，是干净的写法。
+1. **光枢已经有 MCP server 了**，`standalone/optiflow_repo/src/optiflow/mcp.py`（19.4 KB / 431 行），stdio 传输，`initialize / ping / tools/list / tools/call` 全实现，实测 `--self-check` 出 **32 个工具**（7 个人写 + 25 个从动作注册表自动生成）。协议处理（`handle_message`）与传输（`serve_stdio`）分离，是干净的写法。
 2. **缺口不在「有没有」，在「露出来的是不是真判断」**。现在 MCP 露出来的是**动作**（跑一遍，给结果），不是**判断**（为什么这么判）。而 cjh 说的不可靠，全部发生在判断层，不在动作层。
-3. **壳侧 9 个真机动作根本不在 MCP 里**。`mcp.py` 的 `main()` 只 `build_default_service()`，没 import `app_commands` / `app_real`，所以 `dialux.parse`、`dialux.real.*` 这些一个都调不到。这是实测结论，不是推测。
+3. **壳侧真机动作已经接进来了**。初稿当时还没有（`main()` 只 `build_default_service()`，`dialux.*` 一个都调不到）；当晚已经补上：`mcp.py` 会尝试 import `app_commands` / `app_real`，缺平台时降级不炸，实测壳侧 4 个 + 真机 6 个全在工具表里。这一条从「缺口」变成了「已关闭」，小标题留在下文当时间线读。
 
 所以这份文档的重点不是「怎么加 MCP」，是「**怎么让判断开口说话**」。MCP 只是那层让判断能被单独问、单独测、单独信的接口。
 
@@ -24,42 +39,44 @@
 
 ```
 $env:PYTHONPATH="standalone\optiflow_repo\src"
-python -m optiflow.mcp --self-check     # 17 行输出
+python -m optiflow.mcp --self-check     # 32 行输出（2026-10-28 晚复核）
 ```
 
-17 个工具分两类：
+32 个工具分四类：
 
 | 类别 | 数量 | 来源 | 内容 |
 |---|---|---|---|
 | 手写平台工具 | 7 | `TOOLS` 常量 | `optiflow_capabilities` / `_pipelines` / `_plan_lighting` / `_submit` / `_job_status` / `_job_result` / `_job_cancel` |
-| 注册表动作（自动生成） | 10 | `for _cid, _cmd in sorted(_REGISTRY.items())` | `ir.validate` / `plan.light_backcalc` / `plan.summary` / `report.assemble` / `report.assemble_from_pdf` / `report.metrics` / `report.render_docx` / `service.capabilities` / `service.import_dxf` / `service.import_dxf_b64` |
+| 平台动作（自动生成） | 13 | `for _cid, _cmd in sorted(_REGISTRY.items())` | `furniture.from_ir` / `ir.validate` / `plan.light_backcalc` / `plan.route_intent` / `plan.select_luminaire` / `plan.summary` / `report.assemble` / `report.assemble_from_pdf` / `report.metrics` / `report.render_docx` / `service.capabilities` / `service.import_dxf` / `service.import_dxf_b64` |
+| 壳侧动作（自动生成） | 10 | `app_commands` 4 + `app_real` 6，由 `mcp.py` import 触发登记 | `dialux.parse` / `dialux.overlay` / `dialux.inputs` / `dialux.one_shot` / `dialux.real.import_stf` / `dialux.real.place_luminaires` / `dialux.real.place_furniture` / `dialux.real.send_luminaire` / `dialux.real.ugr` / `dialux.real.export_report` |
+| 灯具动作（自动生成） | 2 | 同注册表 | `lamp.pick` / `lamp.send` |
 
-自动生成这段是全仓最值得夸的设计：动作表（`commands.py` 的 `COMMANDS`）已经是声明，MCP 工具列表从它生成而不是手抄第二份，两份不会漂。**这条路要保留并沿着走**。
+自动生成这段是全仓最值得夸的设计：动作表（`commands.py` 的 `COMMANDS`）已经是声明，MCP 工具列表从它生成而不是手抄第二份，两份不会漂。**这条路要保留并沿着走**。壳侧那 10 个也是同一份声明的延伸，零手写。
 
-### 2.2 已实测的三条缺口
+### 2.2 缺口表（10-28 晚复核：两条已关闭）
 
-| # | 缺口 | 证据 | 后果 |
+| # | 缺口 | 状态与证据 | 后果 |
 |---|---|---|---|
-| G1 | **真机动作缺席** | `--self-check` 17 行里无一个 `dialux.*` | AI 调不到解析、核对图、真机五步。而这几个恰好是判断最密集的地方 |
-| G2 | **`json` 类型无 schema 映射** | `_json_schema` 的 `type_map` 只到 `bool`，`Param.type` 却支持 `json`（`commands.py` L36 注释写明） | 带 json 参数的动作，在 AI 眼里那个参数是个空盒子（`{}`），不知道塞什么，只能猜 |
-| G3 | **返回值只有 text** | `_text_result` 把整个 payload `json.dumps` 成一段字符串 | AI 拿到的是「读一段 JSON 文本」而不是结构化字段；`outputSchema` / `structuredContent`（MCP 2025-06-18 起）没用上。协议版本仍写 `2024-11-05` |
+| G1 | ~~真机动作缺席~~ | ✅ **已关闭**：`mcp.py` 已 import `app_commands` / `app_real`（带 try 降级），实测 `dialux.*` 10 条全在工具表 | 已解除：AI 能调到解析、核对图、真机六步 |
+| G2 | ~~`json` 类型无 schema 映射~~ | ✅ **已关闭**：`type_map` 含 `"json": ["object", "array", "string"]`，并补发默认值与枚举 | 已解除：带 json 参数的动作不再是空盒子 |
+| G3 | **返回值只有 text** | ⏳ 仍开：`_text_result` 把整个 payload `json.dumps` 成一段字符串，`PROTOCOL_VERSION` 仍是 `2024-11-05` | AI 拿到的是「读一段 JSON 文本」而不是结构化字段；`outputSchema` / `structuredContent`（MCP 2025-06-18 起）没用上 |
 
-三条都是小改，G1 尤其便宜。
+G1 / G2 两条属于小改，当晚就做完了。G3 不急，它影响的是消费体验不是正确性。
 
 ### 2.3 判断逻辑的分布（这才是重点）
 
 判断不在一个地方，散在**六个平面**：
 
-| 平面 | 位置 | 规模 | 判断密度 |
+| 平面 | 位置 | 规模（10-28 晚实测） | 判断密度 |
 |---|---|---|---|
-| P1 解析 | `parser/dxf.py` | 30.7 KB | 高：单位、闭合、墙环、面积门槛、长宽比 |
+| P1 解析 | `parser/dxf.py` | 47.6 KB / 1011 行 | 高：单位、闭合、墙环、面积门槛、长宽比 |
 | P2 IR 校验 | `validator/__init__.py` | 326 行 / 8 条规则 | 全判断 |
-| P3 摘要口径 | `plan_summary.py` | 306 行 | 高：主房、家具双口径、净高 |
-| P4 结果抽取 | `adapters/dialux/report.py` | 612 行 | 极高：正则 + 表格还原 + 面板识别 |
+| P3 摘要口径 | `plan_summary.py` | 361 行 | 高：主房、家具双口径、净高 |
+| P4 结果抽取 | `adapters/dialux/report.py` | 680 行 | 极高：正则 + 表格还原 + 面板识别 |
 | P5 选型反推 | `light_selection.py` + `lamp_library.py` | 86 + 60 行 | 中 |
 | P6 判据合规 | `criteria/*.json` + 壳侧判据表 | 2 份 JSON | 全判断，**且是唯一已经做对的** |
-| P7 流程有效性 | `core.py` + `service.py` | 720 + 18 KB | 分散但致命（缺陷 4 出在这） |
-| P8 交互 | `app_tk.py` | 52.4 KB | 参数校验、数据来源判断 |
+| P7 流程有效性 | `core.py` + `service.py` | 928 行 + 18 KB | 分散但致命（缺陷 4 出在这） |
+| P8 交互 | `app_tk.py` | 70.8 KB / 1400 行 | 参数校验、数据来源判断 |
 
 ---
 
@@ -222,13 +239,13 @@ MCP 在这里的作用是把 schema 从建议变成强制：**tool 必须有输�
 
 这块已经是全仓最好的判断，MCP 化只是给它一个签名。它的 `usage_rules` 四条应当被抄到所有其他判断的 description 里，尤其是「未取证项不得进入合规结论」。
 
-#### 第三层 · 固化动作（已有，补齐）
+#### 第三层 · 固化动作（已有，两条缺口已关闭，一条仍开）
 
-现有 17 个工具全部保留。补三处：
+现有 32 个工具全部保留。初稿列的三处补救，当晚状态：
 
-1. **把壳侧 9 个动作接进来**（G1）：`mcp.py` 的 `main()` 加一次 `import app_commands, app_real`（带 try，缺平台时不炸），`dialux.parse / overlay / inputs / one_shot` 与 `dialux.real.*` 五步自动出现在工具表里，零手写。
-2. **补 json 类型映射**（G2）：`type_map` 加 `"json": "object"`。带 json 参数的动作在 AI 眼里从空盒子变成一个对象。
-3. **输出结构化（G3，可缓）**：MCP 2025-06-18 起有 `outputSchema` + `structuredContent`。可以先只把 diagnose 三件做结构化，其余保持 text。
+1. ✅ **壳侧动作已接进 MCP**（G1）：`mcp.py` 已加一次 `import app_commands / app_real`（带 try，缺平台时不炸），实测壳侧 4 个 + 真机 6 个全在列，零手写。实际落地比初稿预计的 9 个多一个（新增 `dialux.real.send_luminaire`）。
+2. ✅ **json 类型映射已补**（G2）：`type_map` 加 `"json": ["object", "array", "string"]`，顺带补发了默认值与枚举。
+3. ⏳ **输出结构化（G3）仍开**：MCP 2025-06-18 起有 `outputSchema` + `structuredContent`，当前仍是 text。可以先只把 diagnose 三件做结构化，其余保持 text。
 
 ### 5.3 明确不做 MCP 的
 
@@ -330,24 +347,24 @@ diagnose 三件互不依赖，可以并行施工。但三个共用同一份**判
 不用新造东西，三处已有底子可以直接用：
 
 1. **动作注册表生成 MCP 工具**这条路已经跑通，diagnose 三件按同样办法登记进 `COMMANDS`，MCP 侧零手写。
-2. **`evidence` 字段已有实践**：`plan.light_backcalc` 的返回是 `{total_flux_lm, power_budget_w, per_lamp{...}, params_used, state, evidence}`。这不是从零发明，是把这个形状推广到全部判断点。
+2. **`evidence` 字段已有实践**：`plan.light_backcalc` 的返回是 `{total_flux_lm, power_budget_w, per_lamp{...}, params_used, state, evidence}`；`plan.route_intent`（`command_router.py`）也已经在返回 `{command, params, confidence}`。这不是从零发明，是把这个形状推广到全部判断点。
 3. **判据表的四条 `usage_rules`** 是判断质量的现成范本，diagnose 的 description 直接引它。
 
 ---
 
 ## 七、施工分期
 
-| 阶段 | 内容 | 改动面 | 验收判据 | 估时 |
+| 阶段 | 内容 | 改动面 | 验收判据 | 状态 |
 |---|---|---|---|---|
-| **P0** | 补 G1（壳侧 9 动作进 MCP）+ G2（json 类型映射） | `mcp.py` 一处；`commands.py` 零改 | `--self-check` 从 17 行变 **26 行**，且 `dialux.parse` 在列；带 json 参数的动作 schema 里该参数是 `{"type":"object"}` | 1 小时 |
-| **P1** | 定死 6.1 判定记录形状，写进 `逻辑链合同_v0.1.md` 或新增一节 | 文档 | 三件 diagnose 的 schema 都引用同一形状 | 半小时 |
-| **P2** | `diagnose.parse`（覆盖 J01-J07，最先做） | 新增 `src/optiflow/diagnose/parse.py` + 登记 | 拿示例图纸跑，能答出「3 个候选为什么被面积门槛排除」；对圆墙图纸能答出「弧线段拼了 4 段、丢了 0 段」 | 半天 |
-| **P3** | `diagnose.report`（覆盖 J15-J20，治 UGR/CCT 两处翻车） | 新增 `diagnose/report.py` | 对同一份 PDF：摘要版返回 warnings 明说四项不可得；完整版返回 CCT 是单值还是混色温，混色温列出全部取值 | 半天 |
-| **P4** | `diagnose.ir`（覆盖 J08-J10，最轻） | 新增 `diagnose/ir.py` | 逐条违规带 `basis` 与 `source` | 2 小时 |
-| **P5** | `optiflow.criteria.check` | 复用 `criteria/*.json` | 未取证项返回 `unverified` 而不是「未达标」 | 2 小时 |
-| **P6** | （可选，观察用）structuredContent + 协议版本升到 `2025-06-18` | `mcp.py` | 老客户端仍能用 text 结果 | 待定 |
+| **P0** | 补 G1（壳侧动作进 MCP）+ G2（json 类型映射） | `mcp.py` 一处；`commands.py` 零改 | `--self-check` 行数涨、`dialux.parse` 在列、json 参数有 type | ✅ **已完成**（10-28 晚复核：17 → **32 行**，超额完成） |
+| **P1** | 定死 6.1 判定记录形状，写进 `逻辑链合同_v0.1.md` 或新增一节 | 文档 | 三件 diagnose 的 schema 都引用同一形状 | ⏳ 未做（10-28 晚复核：全仓无 `判定记录` / `diagnose` 痕迹） |
+| **P2** | `diagnose.parse`（覆盖 J01-J07，最先做） | 新增 `src/optiflow/diagnose/parse.py` + 登记 | 拿示例图纸跑，能答出「3 个候选为什么被面积门槛排除」；对圆墙图纸能答出「弧线段拼了 4 段、丢了 0 段」 | ⏳ 未开工 |
+| **P3** | `diagnose.report`（覆盖 J15-J20，治 UGR/CCT 两处翻车） | 新增 `diagnose/report.py` | 对同一份 PDF：摘要版返回 warnings 明说四项不可得；完整版返回 CCT 是单值还是混色温，混色温列出全部取值 | ⏳ 未开工 |
+| **P4** | `diagnose.ir`（覆盖 J08-J10，最轻） | 新增 `diagnose/ir.py` | 逐条违规带 `basis` 与 `source` | ⏳ 未开工 |
+| **P5** | `optiflow.criteria.check` | 复用 `criteria/*.json` | 未取证项返回 `unverified` 而不是「未达标」 | ⏳ 未开工 |
+| **P6** | （可选，观察用）structuredContent + 协议版本升到 `2025-06-18` | `mcp.py` | 老客户端仍能用 text 结果 | ⏳ 待定（G3 同条） |
 
-P0 和 P1 加起来不到两小时，且不改任何判断逻辑。建议先做这两个，把地基打平，剩下的按 J 表挑痛点做。
+P0 已由平台侧做掉，剩下的地基是 **P1（定死判定记录形状）**：它半小时、零代码，且三个 diagnose 都要引它，不做这步后面三件各写各的就拼不回去。
 
 ---
 
@@ -364,7 +381,10 @@ P0 和 P1 加起来不到两小时，且不改任何判断逻辑。建议先做�
 
 ## 九、这份文档没做的事
 
-- 没有动任何代码，没有提交。
+- **判断逻辑零改动**（初稿至今成立）。P0 那两件 MCP 侧改动由平台侧做掉，不是本稿动的手。
+- **本稿已入库**：提交 `9b9f5de`「docs(mcp): MCP判断切分设计 v0.1 入库」（370 行，`feat/webview2-shell` 分支，尚未进 main）。初稿写的「没有提交」作废。
+- **P0-3 / 诊断三件未开工**：`diagnose.*` 在任何代码与文档里都不存在，判定记录形状也还没落到 `逻辑链合同_v0.1.md`。
 - 没有实测真机链（DIALux 里 cjh 那个项目还没另存，驱动会撞保存弹窗）。
 - J 表里有 8 条判断（J08 的 7 条规则细则、J21 的 CU/MF 取值）只看了签名与注释，没逐行核逻辑。真要动手改那几条之前应当单独读一遍。
-- 没评估「判断整体换 AI」这条路。理由：现在 14 条 🟢 证明规则判断做得对，问题集中在留痕与适用条件，换引擎治不了这个。
+- **v0.2 待纳入**：新增的 `plan.route_intent` / `plan.select_luminaire` / `furniture.from_ir` / `lamp.pick` / `lamp.send` 五条动作自带判断点，本稿 33 条清单尚未覆盖，待下次盘点补。
+- 没评估「判断整体换 AI」这条路。理由：现在 16 条 🟢 证明规则判断做得对，问题集中在留痕与适用条件，换引擎治不了这个。
