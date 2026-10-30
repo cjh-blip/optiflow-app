@@ -21,7 +21,12 @@
   - **token 鉴权已落地（cjh 指定排在打包之后、回落 Tk 之前）**：壳每次启动 32 字节随机 → 64 hex，经 `--token` 交后端；后端非空 token 时 `/`、`/api/*`、`/file/*` 全要求 `Authorization: Bearer`，首次导航用 `?t=` 例外。页面靠 initialization script 拿 `window.__GS_TOKEN` 再包 fetch。curl 实测：无凭据首页 401 / 无凭据 ping 401 / 错 token 401 / 对 token（header 与 `?t=`）均 200。壳自己的探活也带 Bearer。
   - **壳新增**：日志双写（GUI 子系统无控制台）到 `work\shell.log`（打包态）/ `standalone\work\shell.log`（开发态），行首带相对毫秒；`#![cfg_attr(..., windows_subsystem = "windows")]` 双击不闪黑框；依赖加 `getrandom 0.4.3` 做随机源。
   - **壳侧改动的文件**：`standalone/app.py`（--token / --port 0 回读实际端口 / 路径白名单判断扣掉 query）、`standalone/ui.html`（script 首部包 fetch 带 token）、`build_exe.ps1`、`.gitignore`。
-  - **未做（下一批）**：WebView2 Runtime 探测与回落 Tk｜单实例｜Inno Setup 安装包（需与 Mac 对口径）。设计都已写进架构文档第七、八节。
+  - **启动耗时实测与两处真黑洞（2026-10-30 晚，cjh「13.6 秒那笔账必须先量再改」）**：给后端加 `--boot-trace` 分阶段落时间戳。拆开后发现后端自身只要 **312 ms**（bootloader 292 + 其余 20），13.6 秒的黑洞是**「已有实例探测」**：`--port` 给具体端口时会先对 6 个端口各发一次 HTTP 探测，而**本机连未监听端口不返 RST，会挂满超时**（实测给 1.5s 就等 1515ms），六次 = 9 秒。修法：壳传 `--no-probe` 直接跳（端口本来就是壳分配的）+ 探测超时 1.5s→0.35s。壳侧同一病也修了（原来轮询把 6 个端口逐个探，现只探第一个，connect 超时 400ms→150ms）。
+  - **改后数字**：双击→窗口 **21~32 ms**（骨架屏），→后端就绪 **0.9~1.9 秒**（热/冷），原来 13.6 秒。段账（打包态）：bootloader+解释器 1435~1557ms｜module→core 3ms｜core→bound **41ms**（原 9065ms）｜bound→serving 1ms。
+  - **骨架屏已做**：窗口先出，品牌图 + 「正在启动后端…」+ 进度条；后端在后台线程起，就绪经 tao user event 导航；失败把错误写回骨架。诚实记录：热启动时骨架可见期只有 ~270ms（WebView2 渲染骨架本身要 500ms），真正需要它的是冷启动/慢机器。
+  - **另修一个会把缓存当成品发出去的缺陷**：WebView2 用户数据目录（`EBWebView\Default\Cache`、`GrShaderCache`）原来跟程序目录走，一次运行长 8MB 并进 zip。打包态改 `%LOCALAPPDATA%\Guangshu\`，不可写时回退程序目录并先写一行说明。
+  - **zip 体积已核（cjh 要求）**：**78,025,128 字节（74.41 MB）**，对比 v0.4 的 77,153,114 多 **872,014 字节（0.83MB）**，即壳压缩后体积，**无其他膨胀**。壳 exe 1,065,984 字节。
+  - **未做（下一批，cjh 定序）**：单实例 → WebView2 回落 Tk → Inno Setup。设计均在架构文档第七、八节。
   - **`.gitignore` 已加**：`/shell/target/`（当前 1.1 GB）、调试留痕与演示截图。
 - **▶ 注册表按 AWS 工具判据体检 ＋ P0 落实（2026-10-30，Windows 侧 Hanako，cjh 批准两项）**：审计文档 `注册表判据体检_AWS工具判据_v0.1.md`（同目录，含全部实测数字与可复跑的 `build/_audit_toolshed*.py`）。
   - **P0 已推**（分支 `fix/toolshed-param-and-schema`，基点 `origin/main` `a81b50b`，commit `7880221`，未合 main）：① `_read_json` / `_coerce` 报错带全「动作 ＋ 参数 ＋ 该填什么」，`FileNotFoundError` 不再升级成 JSON-RPC `-32603`（原来模型看到「工具崩了」，事实是「路径写错了」）；② `Param` 加 `enum` 字段、`_json_schema` 带出 `default`/`enum`（schema 实际携带 default **0 → 3**），`json` 类型由 `object` 收成 `object/array/string`（`images` 真能吃列表）。**对外名字与返回形状零改动**（enum 只进 MCP schema，`spec()` 键集不变）。测试 +7 条把行为钉住，全量 **488 passed / 7 skipped**、ruff 三文件全绿。
