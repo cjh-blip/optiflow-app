@@ -133,6 +133,33 @@ dist\光枢图纸导入\
 | 对 token（header） | **200** `{"ok":true,"app":"optiflow-plan-import"}` |
 | 对 token（`?t=`） | **200** |
 
+## 六之三、启动耗时实测与两处真黑洞（2026-10-30）
+
+cjh 的要求是「先量再改，别拿猜测的归因去优化」。分阶段落了 `--boot-trace`，数字如下：
+
+```
+spawn → module_enter   1435~1557 ms   PyInstaller bootloader + Python 解释器（硬成本）
+module_enter → core     3 ms
+core → main           ~2 ms
+main → args_parsed     ~1 ms
+args_parsed → bound   41 ms   ← 原来是 9065 ms
+bound → serving        1 ms
+```
+
+**黑洞一：后端的「已有实例探测」。** `--port` 给了具体端口时，启动流程会先对 port..port+5 各发一次 HTTP 探测，每个 timeout 1.5 秒。而**本机连未监听端口不会返回 RST，会挂满超时**（实测 `socket.create_connection` 给 1.5s 就等 1515ms），六次正好 9 秒。
+
+修法：壳传 `--no-probe`（端口本来就是壳刚分配的，不可能有旧实例）；同时把探测超时降到 0.35s 兜开发态。
+
+**黑洞二：壳自己的探活。** 同一病因——轮询时把 6 个候选端口逐个探一遍，每个未监听端口各挂一次 connect 超时。改成先只探第一个，6 秒后才扩到全部，connect 超时 150ms。
+
+**改后：双击到窗口 21~32 ms（骨架屏），到后端就绪 0.9~1.9 秒（热/冷）。**
+
+## 六之四、骨架屏
+
+窗口先出，里面是品牌图 + 「正在启动后端…」+ 进度条；后端在后台线程起，就绪后经 tao 的 user event 导航到真实页面。失败时把错误文字写回骨架屏，不再白屏。
+
+诚实的说：骨架屏的可见窗口期在这台机器热启动时只有约 270 ms（后端 870ms 就绪，而 WebView2 渲染骨架本身要 500ms 左右）。真正需要它的是冷启动和慢机器——那时后端要 2~3 秒。成本只一个 HTML 字符串，留着。
+
 ## 七、降级路径
 
 **未实现**但设计已定：壳启动时探测 WebView2 Runtime（注册表 `HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}` 的 `pv`，或 `C:\Program Files (x86)\Microsoft\EdgeWebView\Application\` 下有无版本目录）。探不到 → 回落 `app.py --window` 的 Tk 界面。
@@ -148,6 +175,16 @@ Tk 反正要留（真机页不重写），降级成本接近零。这也和 Mac 
 | 界面重做 | 本层只解决"网页壳能在这台机上开"；界面设计仍归 Mac（design.md 是视觉真相源），壳侧不加任何样式 |
 | 真机页 | 按 Mac 定案保留 Tk，不重写；壳与 Tk 壳并存于同一后端之上 |
 | Inno Setup 安装包 | 归 Windows 侧，需与 Mac 对 installer 口径（壳的 `target/` 1.1 GB 已 gitignore，不入库） |
+
+## 八之二、体积账（实测）
+
+- 壳 exe：**1,065,984 字节（1.02 MB）**
+- 整包目录：155.5 MB / 2196 文件
+- **zip：78,025,128 字节（74.41 MB）**
+
+对照 v0.4 的 77,153,114 字节：多 **872,014 字节（0.83 MB）**，即壳压缩后的体积。**没有其他膨胀。**
+
+顺带修了一个会把缓存当成品发出去的问题：WebView2 的用户数据目录（`EBWebView\Default\Cache`、`GrShaderCache`）原来跟着程序目录走，一次运行就会长出 8 MB 进去，并进 zip。现在打包态改到 `%LOCALAPPDATA%\Guangshu\`（也才对得上 Program Files 只读的情况），不可写时回退程序目录并先写一行说明。
 
 ## 九、一句话交接
 

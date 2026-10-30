@@ -31,10 +31,26 @@ APP_ID = "optiflow-plan-import"                          # 与 Hana App 的 id �
 TOKEN = ""                                               # 由 --token 设置；空 = 不校验（开发态直开浏览器时）
                                                           # 非空时 /api/* 与静态页全部要求 Bearer（壳每次启动随机生成 256-bit）
 
+# 启动计时（--boot-trace <file>）：打包态是 --noconsole，没有 stdout 可看，
+# 想知道「双击到出窗那十几秒花在哪」只能落文件。每行：epoch_ms<TAB>阶段。
+_BOOT_T0 = time.time()
+_BOOT_TRACE: str | None = None
+
+
+def _trace(stage: str, at: float | None = None) -> None:
+    if not _BOOT_TRACE:
+        return
+    try:
+        with open(_BOOT_TRACE, "a", encoding="utf-8") as fh:
+            fh.write(f"{(at or time.time()) * 1000:.0f}\t{stage}\n")
+    except OSError:
+        pass
+
 
 def _prescan_env():
-    """在 import core **之前**把 --repo/--python/--optiflow 写进环境变量。
+    """在 import core **之前**把 --repo/--python/--optiflow/--boot-trace 写进环境变量。
     core 在 import 时解析路径；optiflow 平台仓路径要在查表前就位。顺序不能反。"""
+    global _BOOT_TRACE
     argv = sys.argv[1:]
     for i, a in enumerate(argv):
         if a == "--repo" and i + 1 < len(argv):
@@ -43,16 +59,22 @@ def _prescan_env():
             os.environ["GUANGSHU_PY"] = argv[i + 1]
         elif a == "--optiflow" and i + 1 < len(argv):
             os.environ["GUANGSHU_OPTIFLOW"] = argv[i + 1]
+        elif a == "--boot-trace" and i + 1 < len(argv):
+            _BOOT_TRACE = argv[i + 1]
         elif a.startswith("--repo="):
             os.environ["GUANGSHU_REPO"] = a.split("=", 1)[1]
         elif a.startswith("--python="):
             os.environ["GUANGSHU_PY"] = a.split("=", 1)[1]
         elif a.startswith("--optiflow="):
             os.environ["GUANGSHU_OPTIFLOW"] = a.split("=", 1)[1]
+        elif a.startswith("--boot-trace="):
+            _BOOT_TRACE = a.split("=", 1)[1]
 
 
 _prescan_env()
+_trace("module_enter", _BOOT_T0)          # 能记到的最早时刻：Python 解释器已起来、本模块开始执行
 import core  # noqa: E402
+_trace("core_imported")
 
 BASE = core.BASE          # 工作根与产物目录：可写性判定统一在 core，两种壳共用一份
 WORK = core.WORK
@@ -225,11 +247,13 @@ class Srv(ThreadingHTTPServer):
 
 
 def existing_instance(port: int) -> bool:
-    """探一下这个端口上是不是已经有一个「光枢」在跑（绕开本机代理）。"""
+    """探一下这个端口上是不是已经有一个「光枢」在跑（绕开本机代理）。
+    timeout 给得短：本机连未监听端口不会立即 RST，会抱满超时（实测 1.5s → 1515ms），
+    六个端口逐个探就是 9 秒白白拖在启动上。"""
     try:
         op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         req = urllib.request.Request(f"http://127.0.0.1:{port}/api/ping")
-        with op.open(req, timeout=1.5) as r:
+        with op.open(req, timeout=0.35) as r:
             return json.loads(r.read().decode("utf-8")).get("app") == APP_ID
     except Exception:
         return False
@@ -378,6 +402,7 @@ def _run_window() -> int:
 
 def main() -> int:
     global TOKEN
+    _trace("main_enter")
     if len(sys.argv) > 1 and sys.argv[1] == "--tool":     # 打包版子任务分发（exe 自己调自己）
         import runpy
         rel = sys.argv[2]
@@ -406,7 +431,11 @@ def main() -> int:
     ap.add_argument("--python", help="跑解析器用的 Python（也可用环境变量 GUANGSHU_PY）")
     ap.add_argument("--optiflow", help="optiflow 平台仓根（也可用环境变量 GUANGSHU_OPTIFLOW）")
     ap.add_argument("--token", help="访问令牌（壳生成）；给了就要求所有请求带 Bearer，不给则开发态不校验")
+    ap.add_argument("--boot-trace", help="把启动各阶段时间戳追加到这个文件（排障用）")
+    ap.add_argument("--no-probe", action="store_true",
+                    help="跳过「已有实例」探测（端口由调用方分配好时用，避免本机端口超时拖慢启动）")
     a = ap.parse_args()
+    _trace("args_parsed")             # 值已由 _prescan_env 取走，这里只为让参数被接受
 
     if a.token:
         TOKEN = a.token
@@ -438,7 +467,8 @@ def main() -> int:
 
     # ① 已经有一个在跑？那就用它，自己不重复起（避免两个实例抢同一端口）
     #    --port 0 = 由系统分配，没有"固定端口上的旧实例"可找，跳过探测
-    for p in ([] if a.port == 0 else range(a.port, a.port + 6)):
+    #    --no-probe = 壳模式：端口是壳刚分配的，确定没有旧实例，不必花时间探
+    for p in ([] if (a.port == 0 or a.no_probe) else range(a.port, a.port + 6)):
         if existing_instance(p):
             u = f"http://127.0.0.1:{p}/"
             print(f"已有「光枢」在 {u} 运行——直接用它，这个窗口可以关掉。", flush=True)
@@ -465,6 +495,7 @@ def main() -> int:
         return 1
 
     url = f"http://127.0.0.1:{port}/"
+    _trace("bound")                    # 端口已绑：从这里往后就对壳可见了
     print("-" * 46, flush=True)
     print(f"  光枢 · 独立版已启动：{url}", flush=True)          # flush：非终端下不被缓冲
     print(f"  产物目录：{WORK}", flush=True)
@@ -473,6 +504,7 @@ def main() -> int:
     print("-" * 46, flush=True)
     if not a.no_open:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+    _trace("serving")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

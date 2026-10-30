@@ -72,22 +72,51 @@ dist\光枢图纸导入\
 
 由 `build_exe.ps1` 一条命令产出：先 `cargo build --release`，再 PyInstaller 打后端，最后拼装。别看反了——壳在外层，后端在 `backend\`。
 
+## 首屏与启动耗时（2026-10-30 实测）
+
+壳先把窗口和骨架画出来，后端在后台线程起，就绪后再导航过去。分阶段拆开量（`--boot-trace` 落时间戳文件）：
+
+| 阶段 | 耗时 | 说明 |
+|---|---|---|
+| 壳启动 → 窗口可见 | **21~32 ms** | 骨架屏立刻上屏 |
+| spawn → 后端 `module_enter` | **≈1.4~1.6 s** | PyInstaller bootloader + Python 解释器，这块是硬成本 |
+| `module_enter` → `core_imported` | 3 ms | |
+| `core_imported` → `bound` | **41 ms**（原 9065 ms） | 黑洞在这里，见下 |
+| `bound` → `serving` | 1 ms | |
+| 壳探到就绪 → 导航 | +0~300 ms | 带 token 轮询 `/api/ping` |
+
+**要改的前后对比**：改前从双击到出窗口 13.6 秒，改后 **0.9~1.9 秒**（热/冷差异）。
+
+黑洞在哪：`--port` 给了具体端口时，后端会先跑「已有实例探测」——对 6 个端口各发一次 HTTP 探测。**本机连未监听端口不会立刻 RST，会挂满超时**（实测 `socket.create_connection` 给 1.5s 就等 1515ms），六次正好 9 秒。修法两层：壳传 `--no-probe` 直接跳过（端口本来就是壳刚分配的），并把探测超时 1.5s 降到 0.35s 兜开发态。
+
+同一个病因在壳这边也有一份：探活逐个端口各挂一次 connect 超时。现在先只探第一个候选端口（6 秒后再扩到全部），connect 超时 150ms。
+
 ## 日志
 
 打包态是 GUI 子系统程序，没有控制台，所以壳把日志同时写到文件：
 
-- 打包态：`dist\光枢图纸导入\work\shell.log`
+- 打包态：`%LOCALAPPDATA%\Guangshu\shell.log`（程序目录保持干净，可直接 zip 分发，也兼容装到 Program Files）
+- 该目录不可写时自动回退到 `<壳目录>\work\shell.log`，并先写一行说明
 - 开发态：`standalone\work\shell.log`
 
 ```
-[+     4ms] [壳] 后端 = ...\backend\GuangshuBackend.exe
-[+ 13647ms] [壳] 后端就绪：127.0.0.1:58549
-[+ 14006ms] [壳] 窗口已加载 127.0.0.1（token 开）
-[+ 16544ms] [page] FETCH_OK {"ok":true,"app":"optiflow-plan-import",...}
-[+ 17241ms] [page] DIAG readyState=complete demo=true run=true token=64 errs=[]
+[+     2ms] [壳] 后端 = ...\backend\GuangshuBackend.exe
+[+   342ms] [壳] 窗口已出
+[+  1899ms] [壳] 后端就绪：127.0.0.1:6637
+[+  1899ms] [壳] 导航到后端页面
+[+  4453ms] [page] FETCH_OK {"ok":true,"app":"optiflow-plan-import",...}
+[+  5150ms] [page] DIAG readyState=complete demo=true run=true token=64 errs=[]
 ```
 
-页面侧还有一段一次性诊断（注入 `window.onerror` + 2.5 秒后 `fetch('/api/ping')` + 3.2 秒回报状态），回报落在 `[page]` 行。`FETCH_OK` + `errs=[]` 同时出现即证明 JS 与回环通路都在。
+页面侧还有一段一次性诊断（注入 `window.onerror` + 2.5 秒后 `fetch('/api/ping')` + 3.2 秒回报状态），回报落在 `[page]` 行。骨架屏阶段会自动跳过探活（那时还没有 DOM）。
+
+## 体积
+
+- 壳：**1,065,984 字节（1.02 MB）**
+- 整包目录：155.5 MB / 2196 文件
+- **zip：78,025,128 字节（74.41 MB）**，比 v0.4 的 77,153,114 字节多 **872,014 字节**——就是壳本身，没有别的膨胀
+
+对照：Electron ≈150MB、.NET 自包含 ≈70MB、随包带 WebView2 固定版 +77MB。
 
 ## 还没做
 
