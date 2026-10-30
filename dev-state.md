@@ -9,6 +9,8 @@
   - 打包必须用 `.exe-env` 精简环境；不要 pywebview；不要用 anaconda 直接打包；ps1 必须带 BOM（拿一天时间换的，原记在本文 2026-10-12 节）。
   - 不可逆/对外动作（删文件、外发、发布）先问 cjh；`D:\dev` 下不属于光枢三仓的东西改动前先问归属。
   - **取窗口证据一律走 PrintWindow，不准用屏幕级截图（2026-10-30 定，已罚两次）。** 非交互进程（HanaAgent / 脚本子进程 / 派单出来的 agent）里 `SetForegroundWindow` 会被系统拦，`ShowWindow` + `SetWindowPos` 到 TOPMOST 也未必管用——然后 `ImageGrab.grab(bbox)` 抓的是屏幕那块区域的当前内容，**不是你以为的那个窗口**。两次现场：一次截图抓到 UU远程 的 Mac 视图（连带拍进私人日记），一次更早的误点。判据：截前确认拿到的是目标窗口自身而不是前台屏幕；拿不准就用 `PrintWindow(hwnd, hdc, 2)` 直抓窗口句柄，它既不依赖前台也不依赖置顶。
+  - **保底路线必须演练，演练标准是「真跑通一次」而不是「函数返回 true」（2026-10-30 定）。** 「回落路径从来没人走过」和「回落路径不存在」在日志里长得一模一样：都是启动一下就退，只留一个退出码。现场：Tk 回落第一版 557ms 就 `code=2`，根因是 `app_tk.py` 自己的 argparse 把 `--window` 当未知参数（`_run_tk` 修成 `app_tk.main([])`）。不跑演练这个坑会一直埋着，直到真缺 WebView2 的机器上才炸——用户撞见的是「保底路线也白屏」。
+  - **起子进程必须接 stdout/stderr 管道，否则只能看到退出码看不到原因（2026-10-30 定）。** 同一现场：先只看到 `code=2`，什么都不知道；给 `cmd.stdout(Stdio::piped())` / `stderr` 并逐行转日志之后，下一句就是 `unrecognized arguments: --window`，一眼定位。另：Python 从 Windows 子进程输出默认 GBK，Rust 按 UTF-8 读会碰 InvalidData 把 `lines()` 提前结束，日志只剩第一行空串—— spawn 时加 `PYTHONIOENCODING=utf-8`。
   - **打包验收必查「跑完仍可原样打包」**：打完包的程序目录应当只有 `光枢图纸导入.exe` + `backend\` 两项。运行过后只允许长出 `Guangshu\`（业务产物根，用户要拿结果的地方，绿色版一直如此），**不允许出现 `work\`、`webview2_profile\`**——那两个是壳自己的运行时目录，属于「有东西在往程序目录写」，也兼容不了 Program Files 只读。这条是被 2026-10-30 核 zip 体积时逼出来的：WebView2 缓存（Cache_Data 4MB + GrShaderCache 4MB）当时跟着程序目录走，跑一次就长进去并进 zip。`build_exe.ps1` 末尾已加自动清单校验（打包刚完成时必须是两项）。⚠️ 沙箱里写 `%LOCALAPPDATA%` 会被拦，壳会回退到程序目录 work\，这是测试环境现象，不是产品行为。
   - **发布件体积口径（2026-10-30 定）**：zip **78,025,128 字节（74.41 MB）**。对比 v0.4 的 77,153,114 字节多 **872,014 字节（0.83 MB）**，即 Rust 壳压缩后的体积，无其他膨胀；壳 exe 本体 1,065,984 字节。以后体积明显超出这个口径就要查多在哪，别让它悄然翻倍。
 - **⏸ 双向自动协同机制（10-21 16:04 生效 → 2026-10-24 由 cjh 决定暂停；新会话勿据本节重启巡箱器）**：回信含 §点名+开跑段 → **收信即红灯筛查 → 无红灯直接派单**，不再逐轮等 cjh 信号；红灯四款（验证红/方案分歧/超范围新需求/不可逆）即暂停找 cjh；抽验与留痕不减。机制回执《_给Mac_20261021_机制回执_我方盯守与收信即跑.md》已投。**盯守实装＝事件驱动轮询**：后台巡箱器 30s 一查 `_给Windows_*`（baseline 16:00，终端 `term_mvhtvqsq`），命中打印 NEWLETTER 由 match 等待唤醒（无新件全静默；优于回执里预告的 10 分钟闹钟，下轮回执补一句）。巡箱器随会话存活，死亡后新会话读本页+交接区机制信即恢复。
@@ -35,7 +37,11 @@
   - **「能用」不只不白屏**：用 Tk 界面同一套 `App` 类跑了一次完整动作（「一条龙」背后那条路，`app._parse_steps`）：**17 点 / 97.665 m² / 22 家具 / 28 灯位 / 7-7 / 6.0 秒**，面积与历史验收值逐位一致。
   - **演练逄出一个真 bug**：`app.py --window` → `_run_tk()` → `app_tk.main()`，而 `app_tk.py` 有自己的 argparse，把 `--window` 当未知参数直接 **exit 2**（日志里就是 `code=2`）。修法：`_run_tk` 改传 `app_tk.main([])`（repo/python 已由 `_prescan_env` 写进环境变量）。不跑演练这个坑会一直在，直到真缺 WebView2 的机器上才炸。
   - **壳改动的文件**：`shell/src/main.rs`（预探测 + 回落 + `--force-fallback` + 回落时 piped 输出）、`standalone/app.py`（_run_tk 传空 argv）。
-  - **未做**：设置页「强制旧界面」开关（现只有命令行）+ Inno Setup 安装包。
+  - **Inno Setup 安装包已完成（2026-10-30 晚，cjh 定序第三件）**：脚本 `installer/guangshu.iss`（AppId 固定 `{{6F1C2A90-8E4B-4B7A-9C3D-2A5E7B1F4D62}`，升级才认作同一软件而不是装两份）+ `build_installer.ps1`（探测 ISCC，含 hana-downloader 重定向的 runtime-tmp）。
+  - **产物 `dist\安装\光枢图纸导入_v0.6.0_win64_setup.exe` = 57,564,067 字节（54.90 MB）**，lzma2/max，比绿色版 zip 78,025,128 小 **26.2%**。ISCC 编译 36 秒。
+  - 参数：`PrivilegesRequired=lowest`（双击即装不弹 UAC，`{autopf}` 落用户级 Program Files）、桌面快捷方式默认不勾、装完可选立即运行、卸载只清程序目录（保留 `%LOCALAPPDATA%\Guangshu` 与用户产物）。
+  - 简中语言文件：**Inno 6.3 起官方已从 Unofficial 目录撤掉中文**（实测 API 列表 Croatian→Estonian 无 Chinese，`ChineseSimplified.isl` 下载 404）。现为内置英文向导 + 自定义文案全中文；要全中文界面需自备 .isl。
+  - **未验证（必须说清）：实际安装没跑成**。本会话受限令牌下静默安装**退出码 1、无日志、目标目录不建**（`Start-Process -Wait` 与 `cmd /c` 两种包装均如此）。判断是执行环境权限问题而非包本身（ISCC 编译成功、压缩阶段逐文件列出 backend 内容）；实装验收留给 cjh 在交互环境做。
   - **`.gitignore` 已加**：`/shell/target/`（当前 1.1 GB）、调试留痕与演示截图。
 - **▶ 注册表按 AWS 工具判据体检 ＋ P0 落实（2026-10-30，Windows 侧 Hanako，cjh 批准两项）**：审计文档 `注册表判据体检_AWS工具判据_v0.1.md`（同目录，含全部实测数字与可复跑的 `build/_audit_toolshed*.py`）。
   - **P0 已推**（分支 `fix/toolshed-param-and-schema`，基点 `origin/main` `a81b50b`，commit `7880221`，未合 main）：① `_read_json` / `_coerce` 报错带全「动作 ＋ 参数 ＋ 该填什么」，`FileNotFoundError` 不再升级成 JSON-RPC `-32603`（原来模型看到「工具崩了」，事实是「路径写错了」）；② `Param` 加 `enum` 字段、`_json_schema` 带出 `default`/`enum`（schema 实际携带 default **0 → 3**），`json` 类型由 `object` 收成 `object/array/string`（`images` 真能吃列表）。**对外名字与返回形状零改动**（enum 只进 MCP schema，`spec()` 键集不变）。测试 +7 条把行为钉住，全量 **488 passed / 7 skipped**、ruff 三文件全绿。
