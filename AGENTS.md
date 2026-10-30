@@ -22,16 +22,20 @@
 ## 怎么跑
 
 ```bash
-# 交付形态 · exe（Windows 原生窗口，不依赖 Python / 浏览器 / 联网）
-powershell -ExecutionPolicy Bypass -File build_exe.ps1           # 打包 → dist\光枢图纸导入\光枢图纸导入.exe
-powershell -ExecutionPolicy Bypass -File make_exe_delivery.ps1    # 出交付 zip → dist\_交付\
+# 一条命令从源码走到安装包（推荐，冷启 117 秒）
+powershell -NoProfile -ExecutionPolicy Bypass -File build_all.ps1   # → 绿色版目录 / 绿色版 zip / 安装包
+
+# 分步（排障或只想出其中一件时用）
+powershell -ExecutionPolicy Bypass -File build_exe.ps1            # 打包 → dist\光枢图纸导入\光枢图纸导入.exe
+powershell -ExecutionPolicy Bypass -File build_installer.ps1       # Inno Setup → dist\安装\
+powershell -ExecutionPolicy Bypass -File make_exe_delivery.ps1     # 出交付 zip → dist\_交付\
 
 # 开发态 · 命令行一条龙（判断逻辑有没有跑歪就用这个）
 python standalone/app.py --cli --dxf <布局图.dxf> --dxf-lum <灯具图.dxf> [--pdf <报告.pdf>] --out <目录>
 
-# 开发态 · 图形界面（两种壳，同一份 core）
-python standalone/app.py          # 网页壳：本地服务 + 浏览器。EXE 不走这条，但保留着
-python standalone/app_tk.py       # 原生窗口壳 —— exe 双击走的就是它
+# 开发态 · 图形界面（同一份 core，三种跑法）
+python standalone/app.py          # 起本地服务；exe 里的 Rust 壳就是把 ui.html 装进 WebView2
+python standalone/app_tk.py       # tkinter 壳 —— 现在是 WebView2 不可用时的回落路线
 
 # 小检验（三个，缺样本会显式 SKIP 并非 0 退出）
 node tests/parse_test.mjs && node tests/outputs_test.mjs && node tests/report_test.mjs
@@ -46,11 +50,13 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 - **打包环境**：`.exe-env\`（独立 venv，只装必需包：pymupdf / pypdf / ezdxf / pandas / openpyxl / jsonschema / shapely / **pillow** / pyinstaller；**2026-10-19 M5 起另加 pydantic 2.12.5 五件**：pydantic / pydantic_core / annotated_types / typing_inspection / typing_extensions —— 包内 `optiflow_repo` 的 `plan_summary` 要用，重建 env 漏装会打破冻结冒烟 7/7）。
   ⚠️ **别用 anaconda 直接打包** —— PyInstaller 会顺着它把所有东西拖进去（连 torch/dask 都试），且 PyQt6/PySide6 互斥会直接中止。
   ⚠️ **给 `.exe-env` 补装依赖别走 pip 下载**（2026-10-19 五次实测全败）：沙箱把二进制写域限死 `D:\homework`（冻结 exe / venv 解释器写到域外 = EACCES），下载器 pip 路结构性堵死（子进程 TEMP 在写域外 + `env` 字段被静默忽略），改入参绕不过 → 用**本地复制法**：同 ABI 源 `D:\dev\anaconda3`（CPython 3.11.15 win_amd64）整份复制包目录 + `.dist-info` 进 site-packages，再 `import <pkg>` 验版本。全文见 `D:\homework\个人事务\技术笔记\PyInstaller打包实录_20261012.md` 第五节。
-- 窗口壳：**tkinter**（标准库）。核对图在窗口里是 PNG（`tools/overlay_png.py`，几何仍复用 `overlay.py`）。
-  ⚠️ **不要再用 pywebview** —— 它靠 pythonnet/.NET，打包后 `Failed to resolve Python.Runtime.Loader.Initialize`，已彻底移除。
+- 窗口壳：**Rust + wry + 系统 WebView2**（`shell/src/main.rs`，release 0.95 MB），承载 `standalone/ui.html`。
+  回落路线：**tkinter**（`app_tk.py`），WebView2 预探测失败或 `builder.build()` 真失败时自动启用，**回落路径已演练过**（不是只看探测返回 false）。核对图在窗口里是 PNG（`tools/overlay_png.py`，几何仍复用 `overlay.py`）。
+  ⚠️ **不要再用 pywebview** —— 它靠 pythonnet/.NET，开发态就崩 `Python.Runtime.Loader.Initialize`，已彻底移除。Edge `--app` 同样不行（页面能取走但脚本不执行），这两条 2026-10-30 实测都死了。
 - Hana App 外壳：Node（官方 v2 App 脚手架，`manifestVersion: 2`）
 - **解析器仓库**：`D:\dev\dialux-compiler`（开发态用 `--repo` / `GUANGSHU_REPO`；`REPO` 已做**三级回退中性化**：环境变量 → 包内 `parser/` → exe 同级 / 当前目录；**打包版已把 `src/` 收进包内 `parser/`**）
-- 网页壳零第三方 Web 依赖（Python 自带 `http.server`）；**exe 不走 HTTP**（无端口、无代理、无浏览器）
+- 网页壳零第三方 Web 依赖（Python 自带 `http.server`）；**exe 走 HTTP**：Rust 壳自己 `bind(127.0.0.1:0)` 分配随机端口，每次启动生成 32 字节 token（64 hex），`/`、`/api/*`、`/file/*` 全要 `Authorization: Bearer`，首次导航走 `?t=` 例外。
+  ⚠️ **给 WebView2 必须显式传 `--no-proxy-server`**：本机 Clash 会把 `127.0.0.1` 当远程流量吞掉，症状是页面渲染正常但所有 fetch 静默失败（被 `.catch()` 吃掉）。
 
 ## 目录与约定
 
@@ -80,7 +86,10 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 
 - 逻辑链**全自动闭合**：① 识别 ② 校验 ③ 生成输入 ④ DIALux 真机跑（**已自动化**）⑤ 抽数出报告 —— 五段全在软件里，人不再介入中间步骤
 - **真机链全链通（2026-10-23）**：六步 `report-mode → print → printer → save → wait → done` 单跑 16.5 秒，PDF 41.58 MB / 4 页，磁盘字节数与日志计数逐字节一致
-- **当前发布件 v0.4（2026-10-24）**：`dist\光枢图纸导入_v0.4_win64.zip`（73.6 MB，2133 文件）。形态 = **原生窗口**（tkinter），双击即开，不依赖 Python/浏览器/联网。v0.1（2026-10-12，66.0 MB）为历史交付
+- **当前构建产物 v0.6.0（2026-10-30）**：`build_all.ps1` 一条命令出三件 —— 绿色版目录（155.5 MB / 2196 文件）、绿色版 zip（76,708,195 B / 73.15 MB）、安装包 `dist\安装\光枢图纸导入_v0.6.0_win64_setup.exe`（57,559,958 B / 54.89 MB）。形态 = **Rust 壳 + WebView2**，双击 → 窗口 21~32 ms，后端就绪 0.9~1.9 秒。
+  - **未做代码签名**：首次运行 SmartScreen 提示「未知发布者」。向导已中文化（自备 `installer/ChineseSimplified.isl`，40 条串接覆盖）。
+  - **实装验收仍缺**：安装包编译成功（零 warning）但没在真机装过，等 cjh 干净机双击 —— 这是唯一的产品级探针。
+  - **上一发布件 v0.4（2026-10-24）**：`dist\光枢图纸导入_v0.4_win64.zip`（77,153,114 B），形态为 tkinter 壳。v0.1（2026-10-12，66.0 MB）是已交付老师那份。
   - **真机验收（cjh 亲手跑通，冻结产物）**：房间 17 点 / 97.665 m² / 高 4.0 m｜家具候选 22（采用 13，排除 9）｜灯位 28（线 12 + 点 16）｜完整性 6/6 ✓ + 叠加核对图渲染正确
 - **v0.4 收官（2026-10-24，提交 `e000982`，已推 `origin/main`）**：五判据全绿 ＋ 判据三冻结审计 `RESULT_PASS=True`（1 处 E8 豁免已由 Mac 认定）；发布件 `dist\光枢图纸导入_v0.4_win64.zip` **77,153,114B**（2026-10-26 脱敏重打；包内 exe 18,453,191B 与原包同字节，`direct_url.json` 0 条，四份 sample dxf 的 `C:\Users\24414\` 已全数替换为 `C:\Users\Public\`）。**v0.4 是当前最新发布件；`dist\_交付` 里的 v0.1 才是已交付老师那份（冻结区零碰）**。脱敏前的原包（77,147,699B）留在 `dist\_归档\`。
 - 待办：① **cjh 干净机双击验收**（v0.3/v0.4 一并，唯一产品级探针，尚未完成）；② 平台套件环境红 `test_dxf_cli_entry_still_prints_ir`（ezdxf 缺失 skipif 守卫）——**2026-10-25 核明须在 Windows 侧修，Mac 已无 optiflow／dialux-compiler 现役仓**。
