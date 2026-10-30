@@ -53,6 +53,45 @@ $env:PYTHONPATH = ""
 # 词表 = standalone\work\scrub_words.json（gitignore 存位，不入 commit、不进包）；日志只报计数不报词。
 # dc 侧先镜像到 .pyi-build\dc_stage 再 scrub —— dc 仓工作树零改动；镜像每次构建重建，天然覆盖再污染。
 $WORDS   = "$SA\work\scrub_words.json"
+
+# ── 平台仓快照同步（2026-10-30 补：之前只做 --add-data 取本地快照，没有任何一步从平台仓重灌）──
+# 后果教训：快照停在 10-28 20:55，包里 report.py 搜 cct_mixed_k / _ugr_summary 都是 0 命中——
+# 10-28 16:08 那笔缺陷 2/3 修复根本没进包，而所有检查（编译成功、目录干净、体积正常）都是绿的。
+# 所以「打包」这个词得先包含重灌，否则打的是赊账快照。
+$PLAT = if ($env:GUANGSHU_OPTIFLOW) { $env:GUANGSHU_OPTIFLOW } else { "D:\dev\OptiFlow" }
+$SNAP = "$SA\optiflow_repo"
+if (-not (Test-Path "$PLAT\src\optiflow")) {
+    throw "找不到平台仓 $PLAT\src\optiflow（用环境变量 GUANGSHU_OPTIFLOW 指定）"
+}
+$EXCL = '\\\.git\\|\\__pycache__\\|\\\.pytest_cache\\|\\\.ruff_cache\\|\\build\\|\\pytest-of-'
+function Get-SnapHash([string]$root) {
+    Get-ChildItem $root -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch $EXCL } |
+        ForEach-Object {
+            [pscustomobject]@{ Rel = $_.FullName.Substring($root.Length + 1); Hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
+        }
+}
+$snapBefore = Get-SnapHash $SNAP
+robocopy $PLAT $SNAP /MIR /XD .git __pycache__ .pytest_cache .ruff_cache build pytest-of-cjh /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "平台仓快照同步失败 robocopy=$LASTEXITCODE" }
+$snapAfter = Get-SnapHash $SNAP
+$bMap = @{}; foreach ($x in $snapBefore) { $bMap[$x.Rel] = $x.Hash }
+$aMap = @{}; foreach ($x in $snapAfter)  { $aMap[$x.Rel] = $x.Hash }
+$snapAdded   = @($aMap.Keys | Where-Object { -not $bMap.ContainsKey($_) })
+$snapRemoved = @($bMap.Keys | Where-Object { -not $aMap.ContainsKey($_) })
+$snapChanged = @($aMap.Keys | Where-Object { $bMap.ContainsKey($_) -and $bMap[$_] -ne $aMap[$_] })
+$platCommit = (git -C $PLAT rev-parse --short HEAD 2>$null)
+$platDate   = (git -C $PLAT log -1 --format=%cd --date=short 2>$null)
+Write-Host ("  快照同步  ← {0} @ {1} ({2})" -f $PLAT, $platCommit, $platDate) -ForegroundColor Cyan
+Write-Host ("  变更      : 新增 {0} / 修改 {1} / 删除 {2}（共 {3} 个文件）" -f `
+    $snapAdded.Count, $snapChanged.Count, $snapRemoved.Count, $snapAfter.Count) -ForegroundColor Cyan
+foreach ($x in ($snapAdded   | Select-Object -First 6)) { Write-Host "    + $x" -ForegroundColor DarkGreen }
+foreach ($x in ($snapChanged | Select-Object -First 6)) { Write-Host "    ~ $x" -ForegroundColor DarkYellow }
+foreach ($x in ($snapRemoved | Select-Object -First 6)) { Write-Host "    - $x" -ForegroundColor DarkRed }
+if ($snapChanged.Count -gt 6 -or $snapAdded.Count -gt 6 -or $snapRemoved.Count -gt 6) {
+    Write-Host "    ……（只列前 6 条）" -ForegroundColor DarkGray
+}
+
 $DCSTAGE = "$BUILD\dc_stage"
 if (-not (Test-Path -LiteralPath $WORDS)) { throw "找不到词表 $WORDS" }
 Remove-Item -LiteralPath $DCSTAGE -Recurse -Force -ErrorAction SilentlyContinue
