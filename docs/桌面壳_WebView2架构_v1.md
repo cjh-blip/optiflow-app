@@ -217,6 +217,25 @@ Tk 反正要留（真机页不重写），降级成本接近零。这也和 Mac 
 
 顺带修了一个会把缓存当成品发出去的问题：WebView2 的用户数据目录（`EBWebView\Default\Cache`、`GrShaderCache`）原来跟着程序目录走，一次运行就会长出 8 MB 进去，并进 zip。现在打包态改到 `%LOCALAPPDATA%\Guangshu\`（也才对得上 Program Files 只读的情况），不可写时回退程序目录并先写一行说明。
 
-## 九、一句话交接
+## 九、安装包（2026-10-30 已产出）
+
+`installer/guangshu.iss` + `build_installer.ps1`。产物：
+
+```
+dist\安装\光枢图纸导入_v0.6.0_win64_setup.exe    57,564,067 字节（54.90 MB）
+```
+
+lzma2/max，比绿色版 zip 78,025,128 小 26.2%。ISCC 编译 36 秒。
+
+设计：`PrivilegesRequired=lowest`（双击即装、不弹 UAC，`{autopf}` 落用户级 Program Files）；AppId 固定（升级认作同一软件，不会装两份）；桌快捷方式默认不勾；卸载只清程序目录，保留 `%LOCALAPPDATA%\Guangshu` 与用户产物。
+
+两个已知限制：
+
+1. **未签名**：首次运行 SmartScreen 会提示「未知发布者」，产品说明书首页需预先交代。
+2. **向导是英文**：Inno 6.3 起官方把简体中文从 Unofficial 目录撤掉了（实测 API 列表里没有 Chinese，`ChineseSimplified.isl` 直接 404）。自定义文案全中文，但 Next/Install/Finish 这类按钮是英文。要全中文需自备 .isl 放 `installer\` 并在 iss 里指向它。
+
+**没做的验证**：实际安装没跑成——本会话受限令牌下静默安装退出码 1、无日志、目标目录不建，两种包装方式（`Start-Process -Wait`、`cmd /c`）都如此。判断是执行环境权限问题（ISCC 编译本身成功、压缩阶段逐文件列出 backend 内容），实装验收需在交互环境做。
+
+## 十、一句话交接
 
 界面壳这条路，从"我们实测证伪过"变成"我们实测证成了"，而且已经打到能双击的整包里。下一步只剩三件：WebView2 探测降级、单实例、安装包。
