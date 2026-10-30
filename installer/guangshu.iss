@@ -41,10 +41,11 @@ UninstallDisplayName={#MyAppName}
 ; 无代码签名：SmartScreen 会提示「未知发布者」，说明书首页已预先交代
 
 [Languages]
-; Inno Setup 6.3 起官方把简体中文从 Unofficial 目录撤了（Files/Languages/Unofficial
-; 里已无 Chinese*.isl）。向导按钮走内置英文，自定义文案全为中文。
-; 若要全中文界面，后续可自备 .isl 放本目录并改这里指向它。
-Name: "english"; MessagesFile: "compiler:Default.isl"
+; Inno Setup 6.3 起官方把简体中文从 Unofficial 目录撤了（官方仓库里已无
+; Chinese*.isl）。这里用「Default.isl + 自备中文覆盖」的串接写法：基础消息全来自
+; Default.isl，installer\ChineseSimplified.isl 只覆盖已翻译的那部分（按钮与
+; 高频文案），没列到的自动回退英文，不会导致编译失败。
+Name: "chinesesimp"; MessagesFile: "compiler:Default.isl,ChineseSimplified.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务："; Flags: unchecked
