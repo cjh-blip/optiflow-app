@@ -166,17 +166,43 @@ bound → serving        1 ms
 
 实测（开发态与打包态各一遍）：第二次启动 **0.0 秒退出**，壳与后端均只有 1 个进程，窗口 FOUND，日志写「已有实例在跑，已把它唤到前台，本次退出」。
 
-## 七、降级路径
+## 七、降级路径（已落地并演练）
 
-**未实现**但设计已定：壳启动时探测 WebView2 Runtime（注册表 `HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}` 的 `pv`，或 `C:\Program Files (x86)\Microsoft\EdgeWebView\Application\` 下有无版本目录）。探不到 → 回落 `app.py --window` 的 Tk 界面。
+三层判据，后两层是双保险：
 
-Tk 反正要留（真机页不重写），降级成本接近零。这也和 Mac 的定案一致：**不随包带 WebView2 固定版，靠系统自带 + 探测不到回退 Tkinter + 设置页给「强制旧界面」开关**。
+1. **预探测**：`ProgramFiles(x86)` / `ProgramFiles` / `LOCALAPPDATA` 三个安装根里找 `msedgewebview2.exe`
+2. **真实初始化失败也算**：预探测通过但 `builder.build()` 报错（运行时装残/策略锁），走同一出口
+3. **`--force-fallback`**：本机装着 WebView2 也能强制跑一次回落，专用于演练
+
+回落时壳不建窗，直接 spawn `后端 --window`（Tk 自己的窗口），壳在旁等它退出，期间继续持有单实例互斥体。
+
+**演练证据（2026-10-30，开发态与打包态各一遍）**：
+
+| 项 | 开发态 | 打包态 |
+|---|---|---|
+| Tk 窗口出现 | 557 ms | 2170 ms |
+| 窗口尺寸 | 1196×899 | 1196×899 |
+| 界面渲染（PrintWindow 截图） | ✅ 五标签页/按钮齐全 | ✅ 同 |
+| 解析器仓库自动填入 | `D:\dev\dialux-compiler` | `...\backend\_internal\parser` |
+| 关窗后壳退出 | code=0 | code=0 |
+
+**「能用」不只不白屏**：用 Tk 界面同一套 `App` 类跑了一次完整动作（即「一条龙」按钮背后那条路，`app._parse_steps`）：
+
+```
+room_points 17 · area_m2 97.665 · furniture 22 · luminaires 28 · checks 7/7 · 6.0 秒
+```
+
+97.665 与历史验收值逐位一致。
+
+**演练时撞到一个真 bug**：`app.py --window` 走 `_run_tk()` → `app_tk.main()`，而 `app_tk.py` 有自己的 argparse，把 `--window` 当未知参数直接 `exit 2`。修法：`_run_tk` 给 `app_tk.main([])` 传空 argv（repo/python/optiflow 已由 `_prescan_env` 写进环境变量）。如果不跑回落演练，这个坑会一直在，直到哪天真缺 WebView2 的机器上才炸。
+
+Tk 反正要留（真机页不重写），降级成本接近零。这也和 Mac 的定案一致：**不随包带 WebView2 固定版，靠系统自带 + 探测不到回退 Tkinter + 设置页给「强制旧界面」开关**（开关未做）。
 
 ## 八、还没做 / 风险
 
 | 项 | 说明 |
 |---|---|
-| WebView2 探测与降级 | 见第七节。Tk 反正要留（真机页不重写），降级成本接近零 |
+| 设置页的「强制旧界面」开关 | 与回落配套；目前只有命令行 `--force-fallback` |
 | 界面重做 | 本层只解决"网页壳能在这台机上开"；界面设计仍归 Mac（design.md 是视觉真相源），壳侧不加任何样式 |
 | 真机页 | 按 Mac 定案保留 Tk，不重写；壳与 Tk 壳并存于同一后端之上 |
 | Inno Setup 安装包 | 归 Windows 侧，需与 Mac 对 installer 口径（壳的 `target/` 1.1 GB 已 gitignore，不入库） |

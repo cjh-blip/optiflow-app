@@ -344,7 +344,10 @@ def _run_tk() -> int:
     except Exception:
         print(traceback.format_exc(), flush=True)
         return 1
-    return app_tk.main()
+    # app_tk 有自己的 argparse，把本文件的 --window/--serve/--port 当成未知参数直接
+    # 退出（实测 exit 2，壳的回落路径就死在这里）。传空 argv 给它：repo/python/
+    # optiflow 已经由 _prescan_env 写进环境变量，app_tk 自己会读。
+    return app_tk.main([])
 
 
 def _run_window() -> int:
