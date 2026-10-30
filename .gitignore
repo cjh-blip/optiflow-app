@@ -20,3 +20,5 @@ trials/
 /shell/*.err.txt
 /shell/shot.png
 /shell/shot.py
+/shell/demo_webview2.png
+/shell/demo.out.txt

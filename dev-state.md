@@ -16,8 +16,13 @@
   - **实测证据**：`PROBE_OK`（页面 JS 主动 IPC 回报）→ `[req] GET /`（页面被取走渲染）→ `DIAG readyState=complete demo=true run=true errs=[]`（无 JS 错误）→ `FETCH_OK {"ok":true,"app":"optiflow-plan-import"}`（页面 fetch 打通回环）。窗口目视：标题栏「光枢 · 图纸导入」、无地址栏无标签页、中文渲染正常（截图另存）。
   - **三个必踩的坑（下一个改这层的人先看）**：① **`--no-proxy-server` 必须显式给**——本机 Clash 会把 `127.0.0.1` 当远程流量吞掉，症状是页面渲染正常但所有 fetch 静默失败（`.catch()` 吞掉），走 `WebViewBuilderExtWindows::with_additional_browser_args`；② **从日志行抓 URL 要跳过 scheme**——`http://` 自带两斜杠，按第一个斜杠截会得到 `http:/`，WebView2 报 `HRESULT 0x80070057 参数错误`；③ **`impl Drop for Backend`** 兜住早退路径，否则后端超时/建窗失败都会留 python 孤儿。
   - **`app.py` 只改一处**：`--port 0` 时绑成功后回读 `srv.server_address[1]`（原来记的是循环变量 p，会打印 `127.0.0.1:0`）。
-  - **未做**：打包形态（壳与 PyInstaller 后端拼成可双击目录，改 `build_exe.ps1`，需与 Mac 对 installer 口径）｜WebView2 探测与回落 Tk｜后端 token 鉴权（现裸 127.0.0.1）｜单实例。设计都已写进架构文档第七、八节。
-  - **`.gitignore` 已加**：`/shell/target/`（当前 1.1 GB）、调试留痕。
+  - **打包形态已落地（同日）**：`build_exe.ps1` 重写为三步（cargo build → PyInstaller 后端 → 拼装），产物 `dist\光枢图纸导入\` = 壳 `光枢图纸导入.exe`（0.98 MB）+ `backend\GuangshuBackend.exe` + `_internal\`。**整包 155.5 MB / 2196 文件**，比换壳前只多壳这一兆。打包态实测：后端 13.6s 就绪 → 窗口加载 → `FETCH_OK` → `DIAG token=64 errs=[]` → 关窗后壳与后端同时消失（无孤儿）。旧产物已归档 `dist\_归档\光枢图纸导入_v0.5_壳改造前_20261030`。
+  - **一处设计修正（别重蹈）**：早先版本从后端 stdout 抓监听地址。打包态后端是 `--noconsole`，**windowless 进程没有 stdout**，壳会一直等不到。改成壳自己 `bind(127.0.0.1:0)` 分配端口 + 带 token 轮询 `GET /api/ping`。
+  - **token 鉴权已落地（cjh 指定排在打包之后、回落 Tk 之前）**：壳每次启动 32 字节随机 → 64 hex，经 `--token` 交后端；后端非空 token 时 `/`、`/api/*`、`/file/*` 全要求 `Authorization: Bearer`，首次导航用 `?t=` 例外。页面靠 initialization script 拿 `window.__GS_TOKEN` 再包 fetch。curl 实测：无凭据首页 401 / 无凭据 ping 401 / 错 token 401 / 对 token（header 与 `?t=`）均 200。壳自己的探活也带 Bearer。
+  - **壳新增**：日志双写（GUI 子系统无控制台）到 `work\shell.log`（打包态）/ `standalone\work\shell.log`（开发态），行首带相对毫秒；`#![cfg_attr(..., windows_subsystem = "windows")]` 双击不闪黑框；依赖加 `getrandom 0.4.3` 做随机源。
+  - **壳侧改动的文件**：`standalone/app.py`（--token / --port 0 回读实际端口 / 路径白名单判断扣掉 query）、`standalone/ui.html`（script 首部包 fetch 带 token）、`build_exe.ps1`、`.gitignore`。
+  - **未做（下一批）**：WebView2 Runtime 探测与回落 Tk｜单实例｜Inno Setup 安装包（需与 Mac 对口径）。设计都已写进架构文档第七、八节。
+  - **`.gitignore` 已加**：`/shell/target/`（当前 1.1 GB）、调试留痕与演示截图。
 - **▶ 注册表按 AWS 工具判据体检 ＋ P0 落实（2026-10-30，Windows 侧 Hanako，cjh 批准两项）**：审计文档 `注册表判据体检_AWS工具判据_v0.1.md`（同目录，含全部实测数字与可复跑的 `build/_audit_toolshed*.py`）。
   - **P0 已推**（分支 `fix/toolshed-param-and-schema`，基点 `origin/main` `a81b50b`，commit `7880221`，未合 main）：① `_read_json` / `_coerce` 报错带全「动作 ＋ 参数 ＋ 该填什么」，`FileNotFoundError` 不再升级成 JSON-RPC `-32603`（原来模型看到「工具崩了」，事实是「路径写错了」）；② `Param` 加 `enum` 字段、`_json_schema` 带出 `default`/`enum`（schema 实际携带 default **0 → 3**），`json` 类型由 `object` 收成 `object/array/string`（`images` 真能吃列表）。**对外名字与返回形状零改动**（enum 只进 MCP schema，`spec()` 键集不变）。测试 +7 条把行为钉住，全量 **488 passed / 7 skipped**、ruff 三文件全绿。
   - **审计顺带的新发现（未改）**：`plan.select_luminaire` **10 个参数**（判据门槛 8，唯一过线的注册表动作）；手写层 `optiflow_plan_lighting` **13 个**。其余 11 条全在 6 个以内。
