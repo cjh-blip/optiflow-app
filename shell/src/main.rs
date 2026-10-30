@@ -415,6 +415,82 @@ fn handoff_to_existing() -> bool {
     false
 }
 
+/// WebView2 Runtime 探测：三个安装根里找 msedgewebview2.exe。
+/// 这只是「提前判断」，不是唯一凭据——真正的判据是下面 build 能不能成（双保险）。
+fn webview2_available() -> bool {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    for var in ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"] {
+        if let Ok(v) = std::env::var(var) {
+            if !v.is_empty() {
+                roots.push(
+                    PathBuf::from(v)
+                        .join("Microsoft")
+                        .join("EdgeWebView")
+                        .join("Application"),
+                );
+            }
+        }
+    }
+    for r in roots {
+        if let Ok(rd) = std::fs::read_dir(&r) {
+            for e in rd.flatten() {
+                if e.path().join("msedgewebview2.exe").is_file() {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// 回落：不建 WebView2，直接起后端自己的 Tk 窗口，壳在旁等它结束。
+/// 此时壳只当启动器与单实例门户，不参与界面。
+fn run_tk_fallback(repo: &Path, packaged: &Option<PathBuf>) -> i32 {
+    let mut argv: Vec<String> = match packaged {
+        Some(bexe) => vec![bexe.to_string_lossy().into_owned()],
+        None => vec![
+            find_python(repo),
+            repo.join("standalone").join("app.py").to_string_lossy().into_owned(),
+        ],
+    };
+    argv.push("--window".into());
+    if packaged.is_none() {
+        argv.push("--repo".into());
+        argv.push(std::env::var("GUANGSHU_REPO").unwrap_or_else(|_| r"D:\dev\dialux-compiler".into()));
+    }
+    log(&format!("[壳] 回落 Tk 界面：{}", argv.join(" ")));
+    let mut cmd = Command::new(&argv[0]);
+    cmd.args(&argv[1..])
+        .current_dir(repo)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = match child_spawn_traced(&mut cmd) {
+        Ok(c) => c,
+        Err(e) => {
+            log(&format!("[壳] 回落也起不来：{e}"));
+            return 1;
+        }
+    };
+    // Tk 界面自己管窗口，壳只等它退出。留一份 stdout 到日志。
+    for (name, pipe) in [
+        ("out", child.stdout.take().map(|s| Box::new(s) as Box<dyn Read + Send>)),
+        ("err", child.stderr.take().map(|s| Box::new(s) as Box<dyn Read + Send>)),
+    ] {
+        if let Some(p) = pipe {
+            let tag = name.to_string();
+            std::thread::spawn(move || {
+                for line in BufReader::new(p).lines().map_while(Result::ok) {
+                    log(&format!("[tk:{tag}] {line}"));
+                }
+            });
+        }
+    }
+    let code = child.wait().map(|s| s.code().unwrap_or(0)).unwrap_or(1);
+    log(&format!("[壳] Tk 界面已退出，code={code}"));
+    code
+}
+
 enum UserEvent {
     Ready(String),
     Failed(String),
@@ -425,6 +501,7 @@ fn main() -> wry::Result<()> {
     let mut given_url: Option<String> = None;
     let mut backend_cmd: Option<Vec<String>> = None;
     let mut use_token = true;
+    let mut force_fallback = false;
     let mut i = 0;
     while i < args.len() {
         if args[i] == "--url" && i + 1 < args.len() {
@@ -435,6 +512,10 @@ fn main() -> wry::Result<()> {
             i += 2;
         } else if args[i] == "--no-token" {
             use_token = false;
+            i += 1;
+        } else if args[i] == "--force-fallback" {
+            // 演练用：本机装着 WebView2，也能强制走一次回落路径
+            force_fallback = true;
             i += 1;
         } else if args[i] == "--probe" {
             log("PROBE webview2=ok token=ready");
@@ -479,6 +560,17 @@ fn main() -> wry::Result<()> {
     // 单实例：第二次双击只把已有窗口唤到前台，不再起第二个后端
     if handoff_to_existing() {
         log("[壳] 已有实例在跑，已把它唤到前台，本次退出");
+        return Ok(());
+    }
+
+    // WebView2 缺失（或显式强制）就不建窗，改走 Tk：壳只当启动器，窗口由 Tk 自己开
+    if force_fallback || !webview2_available() {
+        log(if force_fallback {
+            "[壳] 显式指定回落（演练）"
+        } else {
+            "[壳] 未检测到 WebView2 Runtime，回落 Tk"
+        });
+        let _ = run_tk_fallback(&repo, &packaged);
         return Ok(());
     }
 
@@ -553,7 +645,16 @@ fn main() -> wry::Result<()> {
         (None, Some(u)) => builder.with_url(u),
         (None, None) => builder.with_url("about:blank"),
     };
-    let webview = builder.build(&window)?;
+    let webview = match builder.build(&window) {
+        Ok(w) => w,
+        Err(e) => {
+            // 预探测通过也可能初始化失败（运行时装残/策略锁）：同一回落出口
+            log(&format!("[壳] WebView2 初始化失败：{e}，回落 Tk"));
+            drop(window);
+            let _ = run_tk_fallback(&repo, &packaged);
+            return Ok(());
+        }
+    };
     log("[壳] 窗口已出");
 
     // 后端在后台线程里起，就绪后经事件循环导航过去

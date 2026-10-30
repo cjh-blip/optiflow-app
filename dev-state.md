@@ -30,7 +30,12 @@
   - **骨架屏已做**：窗口先出，品牌图 + 「正在启动后端…」+ 进度条；后端在后台线程起，就绪经 tao user event 导航；失败把错误写回骨架。诚实记录：热启动时骨架可见期只有 ~270ms（WebView2 渲染骨架本身要 500ms），真正需要它的是冷启动/慢机器。
   - **另修一个会把缓存当成品发出去的缺陷**：WebView2 用户数据目录（`EBWebView\Default\Cache`、`GrShaderCache`）原来跟程序目录走，一次运行长 8MB 并进 zip。打包态改 `%LOCALAPPDATA%\Guangshu\`，不可写时回退程序目录并先写一行说明。
   - **zip 体积已核（cjh 要求）**：**78,025,128 字节（74.41 MB）**，对比 v0.4 的 77,153,114 多 **872,014 字节（0.83MB）**，即壳压缩后体积，**无其他膨胀**。壳 exe 1,065,984 字节。
-  - **未做（下一批，cjh 定序）**：WebView2 Runtime 探测与回落 Tk → Inno Setup 安装包。设计均在架构文档第七、八节。
+  - **WebView2 回落 Tk 已落地并演练（2026-10-30 晚，cjh 定序第二件）**：三层判据——预探测三个安装根找 `msedgewebview2.exe`｜`builder.build()` 真实失败也算（同出口）｜`--force-fallback` 演练开关。回落时壳不建窗，直接 spawn `后端 --window`，壳旁等并继续持单实例互斥体。
+  - **演练证据**：开发态 Tk 窗 **557ms**、打包态 **2170ms** 出窗，均 1196×899、五标签页齐全（PrintWindow 截图）；解析器仓库自动填对（开发态 `D:\dev\dialux-compiler`，打包态 `...\backend\_internal\parser`）；关窗后壳 code=0。
+  - **「能用」不只不白屏**：用 Tk 界面同一套 `App` 类跑了一次完整动作（「一条龙」背后那条路，`app._parse_steps`）：**17 点 / 97.665 m² / 22 家具 / 28 灯位 / 7-7 / 6.0 秒**，面积与历史验收值逐位一致。
+  - **演练逄出一个真 bug**：`app.py --window` → `_run_tk()` → `app_tk.main()`，而 `app_tk.py` 有自己的 argparse，把 `--window` 当未知参数直接 **exit 2**（日志里就是 `code=2`）。修法：`_run_tk` 改传 `app_tk.main([])`（repo/python 已由 `_prescan_env` 写进环境变量）。不跑演练这个坑会一直在，直到真缺 WebView2 的机器上才炸。
+  - **壳改动的文件**：`shell/src/main.rs`（预探测 + 回落 + `--force-fallback` + 回落时 piped 输出）、`standalone/app.py`（_run_tk 传空 argv）。
+  - **未做**：设置页「强制旧界面」开关（现只有命令行）+ Inno Setup 安装包。
   - **`.gitignore` 已加**：`/shell/target/`（当前 1.1 GB）、调试留痕与演示截图。
 - **▶ 注册表按 AWS 工具判据体检 ＋ P0 落实（2026-10-30，Windows 侧 Hanako，cjh 批准两项）**：审计文档 `注册表判据体检_AWS工具判据_v0.1.md`（同目录，含全部实测数字与可复跑的 `build/_audit_toolshed*.py`）。
   - **P0 已推**（分支 `fix/toolshed-param-and-schema`，基点 `origin/main` `a81b50b`，commit `7880221`，未合 main）：① `_read_json` / `_coerce` 报错带全「动作 ＋ 参数 ＋ 该填什么」，`FileNotFoundError` 不再升级成 JSON-RPC `-32603`（原来模型看到「工具崩了」，事实是「路径写错了」）；② `Param` 加 `enum` 字段、`_json_schema` 带出 `default`/`enum`（schema 实际携带 default **0 → 3**），`json` 类型由 `object` 收成 `object/array/string`（`images` 真能吃列表）。**对外名字与返回形状零改动**（enum 只进 MCP schema，`spec()` 键集不变）。测试 +7 条把行为钉住，全量 **488 passed / 7 skipped**、ruff 三文件全绿。
