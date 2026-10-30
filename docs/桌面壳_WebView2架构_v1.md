@@ -217,15 +217,19 @@ Tk 反正要留（真机页不重写），降级成本接近零。这也和 Mac 
 
 顺带修了一个会把缓存当成品发出去的问题：WebView2 的用户数据目录（`EBWebView\Default\Cache`、`GrShaderCache`）原来跟着程序目录走，一次运行就会长出 8 MB 进去，并进 zip。现在打包态改到 `%LOCALAPPDATA%\Guangshu\`（也才对得上 Program Files 只读的情况），不可写时回退程序目录并先写一行说明。
 
-## 九、安装包（2026-10-30 已产出）
+## 九、构建与安装包
 
-`installer/guangshu.iss` + `build_installer.ps1`。产物：
+**一条命令从源码走到安装包**：
 
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File D:\homework\optiflow-app\build_all.ps1
 ```
-dist\安装\光枢图纸导入_v0.6.0_win64_setup.exe    57,564,311 字节（54.90 MB）
-```
 
-lzma2/max，比绿色版 zip 78,025,128 小 26.2%。ISCC 编译 35 秒、零 warning。
+它依次做三步，任一步失败就停：`build_exe.ps1`（Rust 壳 + PyInstaller 后端 + 拼装）→ `build_installer.ps1`（Inno Setup）→ 绿色版 zip；最后汇总所有产物的字节数并核交付目录是否干净。加 `-SkipZip` 可跳过 zip 快速验壳。
+
+**实测（2026-10-30，一台机器冷启）**：总用时 **117 秒**；壳 exe 1,082,880 字节；绿色版目录 155.5 MB / 2196 文件；绿色版 zip 76,708,195 字节（73.15 MB）；安装包 **57,559,958 字节（54.89 MB）**；目录清单干净。
+
+**安装包**：`dist\安装\光枢图纸导入_v0.6.0_win64_setup.exe`，lzma2/max，比绿色版 zip 小 26%。ISCC 编译 54 秒、零 warning。
 
 设计：`PrivilegesRequired=lowest`（双击即装、不弹 UAC，`{autopf}` 落用户级 Program Files）；AppId 固定（升级认作同一软件，不会装两份）；桌快捷方式默认不勾；卸载只清程序目录，保留 `%LOCALAPPDATA%\Guangshu` 与用户产物。
 
@@ -242,6 +246,8 @@ MessagesFile: "compiler:Default.isl,ChineseSimplified.isl"
 **未签名**：首次运行 SmartScreen 会提示「未知发布者」，产品说明书首页需预先交代。
 
 **没做的验证**：实际安装没跑成——本会话受限令牌下静默安装退出码 1、无日志、目标目录不建，两种包装方式（`Start-Process -Wait`、`cmd /c`）都如此。判断是执行环境权限问题（ISCC 编译本身成功、压缩阶段逐文件列出 backend 内容），实装验收需在交互环境做。
+
+**zip 不是稳定指纹**：同一天两次构建，目录大小与文件数完全相同，zip 从 78,025,128 摆到 76,708,195（差 1.32 MB）——差异在压缩层，不是内容变化。验收口径写成上限（zip ≤ 79 MB），要抳「悄悄变胖」看目录大小与文件数更可靠。
 
 ## 十、一句话交接
 
