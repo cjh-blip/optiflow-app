@@ -1,7 +1,7 @@
 # 光枢 · 桌面壳换到 WebView2：实测记录与架构 v1
 
 > 2026-10-30 · Windows 侧 Hanako · 触发：cjh「得换，就你这台机，用先进架构」
-> 结论先说：**技术路线已在这台机器上跑通并目视验证，壳 release 产物 0.95 MB。**
+> 结论先说：**技术路线已在这台机器上跑通并目视验证。壳 release 首版 0.95 MB，现役 1.03 MB（模块拆开与单实例/回落加进来后）。**
 
 ## 一、要解决的是什么
 
@@ -48,12 +48,12 @@ PROBE_OK ua=Mozilla/5.0 (Windows NT 10.0; Win64; x64) ... Chrome/156.0.0.0 Safar
 - `FETCH_OK` = 页面里的 `fetch('/api/ping')` 打通回环，后端应答
 - 窗口目视验证：标题栏「光枢 · 图纸导入」，无地址栏、无标签页，中文字体与圆角渲染正常
 
-**体积**：`cargo build --release` 产 **994,304 字节（0.95 MB）**。
+**体积**：`cargo build --release` 首版产 **994,304 字节（0.95 MB）**；加完单实例与回落、骨架屏后现役 **1,082,880 字节（1.03 MB）**。
 
 ## 三、架构
 
 ```
-光枢桌面壳 (Rust, 0.95 MB)          Python 后端 (PyInstaller onedir, 现有)
+光枢桌面壳 (Rust, 1.03 MB)          Python 后端 (PyInstaller onedir, 现有)
   ├─ 起后端：--serve --no-open --port 0  ──→  ThreadingHTTPServer / 127.0.0.1:<随机>
   ├─ 从 stdout 抓 "http://127.0.0.1:<port>/"
   ├─ TcpStream 探到端口真的接得上（避免 WebView 先吃 CONNECTION_REFUSED）
@@ -81,7 +81,7 @@ PROBE_OK ua=Mozilla/5.0 (Windows NT 10.0; Win64; x64) ... Chrome/156.0.0.0 Safar
 
 | 方案 | 壳体积 | 依赖 | 判断 |
 |---|---|---|---|
-| **Rust + wry + 系统 WebView2** | **0.95 MB** | 系统 WebView2（Win10/11 随 Edge 更新普遍存在） | ← 选它 |
+| **Rust + wry + 系统 WebView2** | **1.03 MB** | 系统 WebView2（Win10/11 随 Edge 更新普遍存在） | ← 选它 |
 | .NET WinForms + WebView2 自包含 | ≈70 MB | 自带 .NET 运行时 | 体积换省事，不划算 |
 | Electron | ≈150 MB+ | 自带 Chromium | 体积口径直接砸"操作部署"评分 |
 | WebView2 固定版随包 | +77 MB（77 → 250 MB） | 无需系统 WebView2 | Mac 已否：砸满分项 |
@@ -209,9 +209,9 @@ Tk 反正要留（真机页不重写），降级成本接近零。这也和 Mac 
 
 ## 八之二、体积账（实测）
 
-- 壳 exe：**1,065,984 字节（1.02 MB）**
+- 壳 exe：**1,082,880 字节（1.03 MB）**
 - 整包目录：155.5 MB / 2196 文件
-- **zip：78,025,128 字节（74.41 MB）**
+- **zip：76,708,195 字节（73.15 MB）**
 
 对照 v0.4 的 77,153,114 字节：多 **872,014 字节（0.83 MB）**，即壳压缩后的体积。**没有其他膨胀。**
 

@@ -50,7 +50,7 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 - **打包环境**：`.exe-env\`（独立 venv，只装必需包：pymupdf / pypdf / ezdxf / pandas / openpyxl / jsonschema / shapely / **pillow** / pyinstaller；**2026-10-19 M5 起另加 pydantic 2.12.5 五件**：pydantic / pydantic_core / annotated_types / typing_inspection / typing_extensions —— 包内 `optiflow_repo` 的 `plan_summary` 要用，重建 env 漏装会打破冻结冒烟 7/7）。
   ⚠️ **别用 anaconda 直接打包** —— PyInstaller 会顺着它把所有东西拖进去（连 torch/dask 都试），且 PyQt6/PySide6 互斥会直接中止。
   ⚠️ **给 `.exe-env` 补装依赖别走 pip 下载**（2026-10-19 五次实测全败）：沙箱把二进制写域限死 `D:\homework`（冻结 exe / venv 解释器写到域外 = EACCES），下载器 pip 路结构性堵死（子进程 TEMP 在写域外 + `env` 字段被静默忽略），改入参绕不过 → 用**本地复制法**：同 ABI 源 `D:\dev\anaconda3`（CPython 3.11.15 win_amd64）整份复制包目录 + `.dist-info` 进 site-packages，再 `import <pkg>` 验版本。全文见 `D:\homework\个人事务\技术笔记\PyInstaller打包实录_20261012.md` 第五节。
-- 窗口壳：**Rust + wry + 系统 WebView2**（`shell/src/main.rs`，release 0.95 MB），承载 `standalone/ui.html`。
+- 窗口壳：**Rust + wry + 系统 WebView2**（`shell/src/main.rs`，release 1.03 MB），承载 `standalone/ui.html`。
   回落路线：**tkinter**（`app_tk.py`），WebView2 预探测失败或 `builder.build()` 真失败时自动启用，**回落路径已演练过**（不是只看探测返回 false）。核对图在窗口里是 PNG（`tools/overlay_png.py`，几何仍复用 `overlay.py`）。
   ⚠️ **不要再用 pywebview** —— 它靠 pythonnet/.NET，开发态就崩 `Python.Runtime.Loader.Initialize`，已彻底移除。Edge `--app` 同样不行（页面能取走但脚本不执行），这两条 2026-10-30 实测都死了。
 - Hana App 外壳：Node（官方 v2 App 脚手架，`manifestVersion: 2`）
@@ -62,7 +62,7 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 
 | 位置 | 放什么 |
 |---|---|
-| `standalone/` | 两种壳共用的那份核心与资源：`core.py`（**唯一一份核心逻辑**）、`app.py`（网页壳 + CLI + `--tool` 子任务分发）、`app_tk.py`（**exe 的原生窗口壳**）、`ui.html`、`samples/`（示例图纸，随包）、`tools/`（`overlay.py` 出 SVG / `overlay_png.py` 出 PNG / `report.py` / `make_*.py`）、`_pyi_runtime_hook.py`（打包后启动即写日志） |
+| `standalone/` | 两种壳共用的那份核心与资源：`core.py`（**唯一一份核心逻辑**）、`app.py`（网页壳 + CLI + `--tool` 子任务分发）、`app_tk.py`（**tkinter 壳，现为 WebView2 不可用时的回落路线**）、`ui.html`、`samples/`（示例图纸，随包）、`tools/`（`overlay.py` 出 SVG / `overlay_png.py` 出 PNG / `report.py` / `make_*.py`）、`_pyi_runtime_hook.py`（打包后启动即写日志） |
 | `optiflow-plan-import/` | Hana App（`manifest.json` / `index.js` / `ui/` / `tools/`） |
 | `tests/` | 三个小检验（放仓库根，**不放 App 目录** —— 打包器不支持排除） |
 | `dist/` | 打包产物（`.gitignore` 内）：`光枢图纸导入\` 原始目录、`_交付\` 交付 zip |

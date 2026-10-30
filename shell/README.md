@@ -54,6 +54,12 @@ cargo build --release
 # 关掉鉴权（调试）
 .\target\release\guangshu-shell.exe --no-token
 
+# 强制走 Tk 回落（演练用：本机装着 WebView2 也能试回落路径）
+.\target\release\guangshu-shell.exe --force-fallback
+
+# 自定义后端命令（打包态/测 boot-trace 用；后面会自动补 --serve/--no-open/--no-probe/--port/--token）
+.\target\release\guangshu-shell.exe --backend-cmd "D:\...\GuangshuBackend.exe --boot-trace D:\tmp\t.txt"
+
 # 只验环境
 .\target\release\guangshu-shell.exe --probe
 ```
@@ -112,9 +118,11 @@ dist\光枢图纸导入\
 
 ## 体积
 
-- 壳：**1,065,984 字节（1.02 MB）**
+- 壳：**1,082,880 字节（1.03 MB）**（`cargo build --release`，随代码演进从首版的 994,304 涨到现在的值）
 - 整包目录：155.5 MB / 2196 文件
-- **zip：78,025,128 字节（74.41 MB）**，比 v0.4 的 77,153,114 字节多 **872,014 字节**——就是壳本身，没有别的膨胀
+- **zip：76,708,195 字节（73.15 MB）**——比 v0.4 的 77,153,114 还小，zip 在本量级会摆动（见下），验收看上限不看定值
+
+⚠️ **zip 不是稳定指纹**：同一天两次构建，目录大小与文件数完全相同，zip 从 78,025,128 摆到 76,708,195。历史旧件 v0.2/v0.3/v0.4 分别是 76,548,307 / 76,553,903 / 77,153,114——**76.5~77.2 MB 本来就是这套栈的正常波动**。验收口径写成上限：zip ≤ 79 MB；要抓「悄悄变胖」看目录大小与文件数更可靠。
 
 对照：Electron ≈150MB、.NET 自包含 ≈70MB、随包带 WebView2 固定版 +77MB。
 
