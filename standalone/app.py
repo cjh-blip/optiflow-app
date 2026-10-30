@@ -28,6 +28,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 APP_ID = "optiflow-plan-import"                          # 与 Hana App 的 id 一致，探针用
+TOKEN = ""                                               # 由 --token 设置；空 = 不校验（开发态直开浏览器时）
+                                                          # 非空时 /api/* 与静态页全部要求 Bearer（壳每次启动随机生成 256-bit）
 
 
 def _prescan_env():
@@ -82,6 +84,25 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):     # 安静点
         pass
 
+    def _authorized(self) -> bool:
+        """token 校验：壳传了 --token 就必须带凭据。
+        先看 header（页面里 fetch 包装自动带），再看 query ?t=（人工直接粘地址调试用）。
+        根白名单：路由本身已经是 if 白名单链，未命中一律 404，不提供服务端目录遍历的可能。"""
+        if not TOKEN:
+            return True
+        if (self.headers.get("authorization") or "") == f"Bearer {TOKEN}":
+            return True
+        tail = self.path.split("?", 1)
+        if len(tail) == 2:
+            for kv in tail[1].split("&"):
+                k, _, v = kv.partition("=")
+                if k == "t" and v == TOKEN:
+                    return True
+        return False
+
+    def _deny(self):
+        self._json({"ok": False, "error": "unauthorized"}, 401)
+
     def _json(self, obj, code=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
@@ -102,13 +123,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         global LAST_HIT
         LAST_HIT = time.time()                             # 心跳：任何请求都刷新存活时间
-        if self.path != "/api/ping":                       # 心跳不记，其余都记（出事时能看出浏览器到底来没来）
+        if not self._authorized():                         # 没有凭据：一律 401，连页面都不给
+            return self._deny()
+        if self.path.split("?", 1)[0] != "/api/ping":                       # 心跳不记，其余都记（出事时能看出浏览器到底来没来）
             print(f"[req] GET {self.path}", flush=True)
         if self.path == "/api/ping":                       # 探针：给“是否已有实例在跑”用
             return self._json({"ok": True, "app": APP_ID, "version": "0.1.0"})
         if self.path == "/api/samples":                    # 示例图纸（随包携带，到别人机器上也存在）
             return self._json(core.sample_paths())
-        if self.path in ("/", "/index.html"):
+        if self.path.split("?", 1)[0] in ("/", "/index.html"):   # 带 ?t=token 调试时也算首页
             page = (HERE / "ui.html").read_bytes()
             self.send_response(200)
             self.send_header("content-type", "text/html; charset=utf-8")
@@ -132,6 +155,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global LAST_HIT
         LAST_HIT = time.time()
+        if not self._authorized():
+            return self._deny()
         print(f"[req] POST {self.path}", flush=True)
         b = self._body()
         try:
@@ -352,6 +377,7 @@ def _run_window() -> int:
 
 
 def main() -> int:
+    global TOKEN
     if len(sys.argv) > 1 and sys.argv[1] == "--tool":     # 打包版子任务分发（exe 自己调自己）
         import runpy
         rel = sys.argv[2]
@@ -379,7 +405,12 @@ def main() -> int:
     ap.add_argument("--repo", help="dialux-compiler 仓库路径（也可用环境变量 GUANGSHU_REPO）")
     ap.add_argument("--python", help="跑解析器用的 Python（也可用环境变量 GUANGSHU_PY）")
     ap.add_argument("--optiflow", help="optiflow 平台仓根（也可用环境变量 GUANGSHU_OPTIFLOW）")
+    ap.add_argument("--token", help="访问令牌（壳生成）；给了就要求所有请求带 Bearer，不给则开发态不校验")
     a = ap.parse_args()
+
+    if a.token:
+        TOKEN = a.token
+        print(f"[token] 已启用鉴权（{len(a.token)} 字符）", flush=True)
 
     # 再写一次（_prescan_env 已保证 import 前生效；这里箭 argparse 的默认/别名路径也覆盖上）
     if a.repo:

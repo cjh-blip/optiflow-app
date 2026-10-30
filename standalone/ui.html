@@ -87,6 +87,17 @@ ul.checks .det{margin-left:auto;font-size:11px;color:var(--fg-dim);font-variant-
   <p class="foot">独立版：不依赖 Hana、不依赖 Node。逻辑与 Hana App 共用一份 core.py。</p>
 </div>
 <script>
+// 壳注入 window.__GS_TOKEN（每次启动随机生成）；浏览器直开（开发态）没有它，后端也不校验。
+// 包一层 fetch 自动带 Bearer，页面里其余代码不用关心鉴权。
+const GS_TOKEN = window.__GS_TOKEN || '';
+if (GS_TOKEN) {
+  const _rawFetch = window.fetch.bind(window);
+  window.fetch = (u, o) => {
+    o = Object.assign({}, o || {});
+    o.headers = Object.assign({}, o.headers || {}, { authorization: 'Bearer ' + GS_TOKEN });
+    return _rawFetch(u, o);
+  };
+}
 const $ = (id) => document.getElementById(id);
 const hint = (el, t, k = '') => { el.textContent = t || ''; el.dataset.kind = k; };
 const body = () => ({ dxf: $('dxf').value.trim(), dxf_lum: $('dxf-lum').value.trim() || null,

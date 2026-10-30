@@ -1,29 +1,46 @@
-﻿# 打 exe：光枢 · 图纸导入
+﻿# 打 exe：光枢 · 图纸导入（Rust WebView2 壳 + Python 后端）
 # 用法：powershell -NoProfile -ExecutionPolicy Bypass -File D:\homework\optiflow-app\build_exe.ps1
-# 产物：D:\homework\optiflow-app\dist\光枢图纸导入\   （整个文件夹一起拷走，双击里面的 exe）
-# 说明：--onedir 而非 --onefile —— 子任务要多次调用自己，onefile 每次都要重新解包两百多兆，慢到不能用。
+# 产物：D:\homework\optiflow-app\dist\光枢图纸导入\
+#         光枢图纸导入.exe        ← Rust 壳（约 1 MB，双击入口）
+#         backend\GuangshuBackend.exe + _internal\   ← Python 后端
+# 说明：壳只管起后端/开窗/收尸；后端沿用 PyInstaller --onedir（--onefile 每次调用都要重解包两百多兆，慢到不能用）
 
 $ErrorActionPreference = "Stop"
 
-$VERSION = "0.5.0"   # 与交付单/Release 对齐，只用于日志与产物追溯
+$VERSION = "0.6.0"   # 与交付单/Release 对齐，只用于日志与产物追溯；0.6.0 = 界面壳换到 WebView2
 
 $PY    = "D:\homework\optiflow-app\.exe-env\Scripts\python.exe"   # 精简打包环境（只有必需包，不拖 anaconda 全家桶）
 $APP   = "D:\homework\optiflow-app"
 $SA    = "$APP\standalone"
+$SHELL = "$APP\shell"
 $REPO  = if ($env:GUANGSHU_REPO) { $env:GUANGSHU_REPO } else { "D:\dev\dialux-compiler" }   # 打包机上的解析器仓库；可用环境变量 GUANGSHU_REPO 覆盖
 $BUILD = "$APP\.pyi-build"                                  # 构建目录放工作区内（沙箱外写入受限）
 $DIST  = "$APP\dist"
-$NAME  = "GuangshuPlanImport"                               # 构建用 ASCII 名（中文名在 PyInstaller 里会变乱码）
-$SHOWN = "光枢图纸导入"                                        # 打完后改成这个显示名
+$BENAME = "GuangshuBackend"                                 # 后端构建用 ASCII 名（中文名在 PyInstaller 里会变乱码）
+$SHOWN  = "光枢图纸导入"                                      # 用户看到的目录 / 壳 exe 名
 
 if (-not (Test-Path "$SA\app.py")) { throw "找不到 $SA\app.py" }
 if (-not (Test-Path "$REPO\src\main.py")) { throw "找不到解析器 $REPO\src\main.py" }
+if (-not (Test-Path "$SHELL\Cargo.toml")) { throw "找不到壳工程 $SHELL\Cargo.toml（界面壳已换到 Rust + WebView2）" }
 
 Write-Host "清理旧产物..." -ForegroundColor Cyan
-Remove-Item -LiteralPath "$DIST\$NAME" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath "$DIST\$BENAME" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath "$DIST\$SHOWN" -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $DIST | Out-Null
 
-Write-Host "开始打包（首次约 2~5 分钟）..." -ForegroundColor Cyan
+# ── 1. 壳：cargo build --release ────────────────────────────────────────────
+Write-Host "编译界面壳（Rust + WebView2）..." -ForegroundColor Cyan
+Push-Location $SHELL
+try {
+    & cargo build --release
+    if ($LASTEXITCODE -ne 0) { throw "cargo build 失败 exit=$LASTEXITCODE" }
+} finally { Pop-Location }
+$SHELL_EXE = "$SHELL\target\release\guangshu-shell.exe"
+if (-not (Test-Path $SHELL_EXE)) { throw "壳 exe 没产出：$SHELL_EXE" }
+$shellSize = (Get-Item $SHELL_EXE).Length
+
+# ── 2. 后端：PyInstaller --onedir --noconsole ──────────────────────────────
+Write-Host "开始打包后端（首次约 2~5 分钟）..." -ForegroundColor Cyan
 
 # 别让打包去扫用户级 site-packages（受限令牌下会 PermissionError）
 # 根因：PyInstaller 的 bindepend 直接对 site.getusersitepackages() 做 is_dir()，没有任何保护；
@@ -48,7 +65,7 @@ if ($LASTEXITCODE -ge 8) { throw "dc scripts 镜像失败 robocopy=$LASTEXITCODE
 if ($LASTEXITCODE -ne 0) { throw "scrub_snapshot 失败 exit=$LASTEXITCODE" }
 
 & $PY -m PyInstaller --noconfirm --clean --onedir --noconsole `
-    --name $NAME `
+    --name $BENAME `
     --distpath $DIST --workpath "$BUILD\work" --specpath $BUILD `
     --paths $SA `
     --runtime-hook "$SA\_pyi_runtime_hook.py" `
@@ -73,27 +90,22 @@ if ($LASTEXITCODE -ne 0) { throw "scrub_snapshot 失败 exit=$LASTEXITCODE" }
     --exclude-module matplotlib `
     "$SA\app.py"
 
-if (-not (Test-Path "$DIST\$NAME\$NAME.exe")) { throw "打包失败：没看到 exe" }
+if (-not (Test-Path "$DIST\$BENAME\$BENAME.exe")) { throw "打包失败：没看到后端 exe" }
 
-# 改成中文显示名（用户看到的就这个）。旧目录可能被上一次的运行占着，重试几次再改。
-for ($i = 0; $i -lt 5; $i++) {
-    if (-not (Test-Path "$DIST\$SHOWN")) { break }
-    Remove-Item -LiteralPath "$DIST\$SHOWN" -Recurse -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Milliseconds 500
-}
-if (Test-Path "$DIST\$SHOWN") {
-    Write-Host "!! 旧目录仍被占用，本次保留 ASCII 名：$NAME（不影响使用）" -ForegroundColor Yellow
-} else {
-    Rename-Item -LiteralPath "$DIST\$NAME" -NewName $SHOWN
-    Rename-Item -LiteralPath "$DIST\$SHOWN\$NAME.exe" -NewName "$SHOWN.exe" -ErrorAction SilentlyContinue
-}
+# ── 3. 拼装：壳在外层，后端进 backend\ ─────────────────────────────────────
+Write-Host "拼装整包..." -ForegroundColor Cyan
+$OUT = "$DIST\$SHOWN"
+New-Item -ItemType Directory -Force -Path $OUT | Out-Null
 
-$exe = Get-Item "$DIST\$SHOWN\$SHOWN.exe" -ErrorAction SilentlyContinue
-if (-not $exe) { $exe = Get-Item "$DIST\$NAME\$NAME.exe" }
+Copy-Item -LiteralPath $SHELL_EXE -Destination "$OUT\$SHOWN.exe" -Force
+Move-Item -LiteralPath "$DIST\$BENAME" -Destination "$OUT\backend"
+if (-not (Test-Path "$OUT\backend\$BENAME.exe")) { throw "拼装后找不到 backend\$BENAME.exe" }
+
+$exe = Get-Item "$OUT\$SHOWN.exe"
 
 # 明文层清理（脱敏批文授权件2）：删包内 _internal 下全部 direct_url.json。
 # 它是 PEP 610 安装来源元数据、运行时无人读，但带构建机路径——明文层零容忍，删除成本≈0。
-$internal = Join-Path $exe.Directory.FullName "_internal"
+$internal = "$OUT\backend\_internal"
 $duHits = @()
 if (Test-Path -LiteralPath $internal) {
     $duHits = @(Get-ChildItem -LiteralPath $internal -Recurse -File -Filter "direct_url.json" -ErrorAction SilentlyContinue)
@@ -101,9 +113,12 @@ if (Test-Path -LiteralPath $internal) {
 }
 Write-Host ("  direct_url.json 已清 {0} 个（{1}）" -f $duHits.Count, $internal) -ForegroundColor Cyan
 
-$all = Get-ChildItem $exe.Directory -Recurse -File
+$all = Get-ChildItem $OUT -Recurse -File
+$backendSize = ($all | Where-Object { $_.FullName -like "$OUT\backend\*" } | Measure-Object Length -Sum).Sum
 Write-Host ""
 Write-Host "打包完成 ✓" -ForegroundColor Green
-Write-Host ("  版本  : {0}" -f $VERSION)
-Write-Host ("  exe   : {0}" -f $exe.FullName)
-Write-Host ("  总大小: {0:N1} MB / {1} 个文件" -f (($all | Measure-Object Length -Sum).Sum / 1MB), $all.Count)
+Write-Host ("  版本      : {0}" -f $VERSION)
+Write-Host ("  壳 exe    : {0}  ({1:N2} MB)" -f $exe.FullName, ($shellSize / 1MB))
+Write-Host ("  后端      : backend\  ({0:N1} MB)" -f ($backendSize / 1MB))
+Write-Host ("  整包      : {0:N1} MB / {1} 个文件" -f (($all | Measure-Object Length -Sum).Sum / 1MB), $all.Count)
+Write-Host ("  双击入口  : {0}" -f $exe.FullName)

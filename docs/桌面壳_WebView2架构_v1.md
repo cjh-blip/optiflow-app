@@ -86,21 +86,52 @@ PROBE_OK ua=Mozilla/5.0 (Windows NT 10.0; Win64; x64) ... Chrome/156.0.0.0 Safar
 | Electron | ≈150 MB+ | 自带 Chromium | 体积口径直接砸"操作部署"评分 |
 | WebView2 固定版随包 | +77 MB（77 → 250 MB） | 无需系统 WebView2 | Mac 已否：砸满分项 |
 
-## 六、打包形态（未做，设计先定）
+## 六、打包形态（已落地）
 
-现在的产物是 `dist\光枢图纸导入\光枢图纸导入.exe`（PyInstaller onedir）。新形态建议：
+`build_exe.ps1` 一条命令产出：先 `cargo build --release`，再 PyInstaller 打后端，最后拼装。
 
 ```
 dist\光枢图纸导入\
-  光枢图纸导入.exe          ← Rust 壳（0.95 MB，双击入口）
+  光枢图纸导入.exe          ← Rust 壳（0.98 MB，双击入口）
   backend\
-    光枢后端.exe            ← PyInstaller（原 app.py，--serve 用）
+    GuangshuBackend.exe     ← PyInstaller（原 app.py，--serve 用）
     _internal\...
 ```
 
-壳的同目录探测顺序：`GUANGSHU_APP_ROOT` → 上级找 `standalone/app.py` → 同目录 `backend\*.exe` → 都没有则报人话。
+壳的同目录探测顺序：`GUANGSHU_APP_ROOT` → 同目录 `backend\` → 上级找 `standalone/app.py` → 都没有则报人话。
 
-**待定项**：`build_exe.ps1` 要改成先打后端、再编壳、再拼目录；Inno Setup 打包归 Windows 侧（状态板分工），需与 Mac 对 installer 口径。壳不参与 PyInstaller 的 `.exe-env` 约束（那是 python 侧的），但壳的编译产物（`target/`，当前 1.1 GB）**不入库**，已写进 `.gitignore`。
+**实测（2026-10-30，打包态）**：
+
+```
+[+     4ms] [壳] 后端 = ...\backend\GuangshuBackend.exe
+[+ 13647ms] [壳] 后端就绪：127.0.0.1:58549
+[+ 14006ms] [壳] 窗口已加载 127.0.0.1（token 开）
+[+ 16544ms] [page] FETCH_OK {"ok":true,"app":"optiflow-plan-import","version":"0.1.0"}
+[+ 17241ms] [page] DIAG readyState=complete demo=true run=true token=64 errs=[]
+[+ 38789ms] [壳] 窗口关闭，收后端
+```
+
+整包 **155.5 MB / 2196 文件**（壳 0.98 MB），双击入口可直接跑；关窗后壳与后端进程同时消失，无孤儿。
+
+**一处设计修正**：早先版本从后端 stdout 抓监听地址。打包态后端是 `--noconsole`，**windowless 进程没有 stdout**，壳会一直等不到。改成壳自己分配端口 + 带 token 轮询 `GET /api/ping`。
+
+## 六之二、鉴权（已落地）
+
+壳每次启动生成 256-bit 随机 token（32 字节 → 64 hex），经 `--token` 交给后端。
+
+- 后端非空 token 时，`/`、`/api/*`、`/file/*` 全部要求 `Authorization: Bearer`；首次导航例外用 `?t=`（WebView 导航带不了自定义 header）。
+- 页面靠壳的 initialization script 拿 `window.__GS_TOKEN`，再包一层 `fetch` 自动加头，页面其余代码不用关心鉴权。
+- 路由本身已经是 if 白名单链，未命中一律 404，不存在目录遍历口子。
+
+**实测（curl `--noproxy "*"`）**：
+
+| 请求 | 结果 |
+|---|---|
+| 无凭据 `/` | **401** |
+| 无凭据 `/api/ping` | **401** `{"ok":false,"error":"unauthorized"}` |
+| 错 token | **401** |
+| 对 token（header） | **200** `{"ok":true,"app":"optiflow-plan-import"}` |
+| 对 token（`?t=`） | **200** |
 
 ## 七、降级路径
 
@@ -112,13 +143,12 @@ Tk 反正要留（真机页不重写），降级成本接近零。这也和 Mac 
 
 | 项 | 说明 |
 |---|---|
-| 打包形态落地 | 见第六节，改 `build_exe.ps1` + 与 Mac 对 installer 口径 |
-| WebView2 探测与降级 | 见第七节 |
-| 后端 token 鉴权 | 现在裸 127.0.0.1，本机任何程序都能调 `/api/*`。应在壳生成随机 token，经 `--token` 传给后端，页面首请求带 Authorization |
+| WebView2 探测与降级 | 见第七节。Tk 反正要留（真机页不重写），降级成本接近零 |
 | 单实例 | 双击两次会起两个后端（各自随机端口，互不干扰但浪费）。可用命名互斥体解决 |
 | 界面重做 | 本层只解决"网页壳能在这台机上开"；界面设计仍归 Mac（design.md 是视觉真相源），壳侧不加任何样式 |
 | 真机页 | 按 Mac 定案保留 Tk，不重写；壳与 Tk 壳并存于同一后端之上 |
+| Inno Setup 安装包 | 归 Windows 侧，需与 Mac 对 installer 口径（壳的 `target/` 1.1 GB 已 gitignore，不入库） |
 
 ## 九、一句话交接
 
-界面壳这条路，从"我们实测证伪过"变成"我们实测证成了"。要争的不再是能不能，而是**先落地到哪一步**：壳已经能开真窗口，下一步是把打包形态拼出来，让人双击就能用。
+界面壳这条路，从"我们实测证伪过"变成"我们实测证成了"，而且已经打到能双击的整包里。下一步只剩三件：WebView2 探测降级、单实例、安装包。
