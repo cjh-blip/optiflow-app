@@ -118,8 +118,19 @@ dist\光枢图纸导入\
 
 对照：Electron ≈150MB、.NET 自包含 ≈70MB、随包带 WebView2 固定版 +77MB。
 
+## 单实例
+
+命名互斥体 `Local\GuangshuShell.SingleInstance`。第二次双击时：
+
+1. `CreateMutexW` 拿到 `ERROR_ALREADY_EXISTS` → 说明已有一个在跑
+2. `FindWindowW("光枢 · 图纸导入")` 找回它的窗口（最多等 3 秒，它可能还在启动）
+3. 还原最小化 + `BringWindowToTop` + `SetForegroundWindow`
+4. 自己退出（**0.0 秒**，不起第二个后端）
+
+互斥体拿不到（API 失败）就当没有——宁可多开，也不能把正常启动挡在外面。不引额外依赖，`unsafe extern "system"` 直接声明 kernel32/user32。
+
 ## 还没做
 
 - WebView2 Runtime 缺失时的降级（回落 `app.py --window` 的 Tk 界面）
-- 单实例（双击两次会起两个后端，各自随机端口，互不干扰但浪费）
 - 设置页的「强制旧界面」开关（与降级配套）
+- Inno Setup 安装包

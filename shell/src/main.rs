@@ -349,6 +349,72 @@ fn init_script(token: &str) -> String {
     s
 }
 
+/// 单实例所需的 Win32 入口（不引额外依赖，直接声明）
+#[cfg(windows)]
+mod win {
+    use std::ffi::c_void;
+    pub type Handle = *mut c_void;
+    pub const ERROR_ALREADY_EXISTS: u32 = 183;
+    pub const SW_RESTORE: i32 = 9;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        pub fn CreateMutexW(attrs: *mut c_void, owner: i32, name: *const u16) -> Handle;
+        pub fn GetLastError() -> u32;
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        pub fn FindWindowW(class: *const u16, title: *const u16) -> Handle;
+        pub fn ShowWindow(hwnd: Handle, cmd: i32) -> i32;
+        pub fn IsIconic(hwnd: Handle) -> i32;
+        pub fn SetForegroundWindow(hwnd: Handle) -> i32;
+        pub fn BringWindowToTop(hwnd: Handle) -> i32;
+    }
+}
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// 单实例：已有实例就把它的窗口唤到前台，自己退出，不再起第二个后端。
+/// 互斥体拿不到（API 失败）就当没有，宁可多开也别把正常启动挡在外面。
+#[cfg(windows)]
+fn handoff_to_existing() -> bool {
+    use std::ptr::null_mut;
+    let name = wide(r"Local\GuangshuShell.SingleInstance");
+    let handle = unsafe { win::CreateMutexW(null_mut(), 0, name.as_ptr()) };
+    if handle.is_null() {
+        return false;
+    }
+    // GetLastError 必须紧跟 CreateMutexW，中间不能插别的 API
+    if unsafe { win::GetLastError() } != win::ERROR_ALREADY_EXISTS {
+        return false; // 互斥体句柄随进程存活，无需显式保留
+    }
+    // 已有一个壳在跑：它可能还建完窗口，给最多 3 秒
+    let title = wide(TITLE);
+    for _ in 0..12 {
+        let wnd = unsafe { win::FindWindowW(std::ptr::null(), title.as_ptr()) };
+        if !wnd.is_null() {
+            unsafe {
+                if win::IsIconic(wnd) != 0 {
+                    win::ShowWindow(wnd, win::SW_RESTORE);
+                }
+                win::BringWindowToTop(wnd);
+                win::SetForegroundWindow(wnd);
+            }
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    true // 互斥体在但窗口还没出来：多半正在启动中，照样退出
+}
+
+#[cfg(not(windows))]
+fn handoff_to_existing() -> bool {
+    false
+}
+
 enum UserEvent {
     Ready(String),
     Failed(String),
@@ -408,6 +474,12 @@ fn main() -> wry::Result<()> {
             log(&format!("[壳] 日志目录不可写，已回退到 {}", fallback.display()));
             log_dir = fallback;
         }
+    }
+
+    // 单实例：第二次双击只把已有窗口唤到前台，不再起第二个后端
+    if handoff_to_existing() {
+        log("[壳] 已有实例在跑，已把它唤到前台，本次退出");
+        return Ok(());
     }
 
     let token = if use_token { rand_token() } else { String::new() };

@@ -160,6 +160,12 @@ bound → serving        1 ms
 
 诚实的说：骨架屏的可见窗口期在这台机器热启动时只有约 270 ms（后端 870ms 就绪，而 WebView2 渲染骨架本身要 500ms 左右）。真正需要它的是冷启动和慢机器——那时后端要 2~3 秒。成本只一个 HTML 字符串，留着。
 
+## 六之五、单实例（2026-10-30 已落地）
+
+命名互斥体 `Local\GuangshuShell.SingleInstance`。重复双击：`FindWindowW` 找回已有窗口 → 还原最小化 + `BringWindowToTop` + `SetForegroundWindow` → 自己退出。互斥体拿不到就当没有（宁可多开也不挡启动）。
+
+实测（开发态与打包态各一遍）：第二次启动 **0.0 秒退出**，壳与后端均只有 1 个进程，窗口 FOUND，日志写「已有实例在跑，已把它唤到前台，本次退出」。
+
 ## 七、降级路径
 
 **未实现**但设计已定：壳启动时探测 WebView2 Runtime（注册表 `HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}` 的 `pv`，或 `C:\Program Files (x86)\Microsoft\EdgeWebView\Application\` 下有无版本目录）。探不到 → 回落 `app.py --window` 的 Tk 界面。
@@ -171,7 +177,6 @@ Tk 反正要留（真机页不重写），降级成本接近零。这也和 Mac 
 | 项 | 说明 |
 |---|---|
 | WebView2 探测与降级 | 见第七节。Tk 反正要留（真机页不重写），降级成本接近零 |
-| 单实例 | 双击两次会起两个后端（各自随机端口，互不干扰但浪费）。可用命名互斥体解决 |
 | 界面重做 | 本层只解决"网页壳能在这台机上开"；界面设计仍归 Mac（design.md 是视觉真相源），壳侧不加任何样式 |
 | 真机页 | 按 Mac 定案保留 Tk，不重写；壳与 Tk 壳并存于同一后端之上 |
 | Inno Setup 安装包 | 归 Windows 侧，需与 Mac 对 installer 口径（壳的 `target/` 1.1 GB 已 gitignore，不入库） |
