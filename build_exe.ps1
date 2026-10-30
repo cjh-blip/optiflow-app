@@ -122,3 +122,16 @@ Write-Host ("  壳 exe    : {0}  ({1:N2} MB)" -f $exe.FullName, ($shellSize / 1M
 Write-Host ("  后端      : backend\  ({0:N1} MB)" -f ($backendSize / 1MB))
 Write-Host ("  整包      : {0:N1} MB / {1} 个文件" -f (($all | Measure-Object Length -Sum).Sum / 1MB), $all.Count)
 Write-Host ("  双击入口  : {0}" -f $exe.FullName)
+
+# 交付目录清单校验（硬约束「跑完仍可原样打包」）：只应有 exe + backend\。
+# 多出 work\ / Guangshu\ / webview2_profile\ 就说明有东西在往程序目录写。
+$expect = @(("{0}.exe" -f $SHOWN), "backend") | Sort-Object
+$actual = @(Get-ChildItem $OUT | Select-Object -ExpandProperty Name) | Sort-Object
+$extra = Compare-Object $expect $actual
+if ($extra) {
+    Write-Host ""
+    Write-Host "!! 交付目录出现预期外条目（可能在运行时被写脏，发布前先查）：" -ForegroundColor Yellow
+    $extra | ForEach-Object { Write-Host ("   {0} {1}" -f $_.SideIndicator, $_.InputObject) -ForegroundColor Yellow }
+} else {
+    Write-Host "  目录清单  : 干净（仅 exe + backend\）" -ForegroundColor Green
+}

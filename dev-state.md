@@ -8,6 +8,9 @@
   - **只推 feature 分支**；main 合入与发布归 Mac。
   - 打包必须用 `.exe-env` 精简环境；不要 pywebview；不要用 anaconda 直接打包；ps1 必须带 BOM（拿一天时间换的，原记在本文 2026-10-12 节）。
   - 不可逆/对外动作（删文件、外发、发布）先问 cjh；`D:\dev` 下不属于光枢三仓的东西改动前先问归属。
+  - **取窗口证据一律走 PrintWindow，不准用屏幕级截图（2026-10-30 定，已罚两次）。** 非交互进程（HanaAgent / 脚本子进程 / 派单出来的 agent）里 `SetForegroundWindow` 会被系统拦，`ShowWindow` + `SetWindowPos` 到 TOPMOST 也未必管用——然后 `ImageGrab.grab(bbox)` 抓的是屏幕那块区域的当前内容，**不是你以为的那个窗口**。两次现场：一次截图抓到 UU远程 的 Mac 视图（连带拍进私人日记），一次更早的误点。判据：截前确认拿到的是目标窗口自身而不是前台屏幕；拿不准就用 `PrintWindow(hwnd, hdc, 2)` 直抓窗口句柄，它既不依赖前台也不依赖置顶。
+  - **打包验收必查「跑完仍可原样打包」**：打完包的程序目录应当只有 `光枢图纸导入.exe` + `backend\` 两项。运行过后只允许长出 `Guangshu\`（业务产物根，用户要拿结果的地方，绿色版一直如此），**不允许出现 `work\`、`webview2_profile\`**——那两个是壳自己的运行时目录，属于「有东西在往程序目录写」，也兼容不了 Program Files 只读。这条是被 2026-10-30 核 zip 体积时逼出来的：WebView2 缓存（Cache_Data 4MB + GrShaderCache 4MB）当时跟着程序目录走，跑一次就长进去并进 zip。`build_exe.ps1` 末尾已加自动清单校验（打包刚完成时必须是两项）。⚠️ 沙箱里写 `%LOCALAPPDATA%` 会被拦，壳会回退到程序目录 work\，这是测试环境现象，不是产品行为。
+  - **发布件体积口径（2026-10-30 定）**：zip **78,025,128 字节（74.41 MB）**。对比 v0.4 的 77,153,114 字节多 **872,014 字节（0.83 MB）**，即 Rust 壳压缩后的体积，无其他膨胀；壳 exe 本体 1,065,984 字节。以后体积明显超出这个口径就要查多在哪，别让它悄然翻倍。
 - **⏸ 双向自动协同机制（10-21 16:04 生效 → 2026-10-24 由 cjh 决定暂停；新会话勿据本节重启巡箱器）**：回信含 §点名+开跑段 → **收信即红灯筛查 → 无红灯直接派单**，不再逐轮等 cjh 信号；红灯四款（验证红/方案分歧/超范围新需求/不可逆）即暂停找 cjh；抽验与留痕不减。机制回执《_给Mac_20261021_机制回执_我方盯守与收信即跑.md》已投。**盯守实装＝事件驱动轮询**：后台巡箱器 30s 一查 `_给Windows_*`（baseline 16:00，终端 `term_mvhtvqsq`），命中打印 NEWLETTER 由 match 等待唤醒（无新件全静默；优于回执里预告的 10 分钟闹钟，下轮回执补一句）。巡箱器随会话存活，死亡后新会话读本页+交接区机制信即恢复。
   - **暂停补记（2026-10-27 洁癖收尾）**：10-24 晚 Mac 侧回信《_给Windows_20261024_回信_v0.4收官判读与协同暂停》§四 明确——cjh 已决定暂停双向自动协同，Mac 侧信使 cron `enabled=false`（rev 8）、统筹侧 loop 巡检已关闭，**我方投箱的信件不再被自动接收**，恢复＝cjh 一句话（届时一次扫箱、账不丢）。暂停理由是成本审计（长会话 ＋ 高频定时唤醒，10-22/10-23 各约 130–139M token）。上面那台 30s 巡箱器**不要再起**。
 - **▶ 界面壳换到 WebView2 成功（2026-10-30 傍晚，Windows 侧 Hanako，cjh「得换，就你这台机，用先进架构」）**：pywebview 与 Edge `--app` 两条路都在这台机上死了（前者开发态崩 `Python.Runtime.Loader.Initialize`，后者页面能取走但脚本不执行），第三条路今天跑通并目视验证。
@@ -22,11 +25,12 @@
   - **壳新增**：日志双写（GUI 子系统无控制台）到 `work\shell.log`（打包态）/ `standalone\work\shell.log`（开发态），行首带相对毫秒；`#![cfg_attr(..., windows_subsystem = "windows")]` 双击不闪黑框；依赖加 `getrandom 0.4.3` 做随机源。
   - **壳侧改动的文件**：`standalone/app.py`（--token / --port 0 回读实际端口 / 路径白名单判断扣掉 query）、`standalone/ui.html`（script 首部包 fetch 带 token）、`build_exe.ps1`、`.gitignore`。
   - **启动耗时实测与两处真黑洞（2026-10-30 晚，cjh「13.6 秒那笔账必须先量再改」）**：给后端加 `--boot-trace` 分阶段落时间戳。拆开后发现后端自身只要 **312 ms**（bootloader 292 + 其余 20），13.6 秒的黑洞是**「已有实例探测」**：`--port` 给具体端口时会先对 6 个端口各发一次 HTTP 探测，而**本机连未监听端口不返 RST，会挂满超时**（实测给 1.5s 就等 1515ms），六次 = 9 秒。修法：壳传 `--no-probe` 直接跳（端口本来就是壳分配的）+ 探测超时 1.5s→0.35s。壳侧同一病也修了（原来轮询把 6 个端口逐个探，现只探第一个，connect 超时 400ms→150ms）。
+  - **单实例已做（2026-10-30 晚，cjh 定序第一件）**：命名互斥体 `Local\GuangshuShell.SingleInstance`，`CreateMutexW` + `GetLastError()==183` 判重；重复双击 → `FindWindowW` 找回已有窗口 → 还原最小化 + `BringWindowToTop` + `SetForegroundWindow` → 自己退出。互斥体拿不到（API 失败）就当没有，宁可多开也不挡启动；已有实例但窗口还没出来就等最多 3 秒。实测（开发态与打包态各一遍）：第二次启动 **0.0 秒退出**，壳与后端均只有 1 个进程，窗口 FOUND，日志写「已有实例在跑，已把它唤到前台，本次退出」。不引额外依赖，用 `unsafe extern "system"` 直接声明 kernel32/user32。
   - **改后数字**：双击→窗口 **21~32 ms**（骨架屏），→后端就绪 **0.9~1.9 秒**（热/冷），原来 13.6 秒。段账（打包态）：bootloader+解释器 1435~1557ms｜module→core 3ms｜core→bound **41ms**（原 9065ms）｜bound→serving 1ms。
   - **骨架屏已做**：窗口先出，品牌图 + 「正在启动后端…」+ 进度条；后端在后台线程起，就绪经 tao user event 导航；失败把错误写回骨架。诚实记录：热启动时骨架可见期只有 ~270ms（WebView2 渲染骨架本身要 500ms），真正需要它的是冷启动/慢机器。
   - **另修一个会把缓存当成品发出去的缺陷**：WebView2 用户数据目录（`EBWebView\Default\Cache`、`GrShaderCache`）原来跟程序目录走，一次运行长 8MB 并进 zip。打包态改 `%LOCALAPPDATA%\Guangshu\`，不可写时回退程序目录并先写一行说明。
   - **zip 体积已核（cjh 要求）**：**78,025,128 字节（74.41 MB）**，对比 v0.4 的 77,153,114 多 **872,014 字节（0.83MB）**，即壳压缩后体积，**无其他膨胀**。壳 exe 1,065,984 字节。
-  - **未做（下一批，cjh 定序）**：单实例 → WebView2 回落 Tk → Inno Setup。设计均在架构文档第七、八节。
+  - **未做（下一批，cjh 定序）**：WebView2 Runtime 探测与回落 Tk → Inno Setup 安装包。设计均在架构文档第七、八节。
   - **`.gitignore` 已加**：`/shell/target/`（当前 1.1 GB）、调试留痕与演示截图。
 - **▶ 注册表按 AWS 工具判据体检 ＋ P0 落实（2026-10-30，Windows 侧 Hanako，cjh 批准两项）**：审计文档 `注册表判据体检_AWS工具判据_v0.1.md`（同目录，含全部实测数字与可复跑的 `build/_audit_toolshed*.py`）。
   - **P0 已推**（分支 `fix/toolshed-param-and-schema`，基点 `origin/main` `a81b50b`，commit `7880221`，未合 main）：① `_read_json` / `_coerce` 报错带全「动作 ＋ 参数 ＋ 该填什么」，`FileNotFoundError` 不再升级成 JSON-RPC `-32603`（原来模型看到「工具崩了」，事实是「路径写错了」）；② `Param` 加 `enum` 字段、`_json_schema` 带出 `default`/`enum`（schema 实际携带 default **0 → 3**），`json` 类型由 `object` 收成 `object/array/string`（`images` 真能吃列表）。**对外名字与返回形状零改动**（enum 只进 MCP schema，`spec()` 键集不变）。测试 +7 条把行为钉住，全量 **488 passed / 7 skipped**、ruff 三文件全绿。
