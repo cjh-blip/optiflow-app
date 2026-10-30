@@ -222,17 +222,24 @@ Tk 反正要留（真机页不重写），降级成本接近零。这也和 Mac 
 `installer/guangshu.iss` + `build_installer.ps1`。产物：
 
 ```
-dist\安装\光枢图纸导入_v0.6.0_win64_setup.exe    57,564,067 字节（54.90 MB）
+dist\安装\光枢图纸导入_v0.6.0_win64_setup.exe    57,564,311 字节（54.90 MB）
 ```
 
-lzma2/max，比绿色版 zip 78,025,128 小 26.2%。ISCC 编译 36 秒。
+lzma2/max，比绿色版 zip 78,025,128 小 26.2%。ISCC 编译 35 秒、零 warning。
 
 设计：`PrivilegesRequired=lowest`（双击即装、不弹 UAC，`{autopf}` 落用户级 Program Files）；AppId 固定（升级认作同一软件，不会装两份）；桌快捷方式默认不勾；卸载只清程序目录，保留 `%LOCALAPPDATA%\Guangshu` 与用户产物。
 
-两个已知限制：
+**简体中文界面**：Inno 6.3 起官方把简体中文从 Unofficial 目录撤了（实测 API 里无 Chinese，`ChineseSimplified.isl` 直接 404），所以自写 `installer/ChineseSimplified.isl`，用**串接覆盖**方式接在 Default.isl 后面：
 
-1. **未签名**：首次运行 SmartScreen 会提示「未知发布者」，产品说明书首页需预先交代。
-2. **向导是英文**：Inno 6.3 起官方把简体中文从 Unofficial 目录撤掉了（实测 API 列表里没有 Chinese，`ChineseSimplified.isl` 直接 404）。自定义文案全中文，但 Next/Install/Finish 这类按钮是英文。要全中文需自备 .isl 放 `installer\` 并在 iss 里指向它。
+```
+MessagesFile: "compiler:Default.isl,ChineseSimplified.isl"
+```
+
+基础消息全来自 Default.isl，自备文件只覆盖已译的（40 条），缺的自动回退英文且不会编译失败。覆盖范围：五个主按钮 + 是否/确定/浏览 + 欢迎页/选目录页/就绪页/完成页/退出确认/卸载。
+
+**两个 Inno 版本坑**：`InstallingDesc` 不存在（正确名 `InstallingLabel`）；`CopyrightFont*` / `TitleFont*` 已废弃；`FinalizingDesc` / `CreatingUninstallerDesc` 本版也不认。不认识的只报 warning 并忽略——但响了就得删，否则你以为翻了实际没翻。
+
+**未签名**：首次运行 SmartScreen 会提示「未知发布者」，产品说明书首页需预先交代。
 
 **没做的验证**：实际安装没跑成——本会话受限令牌下静默安装退出码 1、无日志、目标目录不建，两种包装方式（`Start-Process -Wait`、`cmd /c`）都如此。判断是执行环境权限问题（ISCC 编译本身成功、压缩阶段逐文件列出 backend 内容），实装验收需在交互环境做。
 

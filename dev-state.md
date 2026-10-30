@@ -38,9 +38,10 @@
   - **演练逄出一个真 bug**：`app.py --window` → `_run_tk()` → `app_tk.main()`，而 `app_tk.py` 有自己的 argparse，把 `--window` 当未知参数直接 **exit 2**（日志里就是 `code=2`）。修法：`_run_tk` 改传 `app_tk.main([])`（repo/python 已由 `_prescan_env` 写进环境变量）。不跑演练这个坑会一直在，直到真缺 WebView2 的机器上才炸。
   - **壳改动的文件**：`shell/src/main.rs`（预探测 + 回落 + `--force-fallback` + 回落时 piped 输出）、`standalone/app.py`（_run_tk 传空 argv）。
   - **Inno Setup 安装包已完成（2026-10-30 晚，cjh 定序第三件）**：脚本 `installer/guangshu.iss`（AppId 固定 `{{6F1C2A90-8E4B-4B7A-9C3D-2A5E7B1F4D62}`，升级才认作同一软件而不是装两份）+ `build_installer.ps1`（探测 ISCC，含 hana-downloader 重定向的 runtime-tmp）。
-  - **产物 `dist\安装\光枢图纸导入_v0.6.0_win64_setup.exe` = 57,564,067 字节（54.90 MB）**，lzma2/max，比绿色版 zip 78,025,128 小 **26.2%**。ISCC 编译 36 秒。
+  - **产物 `dist\安装\光枢图纸导入_v0.6.0_win64_setup.exe` = 57,564,311 字节（54.90 MB）**，lzma2/max，比绿色版 zip 78,025,128 小 **26.2%**。ISCC 编译 35 秒、**零 warning**。
   - 参数：`PrivilegesRequired=lowest`（双击即装不弹 UAC，`{autopf}` 落用户级 Program Files）、桌面快捷方式默认不勾、装完可选立即运行、卸载只清程序目录（保留 `%LOCALAPPDATA%\Guangshu` 与用户产物）。
-  - 简中语言文件：**Inno 6.3 起官方已从 Unofficial 目录撤掉中文**（实测 API 列表 Croatian→Estonian 无 Chinese，`ChineseSimplified.isl` 下载 404）。现为内置英文向导 + 自定义文案全中文；要全中文界面需自备 .isl。
+  - **简中界面已自备（cjh 指定必须有）**：Inno 6.3 起官方已从 Unofficial 目录撤掉中文（实测 API 列表 Croatian→Estonian 无 Chinese，`ChineseSimplified.isl` 下载 404），所以自写 `installer/ChineseSimplified.isl`，用**串接覆盖**写法 `MessagesFile: "compiler:Default.isl,ChineseSimplified.isl"`——基础消息来自 Default，本文件只覆盖已译条目，缺的自动回退英文、不会编译失败。当前覆盖 40 条：五个主按钮（下一步/上一步/安装/完成/取消）+ 是否确定浏览 + 欢迎/选目录/就绪/完成/退出确认/卸载。
+  - **两个 Inno 版本坑（踩过）**：`InstallingDesc` 不存在（正确名 `InstallingLabel`）；`CopyrightFont*` / `TitleFont*` 已废弃；`FinalizingDesc` / `CreatingUninstallerDesc` 本版也不认。不认识的只会 warning 并被忽略，但响了就该删——否则你以为翻了实际没翻。
   - **未验证（必须说清）：实际安装没跑成**。本会话受限令牌下静默安装**退出码 1、无日志、目标目录不建**（`Start-Process -Wait` 与 `cmd /c` 两种包装均如此）。判断是执行环境权限问题而非包本身（ISCC 编译成功、压缩阶段逐文件列出 backend 内容）；实装验收留给 cjh 在交互环境做。
   - **`.gitignore` 已加**：`/shell/target/`（当前 1.1 GB）、调试留痕与演示截图。
 - **▶ 注册表按 AWS 工具判据体检 ＋ P0 落实（2026-10-30，Windows 侧 Hanako，cjh 批准两项）**：审计文档 `注册表判据体检_AWS工具判据_v0.1.md`（同目录，含全部实测数字与可复跑的 `build/_audit_toolshed*.py`）。
