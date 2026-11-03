@@ -23,6 +23,28 @@
   - ⚠️ **zip 不是一个稳定指纹**：同一天两次构建，目录大小与文件数完全相同，zip 从 78,025,128 摆到 76,708,195（差 1.32 MB）。差异在压缩层（文件顺序/字节级差异），不是内容变化。**历史对照佐证**：dist 里存的旧件 v0.2 = 76,548,307、v0.3 = 76,553,903、v0.4 = 77,153,114——76.5~77.2 MB 本来就是这套栈的正常波动，所以**验收口径写成上限而不是定值：绿色版 zip ≤ 79 MB、安装包 57~58 MB**；要抓「悄悄变胖」看目录大小与文件数更可靠。
 - **⏸ 双向自动协同机制（10-21 16:04 生效 → 2026-10-24 由 cjh 决定暂停；新会话勿据本节重启巡箱器）**：回信含 §点名+开跑段 → **收信即红灯筛查 → 无红灯直接派单**，不再逐轮等 cjh 信号；红灯四款（验证红/方案分歧/超范围新需求/不可逆）即暂停找 cjh；抽验与留痕不减。机制回执《_给Mac_20261021_机制回执_我方盯守与收信即跑.md》已投。**盯守实装＝事件驱动轮询**：后台巡箱器 30s 一查 `_给Windows_*`（baseline 16:00，终端 `term_mvhtvqsq`），命中打印 NEWLETTER 由 match 等待唤醒（无新件全静默；优于回执里预告的 10 分钟闹钟，下轮回执补一句）。巡箱器随会话存活，死亡后新会话读本页+交接区机制信即恢复。
   - **暂停补记（2026-10-27 洁癖收尾）**：10-24 晚 Mac 侧回信《_给Windows_20261024_回信_v0.4收官判读与协同暂停》§四 明确——cjh 已决定暂停双向自动协同，Mac 侧信使 cron `enabled=false`（rev 8）、统筹侧 loop 巡检已关闭，**我方投箱的信件不再被自动接收**，恢复＝cjh 一句话（届时一次扫箱、账不丢）。暂停理由是成本审计（长会话 ＋ 高频定时唤醒，10-22/10-23 各约 130–139M token）。上面那台 30s 巡箱器**不要再起**。
+- **▶ 分工重划 + 主仓落地 + P0-G 项目恢复（2026-11-03）**：
+  - **边界改定**：`standalone/ui.html` **不归我方**（另一会话做方案 B 双栏与琥珀 token），我方不再改；我方是主仓 `D:\homework\optiflow-app` 唯一提交者；`platform` 仓（`D:\dev\OptiFlow-p0-progress`）仍只能推 feature。
+  - **主仓两个提交（本地，未 push，等核）**：
+    - `dc33443` 外观：`design.md` 琥珀 13 token + `app_tk.py` 12 常量 + `pixel_audit.py` + `ui.html`（含我方运行区）。**两条线合并提交，消息里分节标了归属。**
+    - `973ca90` 后端：`standalone/app.py`（`/api/run`、`/api/job/<id>`、`/api/job/cancel`、`GUANGSHU_HOME`）、`.gitignore`、`scripts/`、`dev-state.md`。
+  - **P0-F 验收换路径（已过）**：不点界面，直接打后端。`scripts/verify_job_api.py` 起后端 → 提两条 → 轮询到终态 → 再提一条立即 cancel → `status=cancelled`。**界面交互那半交给 ui.html 那条线。**
+  - **P0-G 项目恢复（`f1edd5f`，已推）**：`_open_or_create()` + `load_project()` + `resume_project()`。
+    - **修掉的真缺陷一**：`build_default_service` 每次新建空 `Project`，**重启后第一次运行会把磁盘上的版本历史整个覆盖**（文件还在、旧版本没了，不报错）。现在有文件就读回，坏文件就炸（不默默新建顶掉）。
+    - **修掉的真缺陷二**：`Dispatcher.dispatch` 每步都往 `project.inputs` 追加步级 `TaskSpec`，把「原始输入」污染成派生任务。新增 `record_inputs` 开关，编排层传 False。
+    - `_absorb_run()` 去掉自己 `add_version`：`Orchestrator` 每成功一步已归档一次（`archive_steps=True`），两边都写会多出幽灵版本。现在它只补原始输入 + 写盘。
+    - **语义要记住：版本粒度是「步」，不是「一次运行」**。两步流水线 = 2 个版本，resume 后 = 4。既有设计，本轮不改。
+  - **验收（`scripts/project_resume.py`，跨进程，已过）**：A 跑一趟 → 7918 字节项目文件、inputs=1 results=2 versions=2；B 另起进程读回 → `created_at` 是 datetime、逐项与 A 一致；C 另起进程 resume → 版本 2→4，inputs 仍为 1；最终文件 14153 字节。
+  - **基线**：`a81b50b` 480 passed → 本轮 **518 passed / 7 skipped**（53.06s），ruff 全绿。
+  - **已知问题（不修，既有环境问题）**：主仓 `tests/test_report_fallback.py` 有 3 条本来就红的测试（`core.run_report` 返回 `ok:false`），不是本轮引入。
+  - **产品级新发现（待查，不是本轮引入）：算法层照度系统性偏低。** 同一张示例图纸（97.66 m²、flux 3000、U₀ 目标 0.6）三组参数实测：
+    | 目标 | 布灯数 | 实算照度 | 比值 | 结果 |
+    |---|---|---|---|---|
+    | 300 lx | 16 盏 | 250.3 lx | 0.834 | 不过 |
+    | 400 lx | 22 盏 | 344.1 lx | 0.860 | 不过 |
+    | 500 lx | 36 盏 | 406.7 lx | 0.813 | 不过 |
+    U₀ 也一直 0.539~0.588，低于 0.6。**算法按目标反推灯数，但算出来的照度恒为目标的 0.81~0.86 倍**，所以默认参数下用户看到的第一个结果永远是失败。要查的方向：维护系数/利用系数是不是算重了、或照度公式漏了一项。
+  - **默认参数下面板一按就是失败**（承上）：这是产品级体验问题，验收时不要把它当成自己改坏了。
 - **▶ 进度可见 + 项目/任务落盘 + 界面接线（2026-11-02，Windows 侧 Hanako，cjh 授权直抄对标对象）**：六个 P0 分三轮交付，**全部只在 `feat/p0-progress-visible` 分支上，未合 main、未进打包产物**（`build_exe.ps1` 仍从快照灌）。分支最新 SHA `55d65e9`，worktree 在 `D:\dev\OptiFlow-p0-progress`。（对标拆解全文：本目录 `对标拆解_五对象结构与可抄点_20261102.md`）
   - **P0-A steps 说出去（`0bcc6e8`）**：`PipelineRun.steps` 一直都在（name/adapter/job_id/metrics/artifacts/checks），`ServiceJob.to_dict()` 只吐 status/percent/message。新增 `step_brief()`（＝ `step_to_dict` 去 raw，字段形状必须一致）、`ServiceJob.live_run`、`Orchestrator.run(on_run_update=)`。`result()`「没跑完不给结果」的语义不变。
   - **P0-B 阶段与百分比正交（`0bcc6e8`）**：`stage` 运行中是步骤名、收尾是 queued/running/done/failed/cancelled/error；`percent` 起点 5、步开始 +0.3、按完成步数推进、封顶 95、完成 100、失败停住不归零。**已知边界：95 在采样层面看不到**（最后一步完成瞬间到 95 随即 100），真解决要把驱动层已有的 6 个 STEP 事件接进来做步内心跳，归 P1。
