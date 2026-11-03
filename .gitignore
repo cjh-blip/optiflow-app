@@ -11,6 +11,8 @@ standalone/work/
 # 验收脚本的产物（证据留本地，不入库；build/verify 下的验证脚本仍在库里）
 /build/persist_verify/
 /build/ui_verify/
+# 另一个 App 的工作目录，不进仓库（它在同一个工作区里读写，但产物不属于本项目）
+.workbuddy/
 .exe-env/
 .pyi-build/
 pip-ephem-wheel-cache-*/
