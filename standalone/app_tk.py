@@ -105,15 +105,17 @@ import app_real  # noqa: E401,E402,F401  触发真机 UIA 五动作登记（dial
 from optiflow.commands import call as registry_call  # noqa: E402
 
 WORK = core.WORK
-# ── design.md §1 颜色 token（tkinter 命名空间，两壳一套数值）──
-BG = "#f7f8fa"                    # background
-FG = "#0f172a"                    # text
+# ── design.md §1 颜色 token（tkinter 命名空间，两壳一套数值 · 2026-11-02 琥珀暖轴）──
+BG = "#f9f9f9"                    # background
+FG = "#2d2d2d"                    # text
 MUTED = "#666666"                 # text-muted
-ACCENT = "#1d4ed8"                # primary
+ACCENT = "#e8923c"                # primary（主按钮底、选中态）
+ACCENT_DEEP = "#c9741f"           # primary-deep（浅底上的琥珀线条/图形、主按钮描边、聚焦环）
+TINT = "#fff5eb"                  # primary-tint（摘要格底、选中底）
 SURFACE = "#ffffff"               # surface（卡片、输入框底）
-BORDER = "#dddee1"                # border（卡片描边、分隔；＝§1 声明的 rgba(15,23,42,.14)）
-BORDER_STRONG = "#c3c8d1"         # border-strong（可交互控件轮廓：按钮、输入框）
-BTN_SECONDARY = "#e7ebf0"         # btn-secondary（次级按钮底）
+BORDER = "#e8e4de"                # border（卡片描边、分隔）
+BORDER_STRONG = "#cfc8be"         # border-strong（可交互控件轮廓：按钮、输入框、图纸底图）
+BTN_SECONDARY = "#f0ede7"         # btn-secondary（次级按钮底）
 OK = "#2f7a4f"                    # ok（成功状态）
 WARN = "#b4552d"                  # warn（警告状态）
 ERROR = "#b4453a"                 # error（错误状态、必填星号）
@@ -258,7 +260,7 @@ class App:
         ttk.Button(row, text="选…", width=6,
                    command=lambda: self._pick(key)).pack(side="left")
         ttk.Label(row, text="必填" if required else "可空", width=6,
-                  foreground="#b4453a" if required else "#666").pack(side="left", padx=(6, 0))
+                  foreground=ERROR if required else MUTED).pack(side="left", padx=(6, 0))
 
     def _paste(self, key: str) -> None:
         try:
@@ -358,7 +360,7 @@ class App:
             self.metrics_tree.column(col, width=width, anchor="w")
         self.metrics_tree.pack(fill="both", expand=True)
         self.metrics_note = tk.StringVar(value="")
-        ttk.Label(tab, textvariable=self.metrics_note, foreground="#666").pack(anchor="w",
+        ttk.Label(tab, textvariable=self.metrics_note, foreground=MUTED).pack(anchor="w",
                                                                                pady=(4, 0))
 
         # 选灯反推小块（2026-10-16 入口①：面积＋目标照度 → plan.light_backcalc 查表派发）
@@ -374,7 +376,7 @@ class App:
             self.bc_vars[key] = var
         ttk.Button(bc, text="反推", command=self.run_backcalc).pack(side="left", padx=8)
         self.bc_note = tk.StringVar(value="不排灯位、不推荐型号；LPD 上限与灯数可空")
-        ttk.Label(tab, textvariable=self.bc_note, foreground="#666", wraplength=560).pack(
+        ttk.Label(tab, textvariable=self.bc_note, foreground=MUTED, wraplength=560).pack(
             anchor="w", pady=(4, 0))
 
     def run_metrics(self) -> Dict[str, Any]:
@@ -466,10 +468,10 @@ class App:
         tk.Entry(row, textvariable=self.v_h, width=7, font=FONT, bg=SURFACE, fg=FG,
                  bd=0, relief="flat", highlightthickness=1,
                  highlightbackground=BORDER_STRONG,
-                 highlightcolor=ACCENT).pack(side="left", padx=(8, 16))
+                 highlightcolor=ACCENT_DEEP).pack(side="left", padx=(8, 16))
         tk.Button(row, text="填入示例路径", font=FONT_S, bd=0, relief="flat",
                   bg=BTN_SECONDARY, fg=FG, highlightthickness=1,
-                  highlightbackground=BORDER_STRONG, highlightcolor=ACCENT,
+                  highlightbackground=BORDER_STRONG, highlightcolor=ACCENT_DEEP,
                   command=self.fill_demo).pack(side="left")
 
         # 解析器仓库：GUI 里直接换仓，改完立刻生效（走 core.set_repo 重绑 REPO，不用重启、
@@ -481,13 +483,13 @@ class App:
                  anchor="w").pack(side="left")
         repo_entry = tk.Entry(rrow, textvariable=self.v_repo, font=FONT, bg=SURFACE, fg=FG,
                               bd=0, relief="flat", highlightthickness=1,
-                              highlightbackground=BORDER_STRONG, highlightcolor=ACCENT)
+                              highlightbackground=BORDER_STRONG, highlightcolor=ACCENT_DEEP)
         repo_entry.pack(side="left", fill="x", expand=True)
         repo_entry.bind("<Return>", self._apply_repo)       # 回车即生效
         repo_entry.bind("<FocusOut>", self._apply_repo)     # 改完点别处也算数
         tk.Button(rrow, text="浏览…", font=FONT_S, bd=0, relief="flat", bg=BTN_SECONDARY,
                   fg=FG, highlightthickness=1, highlightbackground=BORDER_STRONG,
-                  highlightcolor=ACCENT, command=self._pick_repo).pack(side="left", padx=(8, 0))
+                  highlightcolor=ACCENT_DEEP, command=self._pick_repo).pack(side="left", padx=(8, 0))
 
         self.repo_note = tk.Label(box, font=FONT_S, bg=SURFACE, anchor="w",
                                   justify="left", wraplength=int(round(760 * self.ui_scale)))
@@ -498,23 +500,23 @@ class App:
         act.pack(fill="x", **pad)
         # macOS 的 aqua 主题会忽略 tk.Button 的 bg：白字落在白底上等于隐形。按窗口系统分支配色。
         aqua = self.root.tk.call("tk", "windowingsystem") == "aqua"
-        accent = ({"bg": BG, "fg": ACCENT} if aqua else {"bg": ACCENT, "fg": "white"})
+        accent = ({"bg": BG, "fg": ACCENT_DEEP} if aqua else {"bg": ACCENT, "fg": FG})
         self.btn_all = tk.Button(act, text="一条龙（解析 + 核对 + 输入）", font=FONT_H,
-                                 activebackground="#1e40af", relief="flat", padx=16, pady=8,
+                                 activebackground=ACCENT_DEEP, relief="flat", padx=16, pady=8,
                                  command=self.do_all, **accent)
         self.btn_all.pack(side="left", padx=(0, 16))
         for text, cmd in (("解析", self.do_parse), ("叠加核对", self.do_overlay),
                           ("生成 DIALux 输入", self.do_inputs)):
             tk.Button(act, text=text, font=FONT, bd=0, relief="flat", bg=BTN_SECONDARY,
                       fg=FG, highlightthickness=1, highlightbackground=BORDER_STRONG,
-                      highlightcolor=ACCENT, padx=12, pady=10,
+                      highlightcolor=ACCENT_DEEP, padx=12, pady=10,
                       command=cmd).pack(side="left", padx=(0, 8))
         for text, cmd in (("抽数出报告", self.do_report),
                           ("一键选灯", self.do_lamp_pick),
                           ("打交付包", self.do_delivery)):
             tk.Button(act, text=text, font=FONT, bd=0, relief="flat", bg=BTN_SECONDARY,
                       fg=FG, highlightthickness=1, highlightbackground=BORDER_STRONG,
-                      highlightcolor=ACCENT, padx=12, pady=10,
+                      highlightcolor=ACCENT_DEEP, padx=12, pady=10,
                       command=cmd).pack(side="left", padx=(0, 8))
 
         # 过渡期口径如实标注
@@ -557,7 +559,7 @@ class App:
                               bd=0, relief="flat", highlightthickness=1,
                               highlightbackground=BORDER, highlightcolor=BORDER)
         right.pack(side="left", fill="both", expand=True, padx=(12, 0))
-        self.canvas = tk.Canvas(right, bg="white", highlightthickness=0)
+        self.canvas = tk.Canvas(right, bg=SURFACE, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True, padx=8, pady=(8, 4))
         self.canvas.create_text(20, 20, anchor="nw", fill=MUTED, font=FONT_S,
                                 text="核对图还没生成\n点上方「叠加核对」后这里显示叠加图")
@@ -572,14 +574,14 @@ class App:
             .grid(row=r, column=0, sticky="w", padx=12, pady=4)
         tk.Entry(parent, textvariable=var, font=FONT, bg=SURFACE, fg=FG, bd=0, relief="flat",
                  highlightthickness=1, highlightbackground=BORDER_STRONG,
-                 highlightcolor=ACCENT).grid(row=r, column=1, sticky="we", pady=4)
+                 highlightcolor=ACCENT_DEEP).grid(row=r, column=1, sticky="we", pady=4)
         tk.Button(parent, text="粘贴", font=FONT_S, bd=0, relief="flat", bg=BTN_SECONDARY,
                   fg=FG, highlightthickness=1, highlightbackground=BORDER_STRONG,
-                  highlightcolor=ACCENT,
+                  highlightcolor=ACCENT_DEEP,
                   command=lambda v=var: self._paste_row(v)).grid(row=r, column=2, padx=(8, 4))
         tk.Button(parent, text="浏览…", font=FONT_S, bd=0, relief="flat", bg=BTN_SECONDARY,
                   fg=FG, highlightthickness=1, highlightbackground=BORDER_STRONG,
-                  highlightcolor=ACCENT,
+                  highlightcolor=ACCENT_DEEP,
                   command=lambda v=var: self._pick_row(v)).grid(row=r, column=3, padx=(0, 8))
         parent.columnconfigure(1, weight=1)
 
@@ -808,7 +810,7 @@ class App:
         ttk.Button(row, text="保存到产出目录", command=self.save_report).pack(side="left", padx=8)
         ttk.Button(row, text="打包交付", command=self.pack_delivery).pack(side="left", padx=8)
         self.report_note = tk.StringVar(value="")
-        ttk.Label(tab, textvariable=self.report_note, foreground="#666").pack(anchor="w")
+        ttk.Label(tab, textvariable=self.report_note, foreground=MUTED).pack(anchor="w")
         self.report_text = tk.Text(tab, wrap="word", height=22)
         self.report_text.pack(fill="both", expand=True, pady=(4, 0))
 
@@ -1018,7 +1020,7 @@ class App:
             ttk.Entry(row, textvariable=var).pack(side="left", fill="x", expand=True, padx=(0, 6))
             ttk.Button(row, text="粘贴", width=6,
                        command=lambda v=var: self._paste_row(v)).pack(side="left", padx=(0, 4))
-            ttk.Label(row, text=hint, width=15, foreground="#666").pack(side="left")
+            ttk.Label(row, text=hint, width=15, foreground=MUTED).pack(side="left")
 
         # ── 选灯 → 送灯（v0.5）：面积/照度/灯数 → 候选 → 送进 DIALux ──
         sel = ttk.LabelFrame(tab, text="选灯 → 送灯（按面积与目标照度挑灯具，再送进 DIALux）",
@@ -1045,7 +1047,7 @@ class App:
         self.sel_candidates: List[Dict[str, Any]] = []
         self.sel_state: Dict[str, Any] = {}
         self.sel_note = tk.StringVar(value="先填面积/目标照度/灯数，再点「选灯」。色温可空。")
-        ttk.Label(sel, textvariable=self.sel_note, foreground="#666",
+        ttk.Label(sel, textvariable=self.sel_note, foreground=MUTED,
                   wraplength=640).pack(anchor="w")
 
         btns = ttk.Frame(tab)
@@ -1066,12 +1068,12 @@ class App:
         self.real_progress = ttk.Progressbar(tab, maximum=100)
         self.real_progress.pack(fill="x", pady=(4, 4))
         self.real_log = tk.Text(tab, height=10, state="disabled",
-                                font=("Menlo", 9), bg="#0f172a", fg="#d7dde5")
+                                font=("Menlo", 9), bg=FG, fg=BG)
         self.real_log.pack(fill="both", expand=True)
         self.real_note = tk.StringVar(
             value="仅 Windows 真跑 DIALux（UIA）；非 Windows 点按钮拿人话说明，离线链不受影响。"
                   "取消＝杀驱动进程树，DIALux 内是半成品（如实代价，不回滚）。")
-        ttk.Label(tab, textvariable=self.real_note, foreground="#666",
+        ttk.Label(tab, textvariable=self.real_note, foreground=MUTED,
                   wraplength=640).pack(anchor="w", pady=(4, 0))
 
     def _real_log_line(self, text: str) -> None:

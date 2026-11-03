@@ -5,40 +5,108 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>光枢 · 图纸导入</title>
 <style>
-:root{--fg:#1d1a16;--fg-dim:#6b625a;--bg:#fdfaf6;--bg-soft:#f4efe8;--line:rgba(29,26,22,.14);--accent:#8a6f45;--ok:#2f7a4f;--warn:#b4552d}
+:root{--fg:#2d2d2d;--fg-dim:#666666;--bg:#f9f9f9;--bg-soft:#f0ede7;--line:#e8e4de;--line-strong:#cfc8be;--surface:#fff;--accent:#e8923c;--accent-deep:#c9741f;--tint:#fff5eb;--ok:#2f7a4f;--warn:#b4552d;--error:#b4453a;
+      /* 旧变量名 → 指回上表同一套琥珀 token（别名，不新增颜色）。运行区用的是这套名字。 */
+      --primary:var(--accent);--text:var(--fg);--muted:var(--fg-dim);--btn2:var(--bg-soft);--border:var(--line);--border-strong:var(--line-strong)}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui;color:var(--fg);background:var(--bg);margin:0;padding:26px 30px 40px}
-.wrap{max-width:940px;margin:0 auto;display:grid;gap:14px}
-.head{display:flex;align-items:center;gap:11px}
-.mark{width:36px;height:36px;border-radius:10px;background:linear-gradient(180deg,#3a332c,#1e1a16);position:relative}
-.mark::after{content:"";position:absolute;inset:9px 8px 8px 9px;border:2.5px solid #fdfaf6;border-right-width:0;border-radius:2px 0 0 2px}
+html,body{height:100%}
+body{font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui;color:var(--fg);background:var(--bg);
+     margin:0;padding:22px 26px 20px;display:flex;overflow:auto}
+.wrap{flex:1;min-width:0;min-height:0;max-width:1220px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.head{flex:none;display:flex;align-items:center;gap:11px}
+.mark{width:36px;height:36px;border-radius:10px;background:var(--fg);position:relative}
+.mark::after{content:"";position:absolute;inset:9px 8px 8px 9px;border:2.5px solid var(--accent);border-right-width:0;border-radius:2px 0 0 2px}
 h1{margin:0;font-size:16px;font-weight:650}
 .sub{margin:1px 0 0;font-size:11.5px;color:var(--fg-dim)}
-.block{border:1px solid var(--line);border-radius:12px;padding:12px 13px;background:#fff}
-.block-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
-.block-head h2{margin:0;font-size:12.5px;font-weight:600}
-.k{width:18px;height:18px;display:grid;place-items:center;border-radius:5px;background:var(--bg-soft);font-size:11px;color:var(--fg-dim)}
-.hint{font-size:11.5px;color:var(--fg-dim);margin-left:auto}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px 13px;background:var(--surface);min-width:0}
+.card-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.card-head h2{margin:0;font-size:12.5px;font-weight:600}
+.k{width:18px;height:18px;flex:none;display:grid;place-items:center;border-radius:5px;background:var(--bg-soft);font-size:11px;color:var(--fg-dim)}
+.hint{font-size:11.5px;color:var(--fg-dim);margin:8px 0 0}
+.card-head .hint{margin:0 0 0 auto}
 .hint[data-kind="ok"]{color:var(--ok)}.hint[data-kind="warn"]{color:var(--warn)}
+.top{flex:none;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,0.95fr) minmax(0,1fr);gap:12px}
+.main{flex:1;min-height:0;display:grid;grid-template-columns:380px minmax(0,1fr);gap:12px}
+.col{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto;padding-right:2px}
 .row{display:flex;align-items:center;gap:8px;margin-top:7px}
 .lbl{flex:none;width:66px;font-size:12px;color:var(--fg-dim)}
-.path,.num{flex:1 1 auto;min-width:0;padding:6px 9px;font:inherit;font-size:12px;color:var(--fg);background:var(--bg-soft);border:1px solid var(--line);border-radius:8px}
-.num{flex:0 0 76px}
-.btn{flex:none;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer;color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:8px}
-.btn:hover{background:var(--bg-soft)}.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.path,.num{min-width:0;padding:6px 9px;font:inherit;font-size:12px;color:var(--fg);
+           background:var(--surface);border:1px solid var(--line-strong);border-radius:8px}
+.path{flex:1 1 auto}.num{flex:0 0 76px}
+
+.btn{flex:none;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer;color:var(--fg);
+     background:var(--bg-soft);border:1px solid var(--line-strong);border-radius:8px}
+.btn.sm{padding:2px 8px}
+.btn:hover{background:#e5dfd6}
+.btn.primary{background:var(--accent);border-color:var(--accent-deep);color:var(--fg)}
+.btn.primary:hover{background:#e08a30}
 .btn[disabled]{opacity:.5;cursor:default}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.cell{padding:8px 9px;border-radius:9px;background:var(--bg-soft)}
-.ck{font-size:11px;color:var(--fg-dim)}.cv{font-size:17px;font-weight:620;font-variant-numeric:tabular-nums}
+.path:focus,.num:focus,.btn:focus{outline:2px solid var(--accent-deep);outline-offset:1px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:2px}
+.acts .btn.primary{grid-column:1 / -1}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cell{padding:8px 9px;border-radius:9px;background:var(--tint);min-width:0}
+.ck{font-size:11px;color:var(--fg-dim)}
+.cv{font-size:16.5px;font-weight:620;line-height:1.3;font-variant-numeric:tabular-nums;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cu{font-size:10.5px;font-weight:400;color:var(--fg-dim);margin-left:3px}
-ul.checks{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px}
+.note{margin:8px 0 0;font-size:11px;color:var(--fg-dim);line-height:1.5}
+ul.checks{list-style:none;margin:11px 0 0;padding:10px 0 0;border-top:1px solid var(--line);display:grid;gap:4px}
 ul.checks li{display:flex;align-items:baseline;gap:7px;font-size:12px}
-ul.checks .dot{width:6px;height:6px;border-radius:3px;background:var(--ok);margin-top:6px}
+ul.checks li.muted{color:var(--fg-dim);font-size:11.5px}
+ul.checks .dot{width:6px;height:6px;flex:none;border-radius:3px;background:var(--ok);margin-top:6px}
 ul.checks li.warn .dot{background:var(--warn)}
-ul.checks .det{margin-left:auto;font-size:11px;color:var(--fg-dim);font-variant-numeric:tabular-nums}
-.overlay{margin-top:9px;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#fff}
-.overlay svg{display:block;width:100%;height:auto}
-.foot{font-size:11px;color:var(--fg-dim)}
+ul.checks .det{margin-left:auto;min-width:0;font-size:11px;color:var(--fg-dim);
+                font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.act{display:flex;flex-direction:column}
+.act-foot{margin-top:auto}
+.plan{display:flex;flex-direction:column;min-height:320px}
+.overlay{flex:1;min-height:0;position:relative;border:1px solid var(--line);border-radius:9px;
+         overflow:hidden;background:var(--surface)}
+.overlay svg{display:block;width:100%;height:100%}
+.ov-empty{position:absolute;inset:0;margin:0;display:flex;flex-direction:column;
+          align-items:center;justify-content:center;gap:4px;color:var(--fg-dim);font-size:12px}
+.ov-empty span{font-size:11px;opacity:.8}
+.ov-legend{margin:8px 0 0;font-size:11px;color:var(--fg-dim)}
+.foot{margin:8px 0 0;font-size:11.5px;color:var(--fg-dim);word-break:break-all}
+/* ── 运行区（P0-F）。每个色值都取自《光枢_外观与UI_v1.html》的 10 个 token：
+   --primary --text --muted --border --border-strong --btn2 --ok --error。
+   旧橙色区暂不动（布局统一留下一轮），新区域一律用上面这套。 ── */
+.prog-meta{display:flex;justify-content:space-between;align-items:baseline;font-size:11.5px;color:var(--muted);margin:0 0 7px}
+.prog-meta b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums;font-size:13px}
+.prog{height:10px;border-radius:6px;background:var(--btn2);overflow:hidden;margin:0 0 10px}
+.prog-fill{height:100%;width:0;background:var(--primary);transition:width .25s ease}
+ul.flow{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+ul.flow li{border:1px solid var(--border);border-radius:9px;padding:7px 9px;font-size:12px;background:var(--bg)}
+ul.flow li.muted{border-style:dashed;color:var(--muted);background:transparent}
+.fl-head{display:flex;align-items:baseline;gap:7px}
+.fl-name{font-weight:600;color:var(--text)}
+.fl-adapter{font-size:11px;color:var(--muted)}
+.fl-ok{margin-left:auto;font-size:11px;flex:none}
+.fl-ok.pass{color:var(--ok)}.fl-ok.fail{color:var(--error)}
+.fl-metrics{margin-top:4px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+/* 运行区按钮自己的样式：不让它继承旧的橙色 .btn.primary，
+   否则一个卡片里橙色与蓝色主色并存。 */
+.btn-run{flex:none;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer;border-radius:8px;
+  color:var(--text);background:var(--btn2);border:1px solid var(--border-strong)}
+.btn-run:hover:not([disabled]){background:#dde3ea}
+.btn-run.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn-run.primary:hover:not([disabled]){background:#1b46c2}
+.btn-run[disabled]{opacity:.45;cursor:default}
+.btn-run:focus{outline:2px solid var(--primary);outline-offset:1px}
+/* 开始按钮占满整行（旧规则 .acts .btn.primary 只匹配 .btn，换成 .btn-run 后失效） */
+.acts .btn-run.primary{grid-column:1 / -1}
+input::placeholder{color:var(--fg-dim);opacity:.65}
+@media (max-width:1100px){
+  /* 三卡并排至少要 1100：再窄「生成 DIALux 输入」会被拆成两行、路径框只剩百来像素 */
+  .top{grid-template-columns:minmax(0,1fr)}
+  .main{grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:10px}
+  .col{overflow:visible}
+  .plan{min-height:440px}
+}
+@media (max-width:720px){
+  body{padding:18px 16px 16px}
+}
 </style>
 </head>
 <body>
@@ -48,43 +116,84 @@ ul.checks .det{margin-left:auto;font-size:11px;color:var(--fg-dim);font-variant-
     <div><h1>光枢 · 独立版</h1><p class="sub" id="status">就绪：填两张 DXF，点「解析」。</p></div>
   </div>
 
-  <div class="block">
-    <div class="block-head"><span class="k">1</span><h2>选图纸</h2>
-      <span class="hint"><button class="btn" id="demo" type="button" style="padding:2px 8px">填入示例路径</button></span>
-    </div>
-    <div class="row"><label class="lbl" for="dxf">房间布局</label>
-      <input id="dxf" class="path" spellcheck="false" placeholder="布局图.dxf 的绝对路径"></div>
-    <div class="row"><label class="lbl" for="dxf-lum">灯具布置</label>
-      <input id="dxf-lum" class="path" spellcheck="false" placeholder="灯具图.dxf（不给则从布局图里找灯）"></div>
-    <div class="row"><label class="lbl" for="ceil">净高 m</label>
-      <input id="ceil" class="num" type="number" step="0.1" min="0" value="4.0">
-      <button id="run" class="btn primary" type="button">解析</button>
-      <button id="all" class="btn" type="button">一条龙（解析+核对+输入）</button>
-      <span class="hint" id="run-hint"></span>
-    </div>
+  <div class="top">
+    <section class="card">
+      <div class="card-head"><span class="k">1</span><h2>图纸与参数</h2>
+        <span class="hint"><button class="btn sm" id="demo" type="button">填入示例路径</button></span>
+      </div>
+      <div class="row"><label class="lbl" for="dxf">房间布局</label>
+        <input id="dxf" class="path" spellcheck="false" placeholder="布局图.dxf 的绝对路径"></div>
+      <div class="row"><label class="lbl" for="dxf-lum">灯具布置</label>
+        <input id="dxf-lum" class="path" spellcheck="false" placeholder="灯具图.dxf（不给则从布局图里找灯）"></div>
+      <div class="row"><label class="lbl" for="pdf">报告 PDF</label>
+        <input id="pdf" class="path" spellcheck="false" placeholder="DIALux 报告 PDF（抽数用，可后填）"></div>
+      <div class="row"><label class="lbl" for="ceil">净高 m</label>
+        <input id="ceil" class="num" type="number" step="0.1" min="0" value="4.0"></div>
+    </section>
+
+    <section class="card act">
+      <div class="card-head"><span class="k">2</span><h2>核对与产出</h2></div>
+      <div class="acts">
+        <button id="all" class="btn primary" type="button">一条龙（解析 + 核对 + 输入）</button>
+        <button id="run" class="btn" type="button">解析</button>
+        <button id="overlay" class="btn" type="button">叠加核对</button>
+        <button id="inputs" class="btn" type="button">生成 DIALux 输入</button>
+        <button id="report" class="btn" type="button">抽数出报告</button>
+      </div>
+      <div class="act-foot">
+        <p class="hint" id="act-hint"></p>
+        <p class="foot" id="out-links" hidden>—</p>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><span class="k">R</span><h2>运行</h2>
+        <span class="hint" id="run-stage">未开始</span></div>
+      <div class="prog-meta"><span id="run-msg">点「开始跑流水线」</span><b id="run-pct">—</b></div>
+      <div class="prog"><div class="prog-fill" id="prog-fill"></div></div>
+      <div class="row"><label class="lbl" for="flux">单灯 lm</label>
+        <input id="flux" class="num" type="number" step="100" min="1" value="3000"></div>
+      <div class="row"><label class="lbl" for="target">目标 lx</label>
+        <input id="target" class="num" type="number" step="50" min="1" value="500"></div>
+      <div class="acts">
+        <button id="btn-start" class="btn-run primary" type="button">开始跑流水线</button>
+        <button id="btn-pause" class="btn-run" type="button" disabled
+                title="后端没有暂停能力（P1），现在只能停止">暂停</button>
+        <button id="btn-stop" class="btn-run" type="button" disabled>停止</button>
+      </div>
+      <ul class="flow" id="flow">
+        <li class="muted">跑起来后逐条列出：步骤名 ／ 适配器 ／ 关键指标 ／ 校验</li></ul>
+    </section>
+
   </div>
 
-  <div class="block" id="sum-block" hidden>
-    <div class="block-head"><span class="k">2</span><h2>摘要</h2><span class="hint" id="sum-when"></span></div>
-    <div class="grid" id="sum-grid"></div>
-    <ul class="checks" id="checks"></ul>
-  </div>
+  <div class="main">
+    <div class="col">
 
-  <div class="block" id="act-block" hidden>
-    <div class="block-head"><span class="k">3</span><h2>核对与产出</h2></div>
-    <div class="row">
-      <button id="overlay" class="btn" type="button">叠加核对</button>
-      <button id="inputs" class="btn" type="button">生成 DIALux 输入</button>
-      <button id="report" class="btn" type="button">抽数出报告</button>
-      <span class="hint" id="act-hint"></span>
+      <section class="card">
+        <div class="card-head"><h2>摘要</h2><span class="hint" id="sum-when">尚未解析</span></div>
+        <div class="grid" id="sum-grid">
+          <div class="cell"><div class="ck">房间轮廓</div><div class="cv">—</div></div>
+          <div class="cell"><div class="ck">净面积</div><div class="cv">—</div></div>
+          <div class="cell"><div class="ck">灯位</div><div class="cv">—</div></div>
+          <div class="cell"><div class="ck">家具</div><div class="cv">—</div></div>
+          <div class="cell"><div class="ck">外包尺寸</div><div class="cv">—</div></div>
+          <div class="cell"><div class="ck">净高</div><div class="cv">—</div></div>
+        </div>
+        <p class="note" id="sum-note">解析后显示房间、灯位与家具的统计</p>
+        <ul class="checks" id="checks"><li class="muted">解析后逐项列出</li></ul>
+      </section>
+
+
     </div>
-    <div class="row"><label class="lbl" for="pdf">报告 PDF</label>
-      <input id="pdf" class="path" spellcheck="false" placeholder="DIALux 报告 PDF 的绝对路径（抽数用）"></div>
-    <div id="overlay-box" class="overlay" hidden></div>
-    <p class="foot" id="out-links"></p>
-  </div>
 
-  <p class="foot">独立版：不依赖 Hana、不依赖 Node。逻辑与 Hana App 共用一份 core.py。</p>
+    <section class="card plan">
+      <div class="card-head"><h2>核对图</h2></div>
+      <div id="overlay-box" class="overlay">
+        <p class="ov-empty">核对图还没生成<span>点「叠加核对」或「一条龙」</span></p>
+      </div>
+      <p class="ov-legend">蓝＝房间 ／ 橙＝家具，压在图纸线条上，重合即对</p>
+    </section>
+  </div>
 </div>
 <script>
 // 壳注入 window.__GS_TOKEN（每次启动随机生成）；浏览器直开（开发态）没有它，后端也不校验。
@@ -100,6 +209,7 @@ if (GS_TOKEN) {
 }
 const $ = (id) => document.getElementById(id);
 const hint = (el, t, k = '') => { el.textContent = t || ''; el.dataset.kind = k; };
+const out = (html) => { const el = $('out-links'); el.innerHTML = html || ''; el.hidden = !el.textContent.trim(); };
 const body = () => ({ dxf: $('dxf').value.trim(), dxf_lum: $('dxf-lum').value.trim() || null,
                       ceil_h: Number($('ceil').value) || 4.0, pdf: $('pdf').value.trim() || null });
 async function post(p, b) {
@@ -114,65 +224,67 @@ async function post(p, b) {
 }
 function renderSummary(r) {
   const f = r.furniture || {};
+  const bbox = (r.room.bbox_m || []).map((v) => v.toFixed(2)).join('×');
   $('sum-grid').innerHTML = [
-    ['房间轮廓', r.room.points, '点'], ['净面积', r.room.area_m2, 'm²'],
-    ['家具候选', f.count, `件（采用 ${f.adopted}，排除 ${f.excluded} 件柜/架）`],
-    ['灯位', r.luminaires.total, `个（线 ${r.luminaires.linear} + 点 ${r.luminaires.point}）`],
-    ['外包尺寸', (r.room.bbox_m || []).map((v) => v.toFixed(2)).join(' × '), 'm'],
+    ['房间轮廓', r.room.points, '点'],
+    ['净面积', r.room.area_m2, 'm²'],
+    ['灯位', r.luminaires.total, '个'],
+    ['家具', `${f.adopted}/${f.count}`, '件'],
+    ['外包尺寸', bbox, 'm'],
     ['净高', r.room.ceiling_h_m ?? '?', 'm'],
   ].map(([k, v, u]) => `<div class="cell"><div class="ck">${k}</div><div class="cv">${v}<span class="cu">${u}</span></div></div>`).join('');
+  $('sum-note').textContent = `灯位：线 ${r.luminaires.linear} · 点 ${r.luminaires.point}　｜　家具候选 ${f.count} 件，排除 ${f.excluded} 件柜/架`;
   const passed = r.checks.filter((c) => c.pass).length;
-  $('sum-when').textContent = `完整性检查 ${passed}/${r.checks.length} · ${new Date().toLocaleTimeString()}`;
+  $('sum-when').textContent = `${passed}/${r.checks.length} 通过 · ${new Date().toLocaleTimeString()}`;
   $('sum-when').dataset.kind = r.ok ? 'ok' : 'warn';
   $('checks').innerHTML = r.checks.map((c) => `<li class="${c.pass ? 'ok' : 'warn'}"><span class="dot"></span>${c.name}<span class="det">${c.detail}</span></li>`).join('');
-  $('sum-block').hidden = false; $('act-block').hidden = false;
 }
 $('demo').onclick = async () => {
   try {                                    // 示例图纸随包携带，路径问服务要（到别人机器上也能用）
     const s = await (await fetch('/api/samples')).json();
     if (!s.ok) throw new Error('no samples');
     $('dxf').value = s.dxf; $('dxf-lum').value = s.dxf_lum || '';
-    hint($('run-hint'), '已填入示例路径');
+    hint($('act-hint'), '已填入示例路径');
   } catch {
     $('dxf').value = 'D:\\dev\\dialux-compiler\\build\\_cache\\dwg_converted\\布局图.dxf';
     $('dxf-lum').value = 'D:\\dev\\dialux-compiler\\build\\_cache\\dwg_converted\\灯具图.dxf';
-    hint($('run-hint'), '已填入本机示例路径');
+    hint($('act-hint'), '已填入本机示例路径');
   }
 };
 $('run').onclick = async () => {
-  if (!body().dxf) return hint($('run-hint'), '先填布局图路径', 'warn');
-  $('run').disabled = true; hint($('run-hint'), '解析中…');
-  try { const r = await post('/parse', body()); if (!r.ok) return hint($('run-hint'), '失败：' + (r.error || ''), 'warn');
-        renderSummary(r); hint($('run-hint'), '解析完成', 'ok'); }
-  catch (e) { hint($('run-hint'), '异常：' + e.message, 'warn'); }
+  if (!body().dxf) return hint($('act-hint'), '先填布局图路径', 'warn');
+  $('run').disabled = true; hint($('act-hint'), '解析中…');
+  try { const r = await post('/parse', body()); if (!r.ok) return hint($('act-hint'), '失败：' + (r.error || ''), 'warn');
+        renderSummary(r); hint($('act-hint'), '解析完成', 'ok'); }
+  catch (e) { hint($('act-hint'), '异常：' + e.message, 'warn'); }
   finally { $('run').disabled = false; }
 };
 $('all').onclick = async () => {
-  if (!body().dxf) return hint($('run-hint'), '先填布局图路径', 'warn');
-  hint($('run-hint'), '一条龙进行中（解析→核对→生成输入）…');
+  if (!body().dxf) return hint($('act-hint'), '先填布局图路径', 'warn');
+  hint($('act-hint'), '一条龙进行中（解析→核对→生成输入）…');
   try {
     const r = await post('/all', body());
-    if (!r.ok || !r.summary) return hint($('run-hint'), '失败：' + (r.error || ''), 'warn');
+    if (!r.ok || !r.summary) return hint($('act-hint'), '失败：' + (r.error || ''), 'warn');
     renderSummary(r.summary);
-    if (r.overlay?.path) { $('overlay-box').innerHTML = await (await fetch('/file/' + r.overlay.path.split(/[\\/]/).pop())).text(); $('overlay-box').hidden = false; }
-    $('out-links').innerHTML = r.inputs?.stf
+    if (r.overlay?.path) { $('overlay-box').innerHTML = await (await fetch('/file/' + r.overlay.path.split(/[\\/]/).pop())).text();  }
+    out(r.inputs?.stf
       ? `STF：${r.inputs.stf} ｜ 家具模型 ${r.inputs.models} 件：${r.inputs.furniture_dir}`
-      : '';
-    hint($('run-hint'), '一条龙完成', 'ok');
-  } catch (e) { hint($('run-hint'), '异常：' + e.message, 'warn'); }
+      : '');
+    hint($('act-hint'), '一条龙完成', 'ok');
+  } catch (e) { hint($('act-hint'), '异常：' + e.message, 'warn'); }
 };
 $('overlay').onclick = async () => {
   hint($('act-hint'), '生成中…');
   const r = await post('/overlay', body());
   if (!r.ok) return hint($('act-hint'), '失败：' + (r.error || ''), 'warn');
-  $('overlay-box').innerHTML = r.svg; $('overlay-box').hidden = false;
+  $('overlay-box').innerHTML = r.svg; 
   hint($('act-hint'), `已叠出 ${r.stats?.furniture ?? '?'} 块家具轮廓`, 'ok');
 };
 $('inputs').onclick = async () => {
   hint($('act-hint'), '生成中…');
   const r = await post('/inputs', body());
   if (!r.ok) return hint($('act-hint'), '失败：' + (r.error || ''), 'warn');
-  $('out-links').textContent = `STF：${r.stf} ｜ 家具模型 ${r.models} 件 ｜ 落位计划：${r.placement || '—'}`;
+  out(`STF：${r.stf} ｜ 家具模型 ${r.models} 件 ｜ 落位计划：${r.placement || '—'}`);
   hint($('act-hint'), '已生成 DIALux 输入', 'ok');
 };
 $('report').onclick = async () => {
@@ -181,10 +293,83 @@ $('report').onclick = async () => {
   const r = await post('/report', body());
   if (!r.ok) return hint($('act-hint'), '失败：' + (r.error || ''), 'warn');
   const v = r.values || {};
-  $('out-links').innerHTML = `报告页已生成：<a href="/file/report.html" target="_blank">打开报告</a> ｜ `
-    + `Ē ${v.avg_lx ?? '—'} lx ／ U₀ ${v.u0 ?? '—'} ／ LPD ${v.lpd_w_m2 ?? '—'} W/m² ／ 能耗 ${v.energy_kwh_a ?? '—'} kWh/a ／ 灯具 ${v.luminaire_count ?? '—'} 件`;
+  out(`报告页已生成：<a href="/file/report.html" target="_blank">打开报告</a> ｜ `
+    + `Ē ${v.avg_lx ?? '—'} lx ／ U₀ ${v.u0 ?? '—'} ／ LPD ${v.lpd_w_m2 ?? '—'} W/m² ／ 能耗 ${v.energy_kwh_a ?? '—'} kWh/a ／ 灯具 ${v.luminaire_count ?? '—'} 件`);
   hint($('act-hint'), '抽数完成', 'ok');
 };
+
+// ── 运行区（P0-F）：进度、流水、停止 ─────────────────────────────────
+// 数据全部来自 /api/job/<id>，就是后端 ServiceJob.to_dict() 吐的那份。
+// 前端不自己算进度：阶段（stage）与百分比（percent）是两回事，后端已经分开了。
+const RUN = { job: null, timer: null };
+const FLOW_METRICS = ['fixture_count', 'illuminance_avg', 'uniformity_u0', 'fixtures', 'stf_bytes'];
+
+function renderRun(s) {
+  const pct = Math.max(0, Math.min(100, Number(s.percent) || 0));
+  $('prog-fill').style.width = pct + '%';
+  $('run-pct').textContent = pct.toFixed(0) + '%';
+  $('run-stage').textContent = '阶段：' + (s.stage || '—');
+  $('run-stage').dataset.kind = s.status === 'done' ? 'ok' : (s.status === 'failed' ? 'warn' : '');
+  $('run-msg').textContent = s.message || '';
+  const steps = s.steps || [];
+  $('flow').innerHTML = steps.length ? steps.map((st) => {
+    const checks = st.checks || [];
+    const ok = checks.length ? checks.every((c) => c.passed) : false;
+    const marks = (st.metrics || []).filter((m) => FLOW_METRICS.indexOf(m.name) >= 0);
+    const detail = marks.map((m) => m.name + '=' + m.value + (m.unit || '')).join(' · ') || '（无关键指标）';
+    return '<li><div class="fl-head"><span class="fl-name">' + st.name + '</span>'
+      + '<span class="fl-adapter">' + (st.adapter || '—') + '</span>'
+      + '<span class="fl-ok ' + (ok ? 'pass' : 'fail') + '">'
+      + (ok ? '校验通过' : (checks.length ? '校验未过' : '无校验')) + '</span></div>'
+      + '<div class="fl-metrics">' + detail + '</div></li>';
+  }).join('') : '<li class="muted">跑起来后逐条列出：步骤名 ／ 适配器 ／ 关键指标 ／ 校验</li>';
+  const busy = s.status === 'running' || s.status === 'queued';
+  $('btn-stop').disabled = !busy;
+  $('btn-start').disabled = busy;
+}
+
+async function pollRun() {
+  if (!RUN.job) return;
+  try {
+    const r = await (await fetch('/api/job/' + encodeURIComponent(RUN.job))).json();
+    if (!r.ok) throw new Error(r.error || '查不到任务');
+    renderRun(r);
+    if (['done', 'failed', 'cancelled', 'interrupted'].indexOf(r.status) >= 0) {
+      if (RUN.timer) { clearInterval(RUN.timer); RUN.timer = null; }
+      $('btn-start').disabled = false;
+    }
+  } catch (e) { hint($('act-hint'), '进度查询失败：' + e.message, 'warn'); }
+}
+
+$('btn-start').onclick = async () => {
+  const b = body();
+  if (!b.dxf) return hint($('act-hint'), '先填布局图路径', 'warn');
+  $('btn-start').disabled = true;
+  hint($('act-hint'), '正在解析图纸并起流水线…');
+  try {
+    const r = await post('/run', Object.assign({}, b, {
+      flux: Number($('flux').value) || 3000,
+      target_lux: Number($('target').value) || 500,
+    }));
+    if (!r.ok) { $('btn-start').disabled = false; return hint($('act-hint'), '失败：' + (r.error || ''), 'warn'); }
+    RUN.job = r.job_id;
+    hint($('act-hint'), '已起任务 ' + r.job_id + '（' + r.rooms + ' 间房）', 'ok');
+    if (RUN.timer) clearInterval(RUN.timer);
+    RUN.timer = setInterval(pollRun, 300);
+    pollRun();
+  } catch (e) { $('btn-start').disabled = false; hint($('act-hint'), '异常：' + e.message, 'warn'); }
+};
+
+$('btn-stop').onclick = async () => {
+  if (!RUN.job) return;
+  const r = await post('/job/cancel', { job_id: RUN.job });
+  hint($('act-hint'), r.ok ? '已请求停止（当前步骤结束后生效）' : '停止失败：' + (r.error || ''), r.ok ? 'ok' : 'warn');
+  pollRun();
+};
+
+// 暂停按钮故意是可点的但后端没这能力：点一下就把这句话说出来，
+// 比把一个灰按钮挂着让人反复点要好。
+$('btn-pause').onclick = () => hint($('act-hint'), '暂停后端还没实现（P1），现在只能停止', 'warn');
 
 // 心跳：每 5 秒报一次到。窗口关掉→心跳停→程序自己退出（只依赖我们自己的页面，不猜进程/标题）
 setInterval(() => { fetch('/api/ping').catch(() => {}); }, 5000);
