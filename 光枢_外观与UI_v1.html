@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>光枢 · 软件外观与 UI 设计稿 v1</title>
+<style>
+:root{
+  --primary:#1d4ed8; --text:#0f172a; --muted:#666666;
+  --bg:#f7f8fa; --surface:#ffffff; --border:#dddee1; --border-strong:#c3c8d1;
+  --btn2:#e7ebf0; --ok:#2f7a4f; --warn:#b4552d; --error:#b4453a;
+  --font:"Microsoft YaHei UI","Segoe UI",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--text);font-family:var(--font);font-size:13px;line-height:1.6;
+     -webkit-font-smoothing:antialiased}
+.board{max-width:1340px;margin:0 auto;padding:44px 40px 90px}
+
+/* ---------- 稿件页头 ---------- */
+.doc-head{padding-bottom:26px;border-bottom:1px solid var(--border);margin-bottom:8px}
+.eyebrow{font-size:11px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.doc-head h1{margin:8px 0 6px;font-size:27px;font-weight:650;letter-spacing:-.01em}
+.doc-head p{margin:0;font-size:13px;color:var(--muted);max-width:760px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.chip{font-size:11px;color:var(--muted);background:var(--bg);border:1px solid var(--border);
+      border-radius:999px;padding:3px 11px}
+
+/* ---------- 章节 ---------- */
+.sec{padding:38px 0 8px;border-bottom:1px solid var(--border)}
+.sec:last-of-type{border-bottom:0}
+.sec-head{display:flex;align-items:baseline;gap:12px;margin-bottom:22px}
+.sec-head .no{font-size:11px;font-weight:600;color:var(--primary);letter-spacing:.1em;
+              border:1px solid rgba(29,78,216,.3);border-radius:5px;padding:1px 6px}
+.sec-head h2{margin:0;font-size:16px;font-weight:650}
+.sec-head .note{font-size:11.5px;color:var(--muted);margin-left:auto;text-align:right;max-width:520px}
+.h3{font-size:12px;font-weight:600;color:var(--text);margin:0 0 10px}
+.h3 .dim{font-weight:400;color:var(--muted);margin-left:8px;font-size:11px}
+
+/* ---------- 品牌 ---------- */
+.brand-row{display:flex;gap:34px;align-items:flex-end;flex-wrap:wrap}
+.brand-item{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.brand-item .cap{font-size:11px;color:var(--muted)}
+.icon-256{width:88px;height:88px;border-radius:19px;background:var(--primary);position:relative;flex:none}
+.icon-256 svg{display:block;width:100%;height:100%}
+.mark{width:24px;height:24px;border-radius:6px;background:var(--primary);position:relative;flex:none}
+.mark svg{display:block;width:100%;height:100%}
+.mark.on-light{background:#fff;border:1px solid var(--border)}
+.corner-demo{width:64px;height:64px;border:1px solid var(--border);border-radius:10px;display:grid;place-items:center;background:#fff}
+.corner-demo svg{width:40px;height:40px;display:block}
+.legend-txt{max-width:430px;font-size:12px;color:var(--muted);line-height:1.85}
+.legend-txt b{color:var(--text);font-weight:600}
+.legend-txt code{font-family:Consolas,monospace;font-size:11px;color:var(--primary)}
+
+/* ---------- 色板 ---------- */
+.sw-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.sw{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#fff}
+.sw .chip-c{height:52px}
+.sw .meta{padding:7px 9px}
+.sw .nm{font-size:11.5px;font-weight:600}
+.sw .hx{font-size:10.5px;color:var(--muted);font-family:Consolas,monospace}
+.sw .us{font-size:10.5px;color:var(--muted);margin-top:2px;line-height:1.4}
+
+/* ---------- 文字层级 ---------- */
+.type-rows{border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.type-row{display:flex;align-items:baseline;gap:20px;padding:11px 16px;border-bottom:1px solid var(--border)}
+.type-row:last-child{border-bottom:0}
+.type-row .sp{width:190px;font-size:11px;color:var(--muted);font-family:Consolas,monospace}
+.type-row .sm{flex:1}
+.t-page{font-size:16px;font-weight:650}
+.t-block{font-size:12.5px;font-weight:600}
+.t-body{font-size:12px}
+.t-note{font-size:11.5px;color:var(--muted)}
+.t-foot{font-size:11px;color:var(--muted)}
+.t-num{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
+.t-num span{font-size:10.5px;font-weight:400;color:var(--muted);margin-left:3px}
+
+/* ---------- 尺度 ---------- */
+.scale-wrap{display:flex;gap:56px;flex-wrap:wrap}
+.sp-bars{display:flex;align-items:flex-end;gap:12px}
+.spb{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px}
+.spb i{display:block;width:26px;background:rgba(29,78,216,.16);border-top:2px solid var(--primary)}
+.spb b{font-size:10px;font-weight:400;color:var(--muted)}
+.radii{display:flex;gap:12px;align-items:flex-end}
+.radii div{width:56px;height:44px;background:var(--bg);border:1px solid var(--border-strong);
+           font-size:10px;color:var(--muted);text-align:center;line-height:44px}
+
+/* ---------- 组件 ---------- */
+.comp-grid{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+.comp-box{border:1px solid var(--border);border-radius:10px;padding:16px 18px;background:#fff}
+.comp-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.btn{font:inherit;font-size:12px;cursor:pointer;border-radius:8px;padding:7px 14px;
+     border:1px solid var(--border-strong);background:var(--btn2);color:var(--text);
+     transition:background 150ms ease-out}
+.btn:hover{background:#dde3ea}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.primary:hover{background:#1a45c0}
+.btn.hover-demo{background:#dde3ea}
+.btn.disabled{opacity:.5;cursor:default}
+.btn:focus-visible,.inp.focus{outline:2px solid var(--primary);outline-offset:1px}
+.inp{font:inherit;font-size:12px;height:32px;padding:0 10px;border-radius:8px;background:#fff;
+     border:1px solid var(--border-strong);color:var(--text);width:100%}
+.inp::placeholder{color:#9aa0a8}
+.hint{font-size:11.5px}
+.hint.ok{color:var(--ok)} .hint.warn{color:var(--warn)} .hint.err{color:var(--error)}
+.hint.mut{color:var(--muted)}
+.label-demo{font-size:11px;color:var(--muted);margin-top:14px;display:block}
+
+/* ---------- 摘要格 ---------- */
+.cell{background:var(--bg);border-radius:9px;padding:9px 10px}
+.cell .ck{font-size:11px;color:var(--muted)}
+.cell .cv{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.35}
+.cell .cv span{font-size:10.5px;font-weight:400;color:var(--muted);margin-left:3px}
+
+/* ---------- 窗口 ---------- */
+.win{border:1px solid var(--border);border-radius:10px;overflow:hidden;margin:0 auto;
+     box-shadow:0 14px 34px -22px rgba(15,23,42,.28)}
+.win-bar{height:30px;background:var(--bg);border-bottom:1px solid var(--border);
+         display:flex;align-items:center;padding:0 4px 0 10px;gap:8px}
+.win-bar .wb-t{font-size:11px;color:var(--muted)}
+.win-bar .wb-ctl{margin-left:auto;display:flex;gap:2px}
+.win-bar .wb-ctl i{display:block;width:34px;height:22px;border-radius:3px;position:relative}
+.win-bar .wb-ctl i::before,.win-bar .wb-ctl i::after{content:"";position:absolute;background:#8a919c}
+.win-bar .wb-ctl i.mn::before{width:9px;height:1px;left:12px;top:11px}
+.win-bar .wb-ctl i.mx::before{width:9px;height:7px;left:12px;top:8px;
+        background:transparent;border:1px solid #8a919c;border-radius:1px}
+.win-bar .wb-ctl i.cl::before{width:10px;height:1px;left:12px;top:11px;transform:rotate(45deg)}
+.win-bar .wb-ctl i.cl::after{width:10px;height:1px;left:12px;top:11px;transform:rotate(-45deg)}
+
+.app{background:var(--bg);padding:16px 18px 20px}
+.app-head{display:flex;align-items:center;gap:10px;padding-bottom:13px}
+.app-head h1{margin:0;font-size:16px;font-weight:650;letter-spacing:-.01em}
+.app-head p{margin:0;font-size:11px;color:var(--muted);line-height:1.4}
+.app-head .ah-r{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted)}
+.app-head .ah-r .sep{width:1px;height:11px;background:var(--border-strong)}
+.dot{width:6px;height:6px;border-radius:3px;background:var(--ok);flex:none}
+.dot.idle{background:var(--border-strong)}
+.dot.warn{background:var(--warn)}
+
+/* 步骤条 */
+.steps{display:flex;align-items:center;gap:0;padding:9px 12px;background:var(--surface);
+       border:1px solid var(--border);border-radius:9px;margin-bottom:13px}
+.step{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted)}
+.step .n{width:17px;height:17px;border-radius:5px;border:1px solid var(--border-strong);
+         display:grid;place-items:center;font-size:10px;flex:none}
+.step.done .n{background:var(--primary);border-color:var(--primary);color:#fff}
+.step.done{color:var(--text)}
+.step.cur .n{border-color:var(--primary);color:var(--primary);background:rgba(29,78,216,.06)}
+.step.cur{color:var(--text);font-weight:600}
+.step-line{flex:0 0 30px;height:1px;background:var(--border);margin:0 10px}
+.steps .st-right{margin-left:auto;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* 卡片 */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 13px}
+.card+.card{margin-top:12px}
+.card-h{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.card-h h2{margin:0;font-size:12.5px;font-weight:600}
+.card-h .k{width:18px;height:18px;display:grid;place-items:center;border-radius:5px;
+           background:var(--bg);font-size:10.5px;color:var(--muted)}
+.card-h .h-rt{margin-left:auto;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.card-h .h-rt.ok{color:var(--ok)}
+.row{display:flex;align-items:center;gap:8px;margin-top:8px}
+.row:first-of-type{margin-top:0}
+.lbl{flex:none;width:66px;font-size:11.5px;color:var(--muted);text-align:right}
+.num{flex:0 0 82px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+
+/* 完整性清单 */
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.checks li{display:flex;align-items:baseline;gap:8px;font-size:11.5px}
+.checks .d{width:5px;height:5px;border-radius:3px;background:var(--ok);flex:none;margin-top:6px}
+.checks li.warn .d{background:var(--warn)}
+.checks .det{margin-left:auto;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* 图纸预览 */
+.plan-box{border:1px solid var(--border);border-radius:9px;background:#fff;overflow:hidden}
+.plan-box svg{display:block;width:100%;height:auto}
+.plan-tools{display:flex;align-items:center;gap:6px;margin-top:9px}
+.seg{display:flex;border:1px solid var(--border-strong);border-radius:7px;overflow:hidden}
+.seg span{font-size:11px;padding:4px 9px;color:var(--muted);border-right:1px solid var(--border)}
+.seg span:last-child{border-right:0}
+.seg span.on{background:var(--btn2);color:var(--text);font-weight:600}
+.plan-tools .r{margin-left:auto;font-size:10.5px;color:var(--muted)}
+
+/* 双栏 */
+.two{display:grid;grid-template-columns:356px minmax(0,1fr);gap:14px;align-items:start}
+.out-links{font-size:10.5px;color:var(--muted);line-height:1.7;margin:10px 0 0;
+           padding-top:9px;border-top:1px solid var(--border);word-break:break-all}
+.out-links b{color:var(--text);font-weight:600}
+
+/* ---------- 落地说明 ---------- */
+.tbl{width:100%;border-collapse:collapse;font-size:12px;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.tbl th{text-align:left;font-weight:600;font-size:11px;color:var(--muted);background:var(--bg);
+        padding:9px 12px;border-bottom:1px solid var(--border)}
+.tbl td{padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+.tbl tr:last-child td{border-bottom:0}
+.tbl code{font-family:Consolas,monospace;font-size:11px;color:var(--primary);background:rgba(29,78,216,.06);
+          padding:1px 4px;border-radius:3px}
+.tag{font-size:10.5px;border-radius:4px;padding:1px 6px;border:1px solid var(--border-strong);color:var(--muted)}
+.tag.a{border-color:rgba(47,122,79,.35);color:var(--ok)}
+.tag.b{border-color:rgba(180,85,45,.35);color:var(--warn)}
+.caption{font-size:11px;color:var(--muted);margin:0 0 12px}
+.rec{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--ok);
+     border:1px solid rgba(47,122,79,.3);border-radius:999px;padding:2px 10px;margin-left:8px}
+</style>
+</head>
+<body>
+<div class="board">
+
+<header class="doc-head">
+  <div class="eyebrow">光枢 OptiFlow · 界面层</div>
+  <h1>软件外观与 UI 设计稿 v1</h1>
+  <p>按 <b>design.md</b> 的 token 落地：一套颜色、一套字阶、一套尺度。下面给出品牌标识、组件状态，以及两版主界面——A 版在现有结构上换皮下刀最小，B 版把「核对图」提为主角。</p>
+  <div class="chips">
+    <span class="chip">2026-11-02</span>
+    <span class="chip">桌面 · Rust 壳 + WebView2</span>
+    <span class="chip">基准窗口 1280 × 800</span>
+    <span class="chip">蓝灰企业风 · 无渐变 / 无阴影 / 无图标库</span>
+  </div>
+</header>
+
+<!-- ================= 01 品牌标识 ================= -->
+<section class="sec">
+  <div class="sec-head">
+    <span class="no">01</span><h2>品牌标识</h2>
+    <span class="note">一个几何符号：三束光落下来。不引入插画、不引入渐变。</span>
+  </div>
+
+  <div class="brand-row">
+    <div class="brand-item">
+      <div class="icon-256">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <line x1="19" y1="21" x2="19" y2="43" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+          <line x1="32" y1="12" x2="32" y2="52" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+          <line x1="45" y1="21" x2="45" y2="43" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <span class="cap">应用图标 256 / 圆角 19</span>
+    </div>
+
+    <div class="brand-item">
+      <div class="mark">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><line x1="19" y1="21" x2="19" y2="43" stroke="#fff" stroke-width="6" stroke-linecap="round"/><line x1="32" y1="12" x2="32" y2="52" stroke="#fff" stroke-width="6" stroke-linecap="round"/><line x1="45" y1="21" x2="45" y2="43" stroke="#fff" stroke-width="6" stroke-linecap="round"/></svg>
+      </div>
+      <span class="cap">界面标志 24 / 圆角 6</span>
+    </div>
+
+    <div class="brand-item">
+      <div class="mark on-light">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <line x1="19" y1="21" x2="19" y2="43" stroke="#1d4ed8" stroke-width="6" stroke-linecap="round"/><line x1="32" y1="12" x2="32" y2="52" stroke="#1d4ed8" stroke-width="6" stroke-linecap="round"/><line x1="45" y1="21" x2="45" y2="43" stroke="#1d4ed8" stroke-width="6" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <span class="cap">反白版 · 浅色工具栏</span>
+    </div>
+
+    <div class="brand-item">
+      <div class="corner-demo">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M18 46 V18 H46" fill="none" stroke="#1d4ed8" stroke-width="4"/>
+        </svg>
+      </div>
+      <span class="cap">辅助图形 · 定位角</span>
+    </div>
+
+    <p class="legend-txt">
+      <b>三束光。</b> 中束长、两侧短 —— 这是布灯最基础的一帧：主光落下，陪衬跟上。软件每天统计的就是这件事。<br>
+      <b>等距三线，只用一个 <code>#1d4ed8</code> 与白。</b> 缩到任务栏 20px 仍是三根，不糊成一团。<br>
+      <b>定位角 ⌐ 退为辅助图形</b>：出现在图纸预览的左上角、产出缩略图的角上 —— 像制图里那个对位角标，不作标志。
+    </p>
+  </div>
+</section>
+
+<!-- ================= 02 色彩 文字 尺度 ================= -->
+<section class="sec">
+  <div class="sec-head">
+    <span class="no">02</span><h2>色彩 · 文字 · 尺度</h2>
+    <span class="note">全部取自 design.md §1–§4，无表外值。</span>
+  </div>
+
+  <h3 class="h3">颜色<span class="dim">10 个 token，两个壳共用一套数值</span></h3>
+  <div class="sw-grid">
+    <div class="sw"><div class="chip-c" style="background:#1d4ed8"></div><div class="meta"><div class="nm">primary</div><div class="hx">#1d4ed8</div><div class="us">主按钮 · 聚焦环 · 灯具</div></div></div>
+    <div class="sw"><div class="chip-c" style="background:#0f172a"></div><div class="meta"><div class="nm">text</div><div class="hx">#0f172a</div><div class="us">正文 · 标题</div></div></div>
+    <div class="sw"><div class="chip-c" style="background:#666666"></div><div class="meta"><div class="nm">text-muted</div><div class="hx">#666666</div><div class="us">标签 · 说明</div></div></div>
+    <div class="sw"><div class="chip-c" style="background:#f7f8fa"></div><div class="meta"><div class="nm">background</div><div class="hx">#f7f8fa</div><div class="us">窗口底</div></div></div>
+    <div class="sw"><div class="chip-c" style="background:#ffffff"></div><div class="meta"><div class="nm">surface</div><div class="hx">#ffffff</div><div class="us">卡片 · 输入框</div></div></div>
+    <div class="sw"><div class="chip-c" style="background:#e7ebf0"></div><div class="meta"><div class="nm">btn-secondary</div><div class="hx">#e7ebf0</div><div class="us">次级按钮底</div></div></div>
+    <div class="sw"><div class="chip-c" style="background:#dddee1"></div><div class="meta"><div class="nm">border</div><div class="hx">#dddee1</div><div class="us">卡片 · 分隔</div></div></div>
+    <div class="sw"><div class="chip-c" style="background:#c3c8d1"></div><div class="meta"><div class="nm">border-strong</div><div class="hx">#c3c8d1</div><div class="us">控件轮廓</div></div></div>
+    <div class="sw"><div class="chip-c" style="background:#2f7a4f"></div><div class="meta"><div class="nm">ok</div><div class="hx">#2f7a4f</div><div class="us">通过 · 已连接</div></div></div>
+    <div class="sw"><div class="chip-c" style="background:#b4552d"></div><div class="meta"><div class="nm">warn</div><div class="hx">#b4552d</div><div class="us">待核 · 注意</div></div></div>
+  </div>
+
+  <h3 class="h3" style="margin-top:26px">字阶<span class="dim">雅黑 UI，不引入外部字体</span></h3>
+  <div class="type-rows">
+    <div class="type-row"><span class="sp">16 / 650</span><span class="sm t-page">光枢 · 图纸导入</span><span class="t-foot">页标题</span></div>
+    <div class="type-row"><span class="sp">12.5 / 600</span><span class="sm t-block">核对与产出</span><span class="t-foot">区块标题</span></div>
+    <div class="type-row"><span class="sp">12 / 400</span><span class="sm t-body">房间布局 · 灯具布置两张 DXF，净高按图纸填写</span><span class="t-foot">正文</span></div>
+    <div class="type-row"><span class="sp">11.5 / 400</span><span class="sm t-note">就绪：填两张 DXF，点「解析」。</span><span class="t-foot">说明</span></div>
+    <div class="type-row"><span class="sp">11 / 400</span><span class="sm t-foot">独立版：不依赖 Hana、不依赖 Node</span><span class="t-foot">脚注</span></div>
+    <div class="type-row"><span class="sp">17 / 650 tabular</span><span class="sm t-num">97.67<span>m²</span></span><span class="t-foot">摘要大值</span></div>
+  </div>
+
+  <h3 class="h3" style="margin-top:26px">间距与圆角<span class="dim">8px 体系 · 4 / 8 / 12 / 16 / 24 / 32</span></h3>
+  <div class="scale-wrap">
+    <div class="sp-bars">
+      <div class="spb"><i style="height:4px"></i><b>4</b></div>
+      <div class="spb"><i style="height:8px"></i><b>8</b></div>
+      <div class="spb"><i style="height:12px"></i><b>12</b></div>
+      <div class="spb"><i style="height:16px"></i><b>16</b></div>
+      <div class="spb"><i style="height:24px"></i><b>24</b></div>
+      <div class="spb"><i style="height:32px"></i><b>32</b></div>
+    </div>
+    <div class="radii">
+      <div style="border-radius:5px">5</div><div style="border-radius:8px">8</div>
+      <div style="border-radius:10px">10</div><div style="border-radius:12px">12</div>
+    </div>
+    <p class="legend-txt" style="max-width:360px;margin:0">
+      圆角只用四档：序号章 5、按钮与输入 8、标志 6–10、卡片 12。层次靠<b>边框 + 底色差</b>，不用阴影。
+    </p>
+  </div>
+</section>
+
+<!-- ================= 03 组件与状态 ================= -->
+<section class="sec">
+  <div class="sec-head">
+    <span class="no">03</span><h2>组件与状态</h2>
+    <span class="note">每个转场都要有反馈：按钮状态变、hint 说话。状态不只靠颜色——文字同时变。</span>
+  </div>
+
+  <div class="comp-grid">
+    <div class="comp-box">
+      <h3 class="h3" style="margin:0">主按钮 / 次级按钮</h3>
+      <div class="comp-row">
+        <button class="btn primary">解析</button>
+        <button class="btn primary hover-demo">解析</button>
+        <button class="btn primary disabled">解析中…</button>
+      </div>
+      <span class="label-demo">default · hover（-8% 明度）· loading（disabled + 文案改「解析中…」）</span>
+      <div class="comp-row" style="margin-top:14px">
+        <button class="btn">一条龙</button>
+        <button class="btn hover-demo">一条龙</button>
+        <button class="btn disabled">叠加核对</button>
+      </div>
+      <span class="label-demo">次级：必须带 1px <code>border-strong</code>，否则压 #f7f8fa 像 disabled</span>
+    </div>
+
+    <div class="comp-box">
+      <h3 class="h3" style="margin:0">输入框 / 反馈</h3>
+      <div class="comp-row" style="margin-top:0">
+        <input class="inp" placeholder="布局图.dxf 的绝对路径">
+      </div>
+      <div class="comp-row">
+        <input class="inp focus" value="D:\…\布局图.dxf">
+      </div>
+      <span class="label-demo">default · focus（边框转 primary + 2px 焦点环）</span>
+      <div class="comp-row" style="margin-top:14px;flex-direction:column;align-items:flex-start;gap:4px">
+        <span class="hint ok">● 解析完成 · 完整性 6/6</span>
+        <span class="hint warn">● 家具 9 件未归属房间，已排除</span>
+        <span class="hint err">● 失败：DXF 版本不受支持（AC1032）</span>
+      </div>
+      <span class="label-demo">hint 三态：色 + 形状（●）+ 文字同时变</span>
+    </div>
+
+    <div class="comp-box">
+      <h3 class="h3" style="margin:0">步骤条</h3>
+      <div class="steps" style="margin:14px 0 0">
+        <div class="step done"><span class="n">✓</span>选图纸</div>
+        <div class="step-line"></div>
+        <div class="step cur"><span class="n">2</span>摘要核对</div>
+        <div class="step-line"></div>
+        <div class="step"><span class="n">3</span>核对与产出</div>
+        <div class="st-right">解析用时 0.8 s</div>
+      </div>
+      <span class="label-demo">替代原来的小序号章：三个动作从此有先后，走完一屏就知道在哪一步</span>
+    </div>
+
+    <div class="comp-box">
+      <h3 class="h3" style="margin:0">摘要格</h3>
+      <div class="grid2" style="margin-top:14px">
+        <div class="cell"><div class="ck">净面积</div><div class="cv">97.67<span>m²</span></div></div>
+        <div class="cell"><div class="ck">灯位</div><div class="cv">28<span>个</span></div></div>
+      </div>
+      <span class="label-demo">标签 11 muted + 值 17 加粗 + 单位 10.5，数字 tabular-nums 防跳动</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 04 方案 A ================= -->
+<section class="sec">
+  <div class="sec-head">
+    <span class="no">04</span><h2>主界面 · 方案 A（单列）</h2>
+    <span class="note">结构不动、换色加步骤条。改动只落在 ui.html 的 CSS 与头图，风险最低。</span>
+  </div>
+  <p class="caption">窗口宽 980 · 内容列 940 居中 · 高度随内容 · 与 design.md §7 完全一致</p>
+
+  <div class="win" style="width:980px">
+    <div class="win-bar"><span class="mark" style="width:14px;height:14px;border-radius:4px"><svg viewBox="0 0 64 64"><line x1="19" y1="21" x2="19" y2="43" stroke="#fff" stroke-width="8" stroke-linecap="round"/><line x1="32" y1="12" x2="32" y2="52" stroke="#fff" stroke-width="8" stroke-linecap="round"/><line x1="45" y1="21" x2="45" y2="43" stroke="#fff" stroke-width="8" stroke-linecap="round"/></svg></span><span class="wb-t">光枢 · 图纸导入</span>
+      <span class="wb-ctl"><i class="mn"></i><i class="mx"></i><i class="cl"></i></span></div>
+    <div class="app">
+      <div class="app-head">
+        <span class="mark"><svg viewBox="0 0 64 64"><line x1="19" y1="21" x2="19" y2="43" stroke="#fff" stroke-width="6" stroke-linecap="round"/><line x1="32" y1="12" x2="32" y2="52" stroke="#fff" stroke-width="6" stroke-linecap="round"/><line x1="45" y1="21" x2="45" y2="43" stroke="#fff" stroke-width="6" stroke-linecap="round"/></svg></span>
+        <div><h1>光枢 · 独立版</h1><p>图纸导入 · 解析 → 核对 → 出 DIALux 输入</p></div>
+        <div class="ah-r"><span class="dot"></span><span>本地服务已连接</span><span class="sep"></span><span>v0.6.0</span></div>
+      </div>
+
+      <div class="steps">
+        <div class="step done"><span class="n">✓</span>选图纸</div>
+        <div class="step-line"></div>
+        <div class="step done"><span class="n">✓</span>摘要核对</div>
+        <div class="step-line"></div>
+        <div class="step cur"><span class="n">3</span>核对与产出</div>
+        <div class="st-right">解析用时 0.8 s · 11:32</div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="k">1</span><h2>选图纸</h2>
+          <span class="h-rt"><button class="btn" style="padding:3px 9px;font-size:11px">填入示例路径</button></span></div>
+        <div class="row"><span class="lbl">房间布局</span><input class="inp" value="D:\dev\dialux-compiler\build\_cache\dwg_converted\布局图.dxf"></div>
+        <div class="row"><span class="lbl">灯具布置</span><input class="inp" value="D:\dev\dialux-compiler\build\_cache\dwg_converted\灯具图.dxf"></div>
+        <div class="row"><span class="lbl">净高 m</span><input class="inp num" value="4.0">
+          <button class="btn primary">解析</button><button class="btn">一条龙</button>
+          <span class="hint ok" style="margin-left:auto">● 解析完成</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="k">2</span><h2>摘要</h2>
+          <span class="h-rt ok">完整性检查 6/6 · 11:32:07</span></div>
+        <div class="grid3">
+          <div class="cell"><div class="ck">房间轮廓</div><div class="cv">17<span>点</span></div></div>
+          <div class="cell"><div class="ck">净面积</div><div class="cv">97.67<span>m²</span></div></div>
+          <div class="cell"><div class="ck">外包尺寸</div><div class="cv">12.60 × 9.35<span>m</span></div></div>
+          <div class="cell"><div class="ck">家具候选</div><div class="cv">22<span>件·采用 13</span></div></div>
+          <div class="cell"><div class="ck">灯位</div><div class="cv">28<span>线 12 + 点 16</span></div></div>
+          <div class="cell"><div class="ck">净高</div><div class="cv">4.0<span>m</span></div></div>
+        </div>
+        <ul class="checks" style="margin-top:12px">
+          <li><span class="d"></span>房间轮廓闭合<span class="det">17 点 / 首尾重合</span></li>
+          <li><span class="d"></span>面积与图纸标注一致<span class="det">97.67 vs 97.67 m²</span></li>
+          <li><span class="d"></span>灯具全部落在房间内<span class="det">28 / 28</span></li>
+          <li><span class="d"></span>家具已归属房间<span class="det">采用 13 / 排除 9</span></li>
+          <li><span class="d"></span>净高可取值<span class="det">4.0 m</span></li>
+          <li><span class="d"></span>外包尺寸与图纸一致<span class="det">12.60 × 9.35</span></li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="k">3</span><h2>核对与产出</h2>
+          <span class="h-rt">已叠出 22 块家具轮廓</span></div>
+        <div class="row" style="margin-top:0">
+          <button class="btn">叠加核对</button>
+          <button class="btn">生成 DIALux 输入</button>
+          <button class="btn">抽数出报告</button>
+        </div>
+        <div class="row"><span class="lbl">报告 PDF</span><input class="inp" placeholder="DIALux 报告 PDF 的绝对路径（抽数用）"></div>
+        <div class="plan-box" style="margin-top:10px">
+          <svg viewBox="0 0 620 372">
+                <defs>
+                  <pattern id="g2" width="20" height="20" patternUnits="userSpaceOnUse">
+                    <path d="M20 0 H0 V20" fill="none" stroke="rgba(15,23,42,.05)" stroke-width="1"/>
+                  </pattern>
+                </defs>
+                <rect x="0" y="0" width="620" height="372" fill="url(#g2)"/>
+
+                <!-- 房间轮廓 L 形 -->
+                <path d="M56 44 H432 V158 H534 V318 H56 Z" fill="rgba(29,78,216,.04)" stroke="#0f172a" stroke-width="1.6"/>
+
+                <!-- 家具（采用） -->
+                <rect x="86" y="74" width="118" height="58" fill="#fff" stroke="#c3c8d1"/>
+                <rect x="222" y="74" width="92" height="58" fill="#fff" stroke="#c3c8d1"/>
+                <rect x="330" y="66" width="70" height="76" fill="#fff" stroke="#c3c8d1"/>
+                <rect x="86" y="196" width="158" height="50" fill="#fff" stroke="#c3c8d1"/>
+                <rect x="262" y="196" width="84" height="50" fill="#fff" stroke="#c3c8d1"/>
+                <rect x="366" y="216" width="104" height="62" fill="#fff" stroke="#c3c8d1"/>
+                <rect x="86" y="272" width="126" height="20" fill="#fff" stroke="#c3c8d1"/>
+
+                <!-- 家具（排除，虚线） -->
+                <rect x="232" y="272" width="120" height="20" fill="none" stroke="#c3c8d1" stroke-dasharray="4 3"/>
+                <rect x="380" y="288" width="76" height="16" fill="none" stroke="#c3c8d1" stroke-dasharray="4 3"/>
+
+                <!-- 线型灯具 -->
+                <line x1="110" y1="158" x2="180" y2="158" stroke="#1d4ed8" stroke-width="3"/>
+                <line x1="232" y1="158" x2="302" y2="158" stroke="#1d4ed8" stroke-width="3"/>
+                <line x1="350" y1="158" x2="420" y2="158" stroke="#1d4ed8" stroke-width="3"/>
+                <line x1="110" y1="262" x2="180" y2="262" stroke="#1d4ed8" stroke-width="3"/>
+                <line x1="262" y1="262" x2="332" y2="262" stroke="#1d4ed8" stroke-width="3"/>
+
+                <!-- 点型灯具 -->
+                <circle cx="126" cy="108" r="3.4" fill="#1d4ed8"/><circle cx="206" cy="108" r="3.4" fill="#1d4ed8"/>
+                <circle cx="258" cy="108" r="3.4" fill="#1d4ed8"/><circle cx="352" cy="102" r="3.4" fill="#1d4ed8"/>
+                <circle cx="398" cy="102" r="3.4" fill="#1d4ed8"/>
+                <circle cx="140" cy="228" r="3.4" fill="#1d4ed8"/><circle cx="216" cy="228" r="3.4" fill="#1d4ed8"/>
+                <circle cx="296" cy="228" r="3.4" fill="#1d4ed8"/><circle cx="420" cy="250" r="3.4" fill="#1d4ed8"/>
+
+                <!-- 尺寸标注 -->
+                <path d="M56 344 H534" stroke="#c3c8d1" stroke-width="1"/>
+                <path d="M56 339 V349 M534 339 V349" stroke="#c3c8d1" stroke-width="1"/>
+                <text x="295" y="362" font-size="10.5" fill="#666666" text-anchor="middle" font-family="Segoe UI">12.60 m</text>
+                <path d="M38 44 V318" stroke="#c3c8d1" stroke-width="1"/>
+                <path d="M33 44 H43 M33 318 H43" stroke="#c3c8d1" stroke-width="1"/>
+                <text x="26" y="185" font-size="10.5" fill="#666666" text-anchor="middle" transform="rotate(-90 26 185)" font-family="Segoe UI">9.35 m</text>
+
+                <!-- 角标：定位角 -->
+                <path d="M56 78 V44 H90" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+              </svg>
+        </div>
+        <p class="out-links"><b>STF：</b>…\out\房间.stf ｜ <b>家具模型：</b>13 件 → …\out\models\ ｜ <b>落位计划：</b>placement.json</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 05 方案 B ================= -->
+<section class="sec">
+  <div class="sec-head">
+    <span class="no">05</span><h2>主界面 · 方案 B（双栏）<span class="rec">建议采用</span></h2>
+    <span class="note">左边「填」，右边「看」。核对图从卡片底部的小框升为半屏主角——这本来就是产品的核心动作。</span>
+  </div>
+  <p class="caption">窗口宽 1180 · 左操作列固定 356 · 右预览列自适应 · 窄于 900 退为单列</p>
+
+  <div class="win" style="width:1180px">
+    <div class="win-bar"><span class="mark" style="width:14px;height:14px;border-radius:4px"><svg viewBox="0 0 64 64"><line x1="19" y1="21" x2="19" y2="43" stroke="#fff" stroke-width="8" stroke-linecap="round"/><line x1="32" y1="12" x2="32" y2="52" stroke="#fff" stroke-width="8" stroke-linecap="round"/><line x1="45" y1="21" x2="45" y2="43" stroke="#fff" stroke-width="8" stroke-linecap="round"/></svg></span><span class="wb-t">光枢 · 图纸导入</span>
+      <span class="wb-ctl"><i class="mn"></i><i class="mx"></i><i class="cl"></i></span></div>
+    <div class="app">
+      <div class="app-head">
+        <span class="mark"><svg viewBox="0 0 64 64"><line x1="19" y1="21" x2="19" y2="43" stroke="#fff" stroke-width="6" stroke-linecap="round"/><line x1="32" y1="12" x2="32" y2="52" stroke="#fff" stroke-width="6" stroke-linecap="round"/><line x1="45" y1="21" x2="45" y2="43" stroke="#fff" stroke-width="6" stroke-linecap="round"/></svg></span>
+        <div><h1>光枢 · 独立版</h1><p>图纸导入 · 解析 → 核对 → 出 DIALux 输入</p></div>
+        <div class="ah-r"><span class="dot"></span><span>本地服务已连接</span><span class="sep"></span><span>v0.6.0</span></div>
+      </div>
+
+      <div class="steps">
+        <div class="step done"><span class="n">✓</span>选图纸</div>
+        <div class="step-line"></div>
+        <div class="step cur"><span class="n">2</span>摘要核对</div>
+        <div class="step-line"></div>
+        <div class="step"><span class="n">3</span>核对与产出</div>
+        <div class="st-right">解析用时 0.8 s · 97.67 m²</div>
+      </div>
+
+      <div class="two">
+        <!-- 左列 -->
+        <div>
+          <div class="card">
+            <div class="card-h"><span class="k">1</span><h2>选图纸</h2>
+              <span class="h-rt"><button class="btn" style="padding:3px 9px;font-size:11px">示例</button></span></div>
+            <div class="row" style="margin-top:0"><span class="lbl">房间布局</span><input class="inp" value="…\布局图.dxf"></div>
+            <div class="row"><span class="lbl">灯具布置</span><input class="inp" value="…\灯具图.dxf"></div>
+            <div class="row"><span class="lbl">净高 m</span><input class="inp num" value="4.0">
+              <button class="btn primary">解析</button></div>
+            <div class="row"><button class="btn" style="width:100%">一条龙（解析 + 核对 + 生成输入）</button></div>
+            <div class="row"><span class="hint ok">● 解析完成 · 0.8 s</span></div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><span class="k">3</span><h2>产出</h2></div>
+            <div class="row" style="margin-top:0">
+              <button class="btn" style="flex:1">生成输入</button>
+              <button class="btn" style="flex:1">抽数出报告</button>
+            </div>
+            <div class="row"><span class="lbl">报告 PDF</span><input class="inp" placeholder="报告 PDF 路径"></div>
+            <p class="out-links"><b>STF</b> …\out\房间.stf<br><b>模型</b> 13 件 → …\out\models\<br><b>落位</b> placement.json</p>
+          </div>
+        </div>
+
+        <!-- 右列 -->
+        <div>
+          <div class="card">
+            <div class="card-h"><span class="k">2</span><h2>叠加核对</h2>
+              <span class="h-rt">22 块家具 · 28 个灯位</span></div>
+            <div class="plan-box">
+              <svg viewBox="0 0 620 372">
+                <defs>
+                  <pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse">
+                    <path d="M20 0 H0 V20" fill="none" stroke="rgba(15,23,42,.05)" stroke-width="1"/>
+                  </pattern>
+                </defs>
+                <rect x="0" y="0" width="620" height="372" fill="url(#g)"/>
+
+                <!-- 房间轮廓 L 形 -->
+                <path d="M56 44 H432 V158 H534 V318 H56 Z" fill="rgba(29,78,216,.04)" stroke="#0f172a" stroke-width="1.6"/>
+
+                <!-- 家具（采用） -->
+                <rect x="86" y="74" width="118" height="58" fill="#fff" stroke="#c3c8d1"/>
+                <rect x="222" y="74" width="92" height="58" fill="#fff" stroke="#c3c8d1"/>
+                <rect x="330" y="66" width="70" height="76" fill="#fff" stroke="#c3c8d1"/>
+                <rect x="86" y="196" width="158" height="50" fill="#fff" stroke="#c3c8d1"/>
+                <rect x="262" y="196" width="84" height="50" fill="#fff" stroke="#c3c8d1"/>
+                <rect x="366" y="216" width="104" height="62" fill="#fff" stroke="#c3c8d1"/>
+                <rect x="86" y="272" width="126" height="20" fill="#fff" stroke="#c3c8d1"/>
+
+                <!-- 家具（排除，虚线） -->
+                <rect x="232" y="272" width="120" height="20" fill="none" stroke="#c3c8d1" stroke-dasharray="4 3"/>
+                <rect x="380" y="288" width="76" height="16" fill="none" stroke="#c3c8d1" stroke-dasharray="4 3"/>
+
+                <!-- 线型灯具 -->
+                <line x1="110" y1="158" x2="180" y2="158" stroke="#1d4ed8" stroke-width="3"/>
+                <line x1="232" y1="158" x2="302" y2="158" stroke="#1d4ed8" stroke-width="3"/>
+                <line x1="350" y1="158" x2="420" y2="158" stroke="#1d4ed8" stroke-width="3"/>
+                <line x1="110" y1="262" x2="180" y2="262" stroke="#1d4ed8" stroke-width="3"/>
+                <line x1="262" y1="262" x2="332" y2="262" stroke="#1d4ed8" stroke-width="3"/>
+
+                <!-- 点型灯具 -->
+                <circle cx="126" cy="108" r="3.4" fill="#1d4ed8"/><circle cx="206" cy="108" r="3.4" fill="#1d4ed8"/>
+                <circle cx="258" cy="108" r="3.4" fill="#1d4ed8"/><circle cx="352" cy="102" r="3.4" fill="#1d4ed8"/>
+                <circle cx="398" cy="102" r="3.4" fill="#1d4ed8"/>
+                <circle cx="140" cy="228" r="3.4" fill="#1d4ed8"/><circle cx="216" cy="228" r="3.4" fill="#1d4ed8"/>
+                <circle cx="296" cy="228" r="3.4" fill="#1d4ed8"/><circle cx="420" cy="250" r="3.4" fill="#1d4ed8"/>
+
+                <!-- 尺寸标注 -->
+                <path d="M56 344 H534" stroke="#c3c8d1" stroke-width="1"/>
+                <path d="M56 339 V349 M534 339 V349" stroke="#c3c8d1" stroke-width="1"/>
+                <text x="295" y="362" font-size="10.5" fill="#666666" text-anchor="middle" font-family="Segoe UI">12.60 m</text>
+                <path d="M38 44 V318" stroke="#c3c8d1" stroke-width="1"/>
+                <path d="M33 44 H43 M33 318 H43" stroke="#c3c8d1" stroke-width="1"/>
+                <text x="26" y="185" font-size="10.5" fill="#666666" text-anchor="middle" transform="rotate(-90 26 185)" font-family="Segoe UI">9.35 m</text>
+
+                <!-- 角标：定位角 -->
+                <path d="M56 78 V44 H90" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+              </svg>
+            </div>
+            <div class="plan-tools">
+              <div class="seg"><span class="on">叠加</span><span>布局图</span><span>灯具图</span></div>
+              <div class="seg"><span>−</span><span>100%</span><span>+</span></div>
+              <span class="r">缩放后可拖拽 · 点单选层</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h2>摘要</h2><span class="h-rt ok">完整性检查 6/6 · 11:32:07</span></div>
+            <div class="grid3" style="grid-template-columns:repeat(6,minmax(0,1fr))">
+              <div class="cell"><div class="ck">房间轮廓</div><div class="cv">17<span>点</span></div></div>
+              <div class="cell"><div class="ck">净面积</div><div class="cv">97.67<span>m²</span></div></div>
+              <div class="cell"><div class="ck">外包</div><div class="cv">12.60<span>×9.35 m</span></div></div>
+              <div class="cell"><div class="ck">家具</div><div class="cv">22<span>采用 13</span></div></div>
+              <div class="cell"><div class="ck">灯位</div><div class="cv">28<span>线 12 点 16</span></div></div>
+              <div class="cell"><div class="ck">净高</div><div class="cv">4.0<span>m</span></div></div>
+            </div>
+            <ul class="checks" style="margin-top:12px;grid-template-columns:1fr 1fr;display:grid;column-gap:24px">
+              <li><span class="d"></span>房间轮廓闭合<span class="det">首尾重合</span></li>
+              <li><span class="d"></span>面积与标注一致<span class="det">97.67 / 97.67</span></li>
+              <li><span class="d"></span>灯具全部在房间内<span class="det">28 / 28</span></li>
+              <li><span class="d"></span>家具已归属房间<span class="det">采用 13 排除 9</span></li>
+              <li><span class="d"></span>净高可取值<span class="det">4.0 m</span></li>
+              <li><span class="d"></span>外包尺寸一致<span class="det">12.60 × 9.35</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="caption" style="margin-top:12px">B 版把「完整性检查」与「叠加图」放在同一列：一眼看到<b>数值对不对</b>与<b>图形画在不在</b>，不必来回滚动。</p>
+</section>
+
+<!-- ================= 06 落地 ================= -->
+<section class="sec" style="border-bottom:0">
+  <div class="sec-head">
+    <span class="no">06</span><h2>落地说明</h2>
+    <span class="note">先改 design.md，再改代码 —— 这条规矩不破。</span>
+  </div>
+
+  <table class="tbl">
+    <tr><th style="width:130px">改动</th><th style="width:170px">落在哪</th><th>说明</th></tr>
+    <tr>
+      <td><span class="tag a">A / B 共有</span></td>
+      <td><code>ui.html</code> 的 <code>:root</code></td>
+      <td>把 8 个 CSS 变量换成 design.md §1 的蓝灰值。<b>这是当前最大的外观缺口</b>：规范 10-28 就改定了，代码里还是旧暖纸色 <code>#fdfaf6 / #8a6f45</code>。</td>
+    </tr>
+    <tr>
+      <td><span class="tag a">A / B 共有</span></td>
+      <td>页头 + 步骤条</td>
+      <td>加一行步骤条（纯 HTML + 两个类），把原来的「1 2 3」小章收进来；右侧显示服务连接状态与版本号。</td>
+    </tr>
+    <tr>
+      <td><span class="tag a">A</span></td>
+      <td>不动结构</td>
+      <td>单列 940 保持 design.md §7 原文，只做换色 + 步骤条 + 摘要/清单的行距微调。</td>
+    </tr>
+    <tr>
+      <td><span class="tag b">B</span></td>
+      <td>design.md §7</td>
+      <td>需把「内容列 940 单列」改为「左 356 固定 + 右自适应，≤900 退单列」，并同步 <code>app_tk.py</code> 的列宽。改这一条要先经你点头。</td>
+    </tr>
+    <tr>
+      <td><span class="tag b">B</span></td>
+      <td>新增预览控件</td>
+      <td>叠加图的缩放/换层（叠加 · 布局图 · 灯具图）需要 <code>overlay.py</code> 额外出两张单层 SVG；现在只出一张合成图。</td>
+    </tr>
+  </table>
+
+  <p class="caption" style="margin-top:16px">
+    建议节奏：<b>先落 A 的换色 + 步骤条</b>（半天，零结构风险，观感立刻对上规范），跑一遍像素直方图核对；
+    再决定要不要动 B 的两栏。B 的图纸预览是产品价值所在，但它会牵动 overlay 的产出格式，值得单独排一次。
+  </p>
+</section>
+
+</div>
+</body>
+</html>
