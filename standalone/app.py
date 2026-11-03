@@ -78,6 +78,65 @@ _trace("core_imported")
 
 BASE = core.BASE          # 工作根与产物目录：可写性判定统一在 core，两种壳共用一份
 WORK = core.WORK
+# 业务根交给平台层：项目文件、任务记录都写到 BASE 下。用 setdefault 让外部显式
+# 设的 GUANGSHU_HOME 优先（比如把数据放到另一块盘）。必须在首次调命令之前设好。
+os.environ.setdefault("GUANGSHU_HOME", str(BASE))
+
+
+_PLATFORM = None
+
+
+def _platform():
+    """平台服务单例（业务根 = core.BASE）。进度轮询与持久化都要它。
+
+    与 commands._service() 同一个构造方式（都走 home.resolve()），
+    但不共用那个单例：这里要拿 status/cancel 这类平台层能力。
+    """
+    global _PLATFORM
+    if _PLATFORM is None:
+        from optiflow.home import resolve
+        from optiflow.service import build_default_service
+
+        _PLATFORM = build_default_service(output_root=resolve())
+    return _PLATFORM
+
+
+def _task_from_ir(ir_path: str, *, flux: float, target_lux: float, ceil_h: float):
+    """把解析出的 IR 收成平台 TaskSpec。
+
+    只取房间轮廓与净高：布灯需要的就是这些。灯具不进 TaskSpec——
+    plan 步自己算灯位，export 步读它写出的 plan.json。
+    """
+    from optiflow.ir import Geometry, Metric, Point, Space, TaskSpec
+
+    ir = json.loads(Path(ir_path).read_text(encoding="utf-8"))
+    spaces = []
+    for storey in ir.get("storeys") or []:
+        for item in storey.get("spaces") or []:
+            poly = item.get("polygon") or []
+            if len(poly) < 3 or str(item.get("name", "")).startswith("家具_"):
+                continue
+            spaces.append(Space(
+                id=str(item.get("id") or f"space-{len(spaces)}"),
+                name=str(item.get("name") or ""),
+                geometry=Geometry(
+                    kind="room",
+                    height=float(item.get("ceil_h") or ceil_h),
+                    outline=[Point(x=float(p[0]), y=float(p[1])) for p in poly],
+                ),
+                work_plane=0.75,
+                reflectance={"ceiling": 0.7, "wall": 0.5, "floor": 0.2},
+            ))
+    if not spaces:
+        raise ValueError("IR 里没有可用房间，无法布灯")
+    return TaskSpec(
+        kind="layout",
+        spaces=spaces,
+        # 只把界面上真能填的东西变成约束。U₀ 是真实要求，但界面没这个输入，
+        # 在这里偷偷加一条 0.6 的硬指标，等于让用户为看不见的门槛失败。
+        constraints=[Metric(name="illuminance_avg", target=target_lux, unit="lx")],
+        extra={"flux": flux, "fixture_name": "界面任务"},
+    )
 
 
 def _registry_call(command_id: str, params: dict):
@@ -161,6 +220,12 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(page)
             return
+        if self.path.startswith("/api/job/"):              # 任务进度（界面进度区/流水区就靠它）
+            job_id = self.path[len("/api/job/"):].split("?")[0]
+            try:
+                return self._json({"ok": True, **_platform().status(job_id)})
+            except KeyError as e:
+                return self._json({"ok": False, "error": str(e)}, 404)
         if self.path.startswith("/file/"):                 # 预览产物（SVG / HTML）
             rel = self.path[len("/file/"):].split("?")[0]
             target = (WORK / rel).resolve()
@@ -234,6 +299,30 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": False, "error": "缺少 dxf 路径"}, 400)
                 return self._json(core.run_all(b["dxf"], b.get("dxf_lum"), b.get("pdf"), WORK,
                                                b.get("ceil_h") or 4.0, steps=_registry_steps()))
+
+            if self.path == "/api/run":                         # 起一条真流水线（异步，返回 job_id）
+                if not b.get("dxf"):
+                    return self._json({"ok": False, "error": "缺少 dxf 路径"}, 400)
+                try:
+                    p = _registry_call("dialux.parse", {
+                        "dxf": b["dxf"], "out": str(WORK / "ir.json"),
+                        "dxf_lum": b.get("dxf_lum"), "ceil_h": b.get("ceil_h") or 4.0})
+                    task = _task_from_ir(
+                        p["ir_path"],
+                        flux=float(b.get("flux") or 3000.0),
+                        target_lux=float(b.get("target_lux") or 500.0),
+                        ceil_h=float(b.get("ceil_h") or 4.0))
+                except Exception as e:                      # 解析/收参失败：当场说清楚，别起个必死的任务
+                    return self._json({"ok": False, "error": str(e)[-400:]})
+                job_id = _platform().submit("lighting_plan", task)
+                return self._json({"ok": True, "job_id": job_id, "rooms": len(task.spaces)})
+
+            if self.path == "/api/job/cancel":                 # 停止按钮走这里
+                job_id = str(b.get("job_id") or "")
+                try:
+                    return self._json({"ok": True, **_platform().cancel(job_id)})
+                except KeyError as e:
+                    return self._json({"ok": False, "error": str(e)}, 404)
 
             self.send_error(404)
         except Exception as e:                                  # 任何异常都回 JSON，不给裸 500
