@@ -101,27 +101,43 @@ def _platform():
     return _PLATFORM
 
 
-def _task_from_ir(ir_path: str, *, flux: float, target_lux: float, ceil_h: float):
+def _task_from_ir(ir_path: str, *, flux: float, target_lux: float,
+                  ceil_h: float | None = None):
     """把解析出的 IR 收成平台 TaskSpec。
 
     只取房间轮廓与净高：布灯需要的就是这些。灯具不进 TaskSpec——
     plan 步自己算灯位，export 步读它写出的 plan.json。
+
+    层高口径（2026-11-03 定死）：**IR 里有 ceil_h 就用 IR 的**；没有才用调用方
+    给的值；调用方也没给才用 DEFAULT_CEIL_H，而且要**把「按 X m 假设」写进
+    assumptions 带出去**——藏在参数默认值里的假设，用户永远看不见。
     """
     from optiflow.ir import Geometry, Metric, Point, Space, TaskSpec
 
     ir = json.loads(Path(ir_path).read_text(encoding="utf-8"))
     spaces = []
+    assumed: list[str] = []
     for storey in ir.get("storeys") or []:
         for item in storey.get("spaces") or []:
             poly = item.get("polygon") or []
             if len(poly) < 3 or str(item.get("name", "")).startswith("家具_"):
                 continue
+            space_id = str(item.get("id") or f"space-{len(spaces)}")
+            raw_h = item.get("ceil_h")
+            if ceil_h:
+                height = float(ceil_h)         # 调用方显式指定，最硬
+            else:
+                height = float(raw_h or core.DEFAULT_CEIL_H)
+                assumed.append(
+                    f"空间 {space_id} 未指定层高，按 {height:.1f} m 计算"
+                    "（值可能来自图纸，也可能只是解析器默认；层高直接影响房间指数与"
+                    "利用系数，有实测值请重填）")
             spaces.append(Space(
-                id=str(item.get("id") or f"space-{len(spaces)}"),
+                id=space_id,
                 name=str(item.get("name") or ""),
                 geometry=Geometry(
                     kind="room",
-                    height=float(item.get("ceil_h") or ceil_h),
+                    height=height,
                     outline=[Point(x=float(p[0]), y=float(p[1])) for p in poly],
                 ),
                 work_plane=0.75,
@@ -135,7 +151,7 @@ def _task_from_ir(ir_path: str, *, flux: float, target_lux: float, ceil_h: float
         # 只把界面上真能填的东西变成约束。U₀ 是真实要求，但界面没这个输入，
         # 在这里偷偷加一条 0.6 的硬指标，等于让用户为看不见的门槛失败。
         constraints=[Metric(name="illuminance_avg", target=target_lux, unit="lx")],
-        extra={"flux": flux, "fixture_name": "界面任务"},
+        extra={"flux": flux, "fixture_name": "界面任务", "assumptions": assumed},
     )
 
 
@@ -311,7 +327,9 @@ class Handler(BaseHTTPRequestHandler):
                         p["ir_path"],
                         flux=float(b.get("flux") or 3000.0),
                         target_lux=float(b.get("target_lux") or 500.0),
-                        ceil_h=float(b.get("ceil_h") or 4.0))
+                        # 不再静默传 4.0：不传就是「没指定」，由 _task_from_ir
+                        # 按实际取到的值算并写进 assumptions。
+                        ceil_h=float(b["ceil_h"]) if b.get("ceil_h") else None)
                 except Exception as e:                      # 解析/收参失败：当场说清楚，别起个必死的任务
                     return self._json({"ok": False, "error": str(e)[-400:]})
                 job_id = _platform().submit("lighting_plan", task)
