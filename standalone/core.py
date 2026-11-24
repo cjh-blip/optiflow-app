@@ -57,13 +57,71 @@ BASE = _writable_base()
 WORK = BASE / "work"                              # 两种壳（网页版 / 原生窗口版）共用同一个产物目录
 
 
+#: 随包示例。两套样本各有名字与自己的目录，不靠同一份 DXF 改参数区分。
+SAMPLE_PRESETS = (
+    ("meeting_300", "会议室_标准档_300lx"),
+    ("meeting_208_500", "会议室_208高要求_500lx"),
+)
+
+
+def _one_sample(preset_id: str, dirname: str) -> dict | None:
+    base = SAMPLES / dirname
+    meta_path = base / "sample.json"
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+    except (OSError, ValueError):
+        meta = {}
+    dxf = base / str(meta.get("dxf") or "布局图.dxf")
+    lum = base / str(meta.get("dxf_lum") or "灯具图.dxf")
+    if not dxf.exists():
+        return None
+    return {
+        "id": str(meta.get("id") or preset_id),
+        "name": str(meta.get("name") or dirname),
+        "dxf": str(dxf),
+        "dxf_lum": str(lum) if lum.exists() else None,
+        "target_lux": float(meta.get("target_lux") or 300.0),
+        "flux": float(meta.get("flux") or 3000.0),
+        "room_type": str(meta.get("room_type") or "会议室"),
+        "expect": str(meta.get("expect") or ""),
+        "note": str(meta.get("note") or ""),
+    }
+
+
 def sample_paths() -> dict:
-    """示例图纸路径：随包的优先；开发态若没有，退到本机解析器仓库里那两张。"""
+    """示例图纸路径：随包的优先；开发态若没有，退到本机解析器仓库里那两张。
+
+    默认样例是「会议室标准档 300 lx」，目标是 standards.py 的标准值；
+    208 的 500 lx 单列为高要求回归样本，不再当首屏默认。
+    """
+    samples = [s for s in (_one_sample(i, d) for i, d in SAMPLE_PRESETS) if s]
+    if samples:
+        default = samples[0]
+        return {
+            "ok": True,
+            "id": default["id"],
+            "name": default["name"],
+            "dxf": default["dxf"],
+            "dxf_lum": default["dxf_lum"],
+            "target_lux": default["target_lux"],
+            "flux": default["flux"],
+            "room_type": default["room_type"],
+            "samples": samples,
+        }
+    # 兼容旧包：只有顶层两张 DXF 时，退回旧行为（目标 500，明确标成旧样本）
     a, b = SAMPLES / "布局图.dxf", SAMPLES / "灯具图.dxf"
     if not a.exists():
         dev = REPO / "build" / "_cache" / "dwg_converted"        # 从解析器仓库推，不再写死本机路径
         a, b = dev / "布局图.dxf", dev / "灯具图.dxf"
-    return {"ok": a.exists(), "dxf": str(a), "dxf_lum": str(b) if b.exists() else None}
+    legacy = {
+        "id": "legacy_208_500", "name": "旧版示例（500 lx，高要求）",
+        "dxf": str(a), "dxf_lum": str(b) if b.exists() else None,
+        "target_lux": 500.0, "flux": 3000.0, "room_type": "会议室",
+        "expect": "旧包兼容样本；新包请用 300 lx 默认样例", "note": "",
+    }
+    return {"ok": a.exists(), **{k: legacy[k] for k in (
+        "id", "name", "dxf", "dxf_lum", "target_lux", "flux", "room_type")},
+        "samples": [legacy] if a.exists() else []}
 
 
 # ── 路径参数化（Mac 点名的打包前置）─────────────────────────────────

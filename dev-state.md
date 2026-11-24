@@ -483,12 +483,35 @@
     | U0 | 0.5010（要求 0.60） | 不达标 |
     | power_density | 8.91 W/m²（现行值 8.0；目标值 6.5） | 不合规 |
 
-  - 同图目标 400 lx：supplement=None，416.24 lx，U0 0.4597，LPD 7.06（现行值合规，目标值未达）。**补灯是否触发由目标/名义盏数决定，不由「矩形 vs 17 点」决定。**
+  - **同层高 2.8 的三档对照**（同一 208 真图）：
+
+    | target | supplement | E | U0（要求 0.60） | LPD @30W | LPD @36W |
+    |---|---|---|---|---|---|
+    | 300 | None | 307.66 | 0.6179 | 5.22 | 6.27 |
+    | 400 | None | 416.24 | 0.4597 | 7.06 | 8.48 |
+    | 500 | 2 轮（名义 28/实布 24 → 35/29） | 524.83 | 0.5010 | 8.91 | 10.69 |
+
+    **补灯与 U0**：500 档补灯后的 U0 0.5010 高于 400 档不补灯的 0.4597，补灯没有把 U0 变坏；严格说这是灯数增加带来的改善，不能全归功于补灯。300 档不补灯、U0 0.6179 直接过，说明「U0 低」主要是目标/灯数/配光组合问题。**补灯是否触发由目标/名义盏数决定，不由「矩形 vs 17 点」决定。**
+  - **8.91 的前提**：单灯功率 30.0 W，`power_source='按光效 100 lm/W 从 3000 lm 反推（IR 里没有功率字段）'`；这是估算，不是灯具额定功率。按真实 36 W 算：500 档 LPD=10.69 W/m²（29×36/97.66），400 档 8.48，300 档 6.27。36 W 下连 400 档都会超 8.0；8.91 只是 30 W 假设下的读数。engine 已把「功率按 X W/盏 计（来源…）；LPD 是估算值」写进 `plan.assumptions`。
+  - **层高 2.8 的来源**：不是从 DXF 读的，是 `src/parser/dxf.py:184` 的 `ParseConfig.default_ceil_h=2.8`，parser 直接写进 IR；`standalone/tools/parse_config.json` 也是 2.8，`D:\tmp\e2e_B\ir_cfg.json` 是 4.0。旧三行表（250.3/344.1/406.7、UF 0.6365）是 **4.0 假设**下的历史值，不因 2.8 自动作废，但它不代表当前 2.8 默认。engine 已把「层高按 X m 计算；若来自 ParseConfig.default_ceil_h，是假设不是实测」写进 `plan.assumptions`。
   - **三处矛盾的解释**：
     1. `engine.py:393` 的 406.7 是 2026-11-03 补灯前的旧测法（层高 4.0、UF 0.6365、目标 500、名义 32/实布 26），已被 `1c7c2cc` 的补灯修掉；注释已标明历史值。
     2. `tests/test_project_resume.py:23` 的 406.7 是 **11.9×8.78 简化矩形、层高 4.0、目标 400** 的通过值；不是 208 真图（17 点、层高 2.8）的默认值。该测试只为钉「两步流水线归档两个版本」，用 500 会让 plan 步失败、版本数钉不住；注释已改写。
     3. `test_rectangular_room_needs_no_supplement` 只断言 6×6 规整矩形（目标 300）不补灯；208 是 17 点轮廓，目标 500 会补灯（名义 28/实布 24 → 2 轮）。两者不矛盾，但不能拿矩形测试替 208 结论。
-  - **未达标项**：U0 0.501 < 0.60（需要更宽配光，不是加灯能解）；LPD 8.91 > 8.0（现有 3000 lm/36W 光效不够，需 ≥111 lm/W 或换灯）。这两项不是补灯缺陷，不能为了绿标去动系数。
+  - **未达标项**：U0 0.501 < 0.60（需要更宽配光，不是加灯能解）；LPD 按 30 W 假设是 8.91 > 8.0，按真实 36 W 是 10.69，更不合规。这两项不是补灯缺陷，不能为了绿标去动系数。
   - **对本轮的含义**：406.7 可以从「默认必失败」的叙事里退役；当前默认结果在照度上达标，但 U0/LPD 仍失败。`report_package` 的 `actual_lux` 已收口为 `estimated_lux`，避免把预估值当实测。
   - **路径勘误**：《真机端到端_选灯送灯闭环_实测记录_20261029.md》在 `D:\homework\optiflow-app\docs\`，不在平台仓 `docs\`；计划里两处路径写错，别去核心仓找空。
   - **已知边界（manifest）**：`reap_interrupted` 已加「started_at 早于本进程启动时刻」判断，覆盖 Windows pid 复用；拿不到进程启动时刻时退回只看 pid。`job_store.py` 仍是旧口径（只看 pid），它的边界没动。
+
+- **▶ 2026-11-24 阶段 A 收口＋默认样例分档（Hanako）**：
+  - **默认样例改为标准档**：`standalone/samples/会议室_标准档_300lx/`（目标 300 lx，层高 2.8 假设，room_type=会议室），`208` 那套单列为 `会议室_208高要求_500lx/`，两套各有 `sample.json`，不再靠同一份 DXF 改参数区分。`core.sample_paths()` 返回默认样例＋`samples[]` 全量。
+  - **默认样例实测（/api/run 显式 2.8/300）**：17 盏，**E 307.7 lx，U0 0.618，LPD 5.22 W/m² ≤ 8.0**；plan 四条校验全过（照度、U0、LPD、产物），export 两条全过，run `status=done`、manifest `stage=inputs_ready`。这就是「默认样例跑完全绿」的当前证据。
+  - **208 高要求样本的代价**：500 lx、层高 2.8、30 W 假设下 **E 524.83 lx（补灯 2 轮：名义 28/实布 24 → 35/29）；U0 0.5010 < 0.60；LPD 8.91 > 8.0**；按真实 36 W 算是 10.69，更不合规。它只做高要求回归，不再当首屏默认。400 lx 档 E 416.24、U0 0.4597、LPD 7.06（30 W）/8.48（36 W），U0 也不达标。
+  - **LPD 进流水线校验**：`LayoutPlan.metrics` 增 `power_density` 与 `lpd_current_limit`（取最差房间），`orchestrator.power_density_within_limit()` 做**上限**对账，`lighting_plan` 的 plan 步已挂。`metric_targets_met()` 仍只做下限，不把 LPD 混进去。默认样例因此能在界面上看到 LPD 绿。
+  - **app.py 异步工作流**：`POST /api/run` 现在先 `start_parse` 立刻返回 `run_id`（同时回 `job_id=run_id` 兼容旧界面），后台线程解析完自动 `confirm` → `submit` → `sync_job`；新端点 `GET /api/workflows/{run_id}`、`POST /api/workflows/{run_id}/cancel`、`GET /api/workflows/{run_id}/artifacts/{key}`、`GET /api/workflows`。旧界面继续走 `GET /api/job/{run_id}` 与 `POST /api/job/cancel`，壳侧识别 `run-` 前缀转到工作流快照。
+  - **manifest 挂接**：`WorkflowService.attach_job()` 记录 job_id；`sync_job()` 把 job 进度写进 `details.job`，done 只推进到 `inputs_ready`（不冒充 `real_results`/`delivered`），failed/cancelled 写终态与原因。
+  - **v1 报告包兼容**：`report_package.load_report_package()` 读 v1 时把 `actual_lux` 归一为 `estimated_lux`＋`value_source=estimated`，并在 `warnings` 明说不是 DIALux 实算；未知版本仍报错。这样历史 package 不会因 v2 升版直接断审计链。
+  - **other 交付白名单**：`ArtifactSource.other` 存在时 `deliver()` 仍拒绝；测试 `test_other_artifact_does_not_unlock_delivery` 钉住。
+  - **保护文件**：主仓 `design.md` / `standalone/ui.html` 两份未提交改动**逐字未动**，已用 `主仓未提交活资产_20261124.patch` 重建对照，sha256 与当前文件一致。旧 UI 的默认值仍是 4.0/500，所以「默认样例全绿」目前是 API/样例元数据口径；UI 自动填 300/2.8 要等这两份改动合并时再接，别把旧 UI 的 4.0/500 结果当成默认样例结论。
+  - **打包快照边界**：`standalone/optiflow_repo` 仍是 10-30 的旧快照，**没有 `workflow.py` / `run_manifest.py`**；本轮新端点只有在 `GUANGSHU_OPTIFLOW` 指向当前平台仓（或重灌快照）时才可用。打包前必须重灌，不能拿旧快照出安装包。旧 UI 的 4.0/300 路径实测 U0=0.56 失败，也说明旧默认值不能当验收口径。
+  - **验证**：平台 `ruff check src tests scripts` 全过；全量 pytest **624 passed, 11 skipped in 71.84s**（含本轮 v1 兼容、other 白名单、LPD 上限、job 挂接；曾出现一次 `test_job_store` 并发计时抖动，单跑与复跑均通过）。默认样例 HTTP 全链、取消、产物下载均实测（产物下载 38983 B，sha256 与 manifest 登记一致；缺失 key 返回 404）。
