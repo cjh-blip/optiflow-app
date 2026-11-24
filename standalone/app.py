@@ -94,6 +94,7 @@ def _platform():
     """
     global _PLATFORM
     if _PLATFORM is None:
+        core._ensure_optiflow_summary()          # 把平台仓 src 放进 sys.path；否则 _platform 直接 ImportError
         from optiflow.home import resolve
         from optiflow.service import build_default_service
 
@@ -102,7 +103,7 @@ def _platform():
 
 
 def _task_from_ir(ir_path: str, *, flux: float, target_lux: float,
-                  ceil_h: float | None = None):
+                  ceil_h: float | None = None, room_type: str | None = None):
     """把解析出的 IR 收成平台 TaskSpec。
 
     只取房间轮廓与净高：布灯需要的就是这些。灯具不进 TaskSpec——
@@ -130,11 +131,12 @@ def _task_from_ir(ir_path: str, *, flux: float, target_lux: float,
                 height = float(raw_h or core.DEFAULT_CEIL_H)
                 assumed.append(
                     f"空间 {space_id} 未指定层高，按 {height:.1f} m 计算"
-                    "（值可能来自图纸，也可能只是解析器默认；层高直接影响房间指数与"
-                    "利用系数，有实测值请重填）")
+                    "（IR 的 ceil_h 来自解析配置 default_ceil_h，属于可核对的假设，"
+                    "不是图纸实测；层高直接影响房间指数与利用系数，有实测值请重填）")
             spaces.append(Space(
                 id=space_id,
                 name=str(item.get("name") or ""),
+                room_type=room_type or None,
                 geometry=Geometry(
                     kind="room",
                     height=height,
@@ -153,6 +155,125 @@ def _task_from_ir(ir_path: str, *, flux: float, target_lux: float,
         constraints=[Metric(name="illuminance_avg", target=target_lux, unit="lx")],
         extra={"flux": flux, "fixture_name": "界面任务", "assumptions": assumed},
     )
+
+
+def _workflow():
+    """平台工作流门面（与 _platform() 共用业务根）。"""
+    return _platform().workflow
+
+
+def _run_parse_config(ceil_h: float | None) -> dict:
+    """工作流解析用的 ParseConfig：沿用壳的 parse_config，只把层高改成显式值。"""
+    cfg = json.loads(core.CONFIG.read_text(encoding="utf-8"))
+    cfg["default_ceil_h"] = float(ceil_h or 2.8)
+    return cfg
+
+
+def _run_pipeline_after_parse(run_id: str, *, flux: float, target_lux: float,
+                              room_type: str | None) -> None:
+    """解析完成后自动确认并提交流水线；终态同步回 manifest。
+
+    解析在 WorkflowService 的后台线程里跑，所以 /api/run 能立刻返回 run_id；
+    这个线程只负责「解析好了以后把 plan/STF 那条流水线接上」，不重复解析。
+    """
+    wf = _workflow()
+    deadline = time.monotonic() + 300
+    snap: dict | None = None
+    while time.monotonic() < deadline:
+        snap = wf.status(run_id)
+        if snap["status"] in ("failed", "cancelled", "interrupted"):
+            return
+        if snap["stage"] in ("parsed", "confirmed"):
+            break
+        time.sleep(0.2)
+    if snap is None or snap["stage"] not in ("parsed", "confirmed"):
+        wf.fail(run_id, "解析超时：300 秒内没有到 parsed")
+        return
+
+    try:
+        checks = (snap.get("details") or {}).get("parse", {}).get("checks") or []
+        bad = [c.get("name") for c in checks if not c.get("passed")]
+        if bad:
+            wf.fail(run_id, "解析完整性检查未全过：" + "、".join(str(x) for x in bad))
+            return
+        ir_path = wf.artifact_path(run_id, "ir")
+        task = _task_from_ir(str(ir_path), flux=flux, target_lux=target_lux,
+                             room_type=room_type or None)
+        wf.confirm(run_id, {
+            "source": "api/run",
+            "dxf": (snap.get("input") or {}).get("path"),
+            "room_type": room_type,
+            "flux": flux,
+            "target_lux": target_lux,
+        })
+        job_id = _platform().submit("lighting_plan", task)
+        wf.attach_job(run_id, job_id)
+    except Exception as exc:  # noqa: BLE001 - 后台线程失败要写回清单
+        try:
+            wf.fail(run_id, f"{type(exc).__name__}: {exc}")
+        except Exception:
+            pass
+        return
+
+    job_deadline = time.monotonic() + 600
+    while time.monotonic() < job_deadline:
+        try:
+            js = _platform().status(job_id)
+        except KeyError:
+            return
+        if js["status"] in ("done", "failed", "cancelled"):
+            try:
+                wf.sync_job(run_id, js)
+            except Exception:
+                pass
+            return
+        time.sleep(0.5)
+    try:
+        wf.fail(run_id, "流水线超时：600 秒内没有到终态")
+    except Exception:
+        pass
+
+
+def _run_snapshot(run_id: str) -> dict:
+    """把 manifest（解析阶段）与 job（流水线阶段）合成 UI 已认识的 job 形状。"""
+    wf = _workflow()
+    manifest = wf.status(run_id)
+    job_id = (manifest.get("details") or {}).get("job_id")
+    if job_id:
+        try:
+            js = _platform().status(str(job_id))
+            js["run_id"] = run_id
+            js["manifest_stage"] = manifest.get("stage")
+            js["manifest"] = manifest
+            return js
+        except KeyError:
+            pass
+    status = manifest.get("status") or "running"
+    stage = manifest.get("stage") or "queued"
+    if status in ("queued", "running"):
+        status = "running" if stage not in ("queued",) else "queued"
+    message = (
+        manifest.get("error")
+        or {
+            "queued": "已排队，等待解析",
+            "parsed": "解析完成，准备起流水线",
+            "confirmed": "已确认，正在起流水线",
+            "inputs_ready": "流水线完成，实算输入已生成",
+        }.get(stage)
+        or manifest.get("message")
+        or stage
+    )
+    return {
+        "run_id": run_id,
+        "status": status,
+        "stage": stage,
+        "percent": 5.0 if stage in ("parsed", "confirmed") else 0.0,
+        "message": message,
+        "error": manifest.get("error"),
+        "steps": [],
+        "artifacts": manifest.get("artifacts") or [],
+        "manifest": manifest,
+    }
 
 
 def _registry_call(command_id: str, params: dict):
@@ -236,8 +357,50 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(page)
             return
+        if self.path == "/api/workflows":                 # 运行清单列表（可选按项目过滤）
+            try:
+                q = self.path.split("?", 1)[1] if "?" in self.path else ""
+                project_id = None
+                for kv in q.split("&"):
+                    if kv.startswith("project_id="):
+                        project_id = kv.split("=", 1)[1] or None
+                return self._json({"ok": True, "runs": _workflow().list_runs(project_id)})
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)}, 500)
+        if self.path.startswith("/api/workflows/"):       # 运行状态与产物（解析阶段/流水线阶段合一）
+            raw = self.path.split("?", 1)[0]
+            parts = [p for p in raw.split("/") if p]
+            if len(parts) == 3:
+                try:
+                    return self._json({"ok": True, **_run_snapshot(parts[2])})
+                except KeyError as e:
+                    return self._json({"ok": False, "error": str(e)}, 404)
+                except ValueError as e:
+                    return self._json({"ok": False, "error": str(e)}, 400)
+            if len(parts) == 5 and parts[3] == "artifacts":
+                try:
+                    path = _workflow().artifact_path(parts[2], parts[4])
+                    data = path.read_bytes()
+                    self.send_response(200)
+                    self.send_header("content-type",
+                                     mimetypes.guess_type(str(path))[0]
+                                     or "application/octet-stream")
+                    self.send_header("content-length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+                except KeyError as e:
+                    return self._json({"ok": False, "error": str(e)}, 404)
+                except ValueError as e:
+                    return self._json({"ok": False, "error": str(e)}, 400)
+            return self._json({"ok": False, "error": "没有这个路径"}, 404)
         if self.path.startswith("/api/job/"):              # 任务进度（界面进度区/流水区就靠它）
             job_id = self.path[len("/api/job/"):].split("?")[0]
+            if job_id.startswith("run-"):                  # 兼容旧界面：/api/job 也认 run_id
+                try:
+                    return self._json({"ok": True, **_run_snapshot(job_id)})
+                except KeyError as e:
+                    return self._json({"ok": False, "error": str(e)}, 404)
             try:
                 return self._json({"ok": True, **_platform().status(job_id)})
             except KeyError as e:
@@ -267,7 +430,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     p = _registry_call("dialux.parse", {
                         "dxf": b.get("dxf", ""), "out": str(WORK / "ir.json"),
-                        "dxf_lum": b.get("dxf_lum"), "ceil_h": b.get("ceil_h") or 4.0})
+                        "dxf_lum": b.get("dxf_lum"), "ceil_h": b.get("ceil_h") or 2.8})
                 except Exception as e:
                     return self._json({"ok": False, "error": str(e)[-500:]})
                 s = dict(p["summary"])                       # 摘要平铺回顶层（ui 读法不变），回执随行
@@ -277,7 +440,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(s)
 
             if self.path == "/api/overlay":
-                p = core.run_parser(b.get("dxf", ""), b.get("dxf_lum"), WORK / "ir.json", b.get("ceil_h") or 4.0)
+                p = core.run_parser(b.get("dxf", ""), b.get("dxf_lum"), WORK / "ir.json", b.get("ceil_h") or 2.8)
                 if not p["ok"]:
                     return self._json({"ok": False, "error": p["error"]})
                 ov = core.make_overlay(b.get("dxf", ""), p["ir_path"], WORK / "overlay.svg", b.get("dxf_lum"))
@@ -293,7 +456,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     p = _registry_call("dialux.parse", {
                         "dxf": b.get("dxf", ""), "out": str(WORK / "ir.json"),
-                        "dxf_lum": b.get("dxf_lum"), "ceil_h": b.get("ceil_h") or 4.0})
+                        "dxf_lum": b.get("dxf_lum"), "ceil_h": b.get("ceil_h") or 2.8})
                     r = _registry_call("dialux.inputs", {"ir": p["ir_path"], "out_dir": str(WORK)})
                 except Exception as e:
                     return self._json({"ok": False, "error": str(e)[-500:]})
@@ -314,29 +477,57 @@ class Handler(BaseHTTPRequestHandler):
                 if not b.get("dxf"):
                     return self._json({"ok": False, "error": "缺少 dxf 路径"}, 400)
                 return self._json(core.run_all(b["dxf"], b.get("dxf_lum"), b.get("pdf"), WORK,
-                                               b.get("ceil_h") or 4.0, steps=_registry_steps()))
+                                               b.get("ceil_h") or 2.8, steps=_registry_steps()))
 
-            if self.path == "/api/run":                         # 起一条真流水线（异步，返回 job_id）
+            if self.path == "/api/run":                         # 起一条真流水线：解析先异步跑，立刻返回 run_id
                 if not b.get("dxf"):
                     return self._json({"ok": False, "error": "缺少 dxf 路径"}, 400)
                 try:
-                    p = _registry_call("dialux.parse", {
-                        "dxf": b["dxf"], "out": str(WORK / "ir.json"),
-                        "dxf_lum": b.get("dxf_lum"), "ceil_h": b.get("ceil_h") or 4.0})
-                    task = _task_from_ir(
-                        p["ir_path"],
-                        flux=float(b.get("flux") or 3000.0),
-                        target_lux=float(b.get("target_lux") or 500.0),
-                        # 不再静默传 4.0：不传就是「没指定」，由 _task_from_ir
-                        # 按实际取到的值算并写进 assumptions。
-                        ceil_h=float(b["ceil_h"]) if b.get("ceil_h") else None)
-                except Exception as e:                      # 解析/收参失败：当场说清楚，别起个必死的任务
+                    cfg = _run_parse_config(b.get("ceil_h"))
+                    run_id = _workflow().start_parse("default", b["dxf"], config=cfg)
+                except Exception as e:                      # 入口校验失败当场说清楚
                     return self._json({"ok": False, "error": str(e)[-400:]})
-                job_id = _platform().submit("lighting_plan", task)
-                return self._json({"ok": True, "job_id": job_id, "rooms": len(task.spaces)})
+                threading.Thread(
+                    target=_run_pipeline_after_parse, args=(run_id,),
+                    kwargs={"flux": float(b.get("flux") or 3000.0),
+                            "target_lux": float(b.get("target_lux") or 300.0),
+                            "room_type": str(b.get("room_type") or "") or None},
+                    daemon=True, name=f"optiflow-run-{run_id}").start()
+                # 兼容旧界面：它仍只认 job_id，轮询 /api/job/<id>。把 run_id 同时
+                # 当 job_id 返回，/api/job 路由看到 run- 前缀会转到工作流快照。
+                return self._json({"ok": True, "run_id": run_id, "job_id": run_id,
+                                   "status": "queued", "rooms": 0})
+
+            if self.path.startswith("/api/workflows/") and self.path.endswith("/cancel"):
+                run_id = [p for p in self.path.split("/") if p][2]
+                try:
+                    snap = _workflow().status(run_id)
+                    job_id = (snap.get("details") or {}).get("job_id")
+                    _workflow().cancel(run_id)
+                    if job_id:
+                        try:
+                            _platform().cancel(str(job_id))
+                        except KeyError:
+                            pass
+                    return self._json({"ok": True, **_run_snapshot(run_id)})
+                except KeyError as e:
+                    return self._json({"ok": False, "error": str(e)}, 404)
 
             if self.path == "/api/job/cancel":                 # 停止按钮走这里
                 job_id = str(b.get("job_id") or "")
+                if job_id.startswith("run-"):
+                    try:
+                        snap = _workflow().status(job_id)
+                        child = (snap.get("details") or {}).get("job_id")
+                        _workflow().cancel(job_id)
+                        if child:
+                            try:
+                                _platform().cancel(str(child))
+                            except KeyError:
+                                pass
+                        return self._json({"ok": True, **_run_snapshot(job_id)})
+                    except KeyError as e:
+                        return self._json({"ok": False, "error": str(e)}, 404)
                 try:
                     return self._json({"ok": True, **_platform().cancel(job_id)})
                 except KeyError as e:

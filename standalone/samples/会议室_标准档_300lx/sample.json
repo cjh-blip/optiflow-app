@@ -1,0 +1,11 @@
+{
+  "id": "meeting_300",
+  "name": "会议室标准档 300 lx",
+  "dxf": "布局图.dxf",
+  "dxf_lum": "灯具图.dxf",
+  "target_lux": 300.0,
+  "flux": 3000.0,
+  "room_type": "会议室",
+  "expect": "默认样例：照度、U0、LPD 全绿",
+  "note": "GB/T 50034-2024 会议室标准档 300 lx；层高按 2.8 m（ParseConfig.default_ceil_h，属于可核对的假设，不是图纸实测）。"
+}
