@@ -64,7 +64,7 @@
   - **P0-D 任务句柄落盘（`2c424c3`）**：`job_store.py`，`<业务根>/jobs/<job_id>.json`。存的是能回答 status() 的快照，**不存 ServiceJob 对象**（锁/后台线程/monotonic 时钟跨进程无意义）。启动 `reap_interrupted()` 把上次的 queued/running 标 `interrupted` 并保留，跳过 pid 相同的记录。**已知边界：pid 复用漏洞接受，不做 pid+启动时间联合判断。**
   - **P0-E 落盘在产品路径生效（`55d65e9`）**：修的是「能力存在但产品上关着」——三个入口（commands/api/mcp）都裸调 `build_default_service()`，产品壳恰好走 commands 那条。新增 `home.py`（显式 > `GUANGSHU_HOME` > None；**读环境变量放函数里不放模块级**，import 时机不受控），三处统一走它；`PlatformService._absorb_run()` 跑完（含失败）自动并进项目文件；状态一定就连写一次盘（不能只靠 finally，否则调用方看到 done 时盘上还是 running）。`result()` 对重启前任务报「是上一次运行的记录，结果对象没落盘」，不再说「未知任务」。
   - **P0-F 界面接线（未提交，在本目录）**：`standalone/app.py` 加 `/api/run`、`/api/job/<id>`、`/api/job/cancel`，并把 `GUANGSHU_HOME` setdefault 到 `core.BASE`；`standalone/ui.html` 加运行区（阶段 + 百分比 + 流水 + 暂停/停止）。**验收状态：窗口抓到、界面渲染正常、点击有效（目标 lx 从 500 改成 400 生效），但「填路径 → 跑完两条流水 → 点停止」全链没跑通**——输入框填不进路径（「填入示例路径」按钮点了没反应；`SendInput` UNICODE 在这个 WebView2 输入框也没生效）。明天第一件事就是补这一步。
-  - **产品级事实（本轮实测，别再当未知）**：208 会议室 97.66 m²、flux 3000、目标 500 lx → 算法给 **406.7 lx / U₀ 0.548，校验必不过**；flux 4500 跑 72s、6000 跑 39s（灯少算得快）。算法步是纯 Python 数值计算会抢 GIL，**进度查询接口可能单次超 10s 答不上来**，轮询必须容错。
+  - **产品级事实（本轮实测，别再当未知）**：208 会议室 97.66 m²、flux 3000、目标 500 lx → 算法给 **406.7 lx / U₀ 0.548，校验必不过**（**历史值，2026-11-24 复测见文末；406.7 已不代表当前默认结果**）；flux 4500 跑 72s、6000 跑 39s（灯少算得快）。算法步是纯 Python 数值计算会抢 GIL，**进度查询接口可能单次超 10s 答不上来**，轮询必须容错。
   - **验收脚本**：`scripts/verify_persist.py`（P0-E 正反两段，都绿）、`scripts/verify_ui_window.py`（P0-F，`--stage shot|full`）、`scripts/capture_shell_window.py`（PrintWindow 抓壳窗口，`PW_RENDERFULLCONTENT`）、`scripts/project_roundtrip.py` / `scripts/job_survives_restart.py`（P0-C/P0-D）。证据图在 `build/ui_verify/`，P0-E 产物在 `build/persist_verify/`。
   - **基线**：`a81b50b` 480 passed / 7 skipped → 本轮 **510 passed / 7 skipped**（73.33s），ruff 全绿。
   - **本目录未提交的一堆**：`standalone/ui.html`、`standalone/app.py`、`.gitignore`、`scripts/`、`build/*` —— 同一工作区里**另有会话在改 design.md / app_tk.py / pixel_audit.py 与 ui.html 的布局与 token**（三栏布局、`--primary` 先映射回琥珀又改蓝），不替别人提交半成品。
@@ -472,3 +472,23 @@
 - **下一步**：cjh 在界面确认安装 → 打开卡片 → 按《交付单》下半的验收清单逐条走一遍（重点是第 1、2、3 条功能项与三条边界项）。
 - **验收墙记录**：0 次连续不过（尚未进入运行时验收）。
 - **Git**：仓库 `D:\homework\optiflow-app`（独立仓库）；`39023cc` 骨架 → `f0350fa` 功能。**未推送**（skill 纪律：上传前需用户点头）。
+
+- **▶ 2026-11-24 照度 406.7 口径复测（Hanako，平台仓 `feat/v0.7-line-compose`）**：
+  - **结论：406.7 是历史值，不代表 208 当前默认结果。** 用 `standalone/samples/布局图.dxf`（208 会议室，17 点轮廓，97.66 m²，层高 2.8），room_type=会议室、目标 500 lx、flux 3000、MF 0.80 复跑 `plan_layout`：
+
+    | 项 | 值 | 判定 |
+    |---|---|---|
+    | supplement | 非 None：名义 28，实布 24，dropped_ratio 0.1429，补 2 轮，名义 28→35，实布 24→29 | 补灯生效 |
+    | predicted_avg_lumen | 524.83 lx | 达目标 500 |
+    | U0 | 0.5010（要求 0.60） | 不达标 |
+    | power_density | 8.91 W/m²（现行值 8.0；目标值 6.5） | 不合规 |
+
+  - 同图目标 400 lx：supplement=None，416.24 lx，U0 0.4597，LPD 7.06（现行值合规，目标值未达）。**补灯是否触发由目标/名义盏数决定，不由「矩形 vs 17 点」决定。**
+  - **三处矛盾的解释**：
+    1. `engine.py:393` 的 406.7 是 2026-11-03 补灯前的旧测法（层高 4.0、UF 0.6365、目标 500、名义 32/实布 26），已被 `1c7c2cc` 的补灯修掉；注释已标明历史值。
+    2. `tests/test_project_resume.py:23` 的 406.7 是 **11.9×8.78 简化矩形、层高 4.0、目标 400** 的通过值；不是 208 真图（17 点、层高 2.8）的默认值。该测试只为钉「两步流水线归档两个版本」，用 500 会让 plan 步失败、版本数钉不住；注释已改写。
+    3. `test_rectangular_room_needs_no_supplement` 只断言 6×6 规整矩形（目标 300）不补灯；208 是 17 点轮廓，目标 500 会补灯（名义 28/实布 24 → 2 轮）。两者不矛盾，但不能拿矩形测试替 208 结论。
+  - **未达标项**：U0 0.501 < 0.60（需要更宽配光，不是加灯能解）；LPD 8.91 > 8.0（现有 3000 lm/36W 光效不够，需 ≥111 lm/W 或换灯）。这两项不是补灯缺陷，不能为了绿标去动系数。
+  - **对本轮的含义**：406.7 可以从「默认必失败」的叙事里退役；当前默认结果在照度上达标，但 U0/LPD 仍失败。`report_package` 的 `actual_lux` 已收口为 `estimated_lux`，避免把预估值当实测。
+  - **路径勘误**：《真机端到端_选灯送灯闭环_实测记录_20261029.md》在 `D:\homework\optiflow-app\docs\`，不在平台仓 `docs\`；计划里两处路径写错，别去核心仓找空。
+  - **已知边界（manifest）**：`reap_interrupted` 已加「started_at 早于本进程启动时刻」判断，覆盖 Windows pid 复用；拿不到进程启动时刻时退回只看 pid。`job_store.py` 仍是旧口径（只看 pid），它的边界没动。
