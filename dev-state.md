@@ -576,11 +576,11 @@
     | MF | 0.80，公式只乘一次 | 0.80 | 一致 |
     逐项查的结果：反射率不是原因；MF 没有重复扣除（只乘一次 603.9，不乘为 754.9，双乘为 483.1，714 不在双乘位）；主因是算法 UF 表（`DEFAULT_UF_TABLE`）低估了含反射的总利用系数，灯配光差异可能再贡献一部分。`DIALux 报告没有直接印 UF，0.8792 是用 714 lx / 36 / 3500 lm / MF 0.80 / 124.12 m² 反推的`。已写入独立的 `illuminance_calibration` (assumptions) 与 `metric_status["illuminance_avg_calibration"]="single_case:-15.4%"`，不塞进 U0 校准。
   - **LPD 口径**：`lpd_basis` 前缀「算法口径估算（暂不作结论）」；流水线检查改名 `LPD（算法口径）<=…`，detail 明说“暂不作结论”；`report_package.lpd` 加 `value_source=estimated`、`conclusion=not_conclusive`，`compliant`/`meets_target` 置 None，原始比较放 `estimated_comparison`/`estimated_target_comparison`；`_verdict` 不再把 LPD 当作强制合规项（`lpd_current=None`、`target_met=None`、`power_density` 进 unevaluated）。机器字段 `lpd_compliant` 仍保留为算法口径比较，但不是报告结论。
-  - **默认样例换规则 8×6**：`standalone/samples/会议室_规则8x6_300lx/`，房间 8×6 m / 48 m² / 4.0 m 层高 / 300 lx / 12 盏 4×3 规则网格；`sample.json` 是产品基线，不是真实工程。实测 `run-c6baa43900`（不传 ceil_h/room_type，壳从 sample.json 补 4.0/会议室）：E 319.9 lx、U0 0.742、LPD 7.5（算法口径），plan 四条 + export 两条校验全绿，LPD 检查显示“算法口径估算，暂不作结论”。
+  - **默认样例换规则 8×6**：`standalone/samples/会议室_规则8x6_300lx/`，房间 8×6 m / 48 m² / 4.0 m 层高 / 300 lx / 12 盏 4×3 规则网格；`sample.json` 是产品基线，不是真实工程。实测 `run-6ca37b2c25`（不传 ceil_h/room_type，壳从 sample.json 补 4.0/会议室）：E_avg 319.9 lx、E_min 257.0 lx、U0 0.803（严格 E_min/E_avg）、LPD 7.5（算法口径），plan 四条 + export 两条校验全绿，LPD 检查显示“算法口径估算，暂不作结论”。
   - **208 降级为真实工程回归**：`standalone/samples/208_真实工程回归/`（原 208 文件保留，改名）。`sample.json` 写清原始特征：30 个 CIRCLE 实体、16 个唯一圆心、22 对重复点、12 条线状灯、28 个唯一位置；原始 DIALux 读数 856/0.38（09-10 旧）与 825/0.40（10-11 当前）两版，参考值 bidirectional pending；28 灯 / 0.75 m 工作面；`validation_mode=bias_vs_dialux`，判据不是全绿，是算法预测与 DIALux 实算偏差在阈值内（阈值 provisional，分灯型建模前不判通过）。不再当默认首屏。
   - **旧默认样例处理**：原 `会议室_标准档_300lx` 的 208 不规则文件已移到 `D:\tmp\sample_208_standard_20261125` 备份（本机可恢复）；仓库不再把 208 当默认。`core.SAMPLE_PRESETS` 改为规则 8×6 + 208 回归两套。
-  - **验证**：平台 `ruff check src tests scripts` 全过；全量 **634 passed, 11 skipped in 73.32s**（新增 K 预期测试后复跑）。默认样例 API 实跑见 `run-c6baa43900`；`/api/samples` 默认返回规则 8×6。
-  - **Git**：平台 `0b0b650`（照度校准 + LPD 算法口径 + report verdict）、`6bcc3c5`（LPD 不暴露合规布尔）、`227df99`（208 参考 pending + K 预期 assumptions）；壳本轮提交（默认规则 8×6 + 208 回归 + dev-state）。`design.md` / `standalone/ui.html` 仍保留别人未提交改动，未混入。
+  - **验证**：平台 `ruff check src tests scripts` 全过；全量 **635 passed, 11 skipped in 82.83s**（口径统一后复跑）。默认样例 API 实跑见 `run-c6baa43900`；`/api/samples` 默认返回规则 8×6。
+  - **Git**：平台 `0b0b650`（照度校准 + LPD 算法口径 + report verdict）、`6bcc3c5`（LPD 不暴露合规布尔）、`227df99`（208 参考 pending + K 预期 assumptions）、`2b9e207`（E_avg/E_min/U0 统一路径）；壳本轮提交（默认规则 8×6 + 208 回归 + dev-state）。`design.md` / `standalone/ui.html` 仍保留别人未提交改动，未混入。
 
 - **▶ 2026-11-25 照度判别实验（只读数，未改代码）**：
   - **36 盏报告的原文核对**：`dialux-d90a5afe_run3_report.pdf` 第 1 页：`维护系数 0.80 (一般情况)`、`反射系数 天花板: 70.0 %, 墙壁: 50.0 %, 地板: 20.0 %`、`地面 124.12 m²`、`高度工作面 0.850 m`、`安装高度 3.000 m`；第 2 页：`工作面 Ē直角 714 lx ≥ 500 lx`、`Uo (g1) 0.68 ≥ 0.60`、`灯具列表 ... 30.0 W 3500 lm 116.7 lm/W 36 Opple ...`。**3500 lm 是报告原文，不是二手值**。36 盏总光通量 126000 lm，乘 MF 0.80 后 100800 lm。
@@ -610,3 +610,16 @@
   - **产品字段**：`report_package.estimated_lux`、`LayoutPlan.metrics["illuminance_avg"]`、`plan:illuminance_avg` 校验、UI 主照度均来自①；`U0` 来自②；`illuminance_direct_avg` 来自③。当前“照度达标/不达标”和“U₀ 达标/不达标”是两条不同计算链，必须分开。
   - **margin 可配性**：`plan_layout(..., margin=0.5, spacing=0.25)` 和 `evaluate_given_layout(..., margin=0.5)` 是 Python 函数参数；`TaskSpec`、`commands`、UI 没有暴露，产品实际固定 0.5；`full_report` 固定 0.0。**不是用户旋钮**，也不应加开关；下一步只能做网格定义对齐（DIALux 边缘区 0.000、测点量级≈81），不能靠 0.30 凑 0.40。
   - **856/825 前提纠正**：库内 856 旧账的 E_min/E_max 是 **329/1079**（`真机_步骤3b` 参考），当前 825 是 **328/1053**，**不是完全相同**；若你手里有另一份 856 且 E_min/E_max 恰为 328/1053，需要给文件路径，我库内没找到那份。两份都缺测点数/步长；825 报告写 MF 0.80，856 旧报告不在库中，MF .79 与灯具库版本无法核；按约定两份 208 参考都标 invalid/pending，208 不做校准，只用 36 单点。
+
+- **▶ 2026-11-25 口径统一（修 bug，不是校准）+ 校准冻结**：
+  - **冻结**：UF 偏差、U0 偏差、825 口径三个待判信号全部挂起，标「等真机基准」；不推进、不修 UF 表、不调 margin。
+  - **统一路径**：新增 `src/optiflow/unified_illuminance.py`：直射网格点先乘 MF，再对每个点加**均匀反射分量** `max(0, 设计平均 − 直射维护平均)`；`E_avg` 仍落回流明法设计值，`E_min/E_max` 同加该分量，`U0 = E_min / E_avg` 严格成立。反射量由 UF 总平均锚定，是**均匀反射近似，不是辐射度解/修正系数**；`direct_avg` 仍保留作审计，不参与主口径。
+  - **接入**：`RoomPlan.e_avg/e_min/e_max/u0` 全部指向统一结果；`report_package` 输出 `e_avg`/`e_min`/`u0` 一致；`LayoutPlan.metrics` 顺序改为 `illuminance_avg`、`illuminance_min`、`uniformity_u0` 在前，UI 首屏能看到同一路径三数；`direct_avg` 后移作审计。`given_layout.evaluate_given_layout` 同步统一，另留 `u0_direct`/`illuminance_min_direct` 审计字段。
+  - **当前值**：默认规则 8×6：E_avg **319.9**、E_min **257.0**、U0 **0.803**（257.0/319.9）；36 盏给定：E_avg 603.9、E_min 432.2、U0 0.716；208/28 混合光通量**手工探针**：E_avg 755.3、E_min 384.8、U0 0.509（旧直射值 399.5/.4631 不再作主口径）；这不是产品 given_layout 的当前输出，产品仍按单灯光通量 uniform，混合灯型需另补 per-fixture 光通量。`run-6ca37b2c25` 四条 plan + 两条 export 全绿。
+  - **真机执行清单（候选，需 cjh 授权；本轮未开跑）**：
+    1. **主校准：36 盏 OPPLE 清洁房**：9.57×12.97×3.0 m、WP 0.85、MF 0.80、反射 70/50/20、36×3500 lm；用 `build/ies/linear/opple_LEDPanelRc-S-Re295-30W-4000-WH-U19.ies`；记录 E_avg/E_min/E_max/U0/U1、UGR max、Ra、CCT、LPD，以及 DIALux 版本、`.evo`/报告 PDF 哈希、网格定义（自适应/边缘区 0.000，报告没有点数）。
+    2. **回归：208/28**：16×NVC NPTLED351（6429 lm/60.1 W，`build/ies/fixed/NPTLED351_NVC.IES`）+12×OPPLE Re295（3500 lm/30 W），H4.0、WP0.75、MF0.80；856/825 参考仍 invalid/pending，只做回归，不做校准。灯具阵列/家具保持与 .evo 原状一致，不混用 24 个线性 IES 批。
+    3. **对照协议**：同灯位、同 IES（sha256）、同 MF、同工作面、同房间；算法侧用统一路径（直射×MF+均匀反射）对 DIALux 维护后值；输出 Δlx/Δ%/ΔU0 表，不先设通过阈值，36 单点数据出来后再由 cjh 定阈值。Ra/CCT/UGR 当前算法算不了，记录值只作真机侧证据。
+    4. **产物**：每轮留 `.evo` 原件只读、报告 PDF、`calibration_<date>.json`（输入哈希、三项指标、对比、异常）；不在本轮生成。
+  - **排期候选**：真机链路（10-05 已通过一次） → IES 积分；均需 cjh 授权。UF 查表仍是过渡方案，目标态 IES 积分。
+  - **验证**：平台 `2b9e207`；`ruff` 全过；全量 **635 passed, 11 skipped in 82.83s**；默认样例 `run-6ca37b2c25` 四条全绿。
