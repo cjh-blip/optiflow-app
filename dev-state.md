@@ -473,7 +473,7 @@
 - **验收墙记录**：0 次连续不过（尚未进入运行时验收）。
 - **Git**：仓库 `D:\homework\optiflow-app`（独立仓库）；`39023cc` 骨架 → `f0350fa` 功能。**未推送**（skill 纪律：上传前需用户点头）。
 
-- **▶ 2026-11-24 照度 406.7 口径复测（Hanako，平台仓 `feat/v0.7-line-compose`）**：
+- **▶ 2026-11-24 照度 406.7 口径复测（Hanako，平台仓 `feat/v0.7-line-compose`；2.8 假设，后查实 208 工程层高 4.0，本节 2.8 数字已作废）**：
   - **结论：406.7 是历史值，不代表 208 当前默认结果。** 用 `standalone/samples/布局图.dxf`（208 会议室，17 点轮廓，97.66 m²，层高 2.8），room_type=会议室、目标 500 lx、flux 3000、MF 0.80 复跑 `plan_layout`：
 
     | 项 | 值 | 判定 |
@@ -483,7 +483,7 @@
     | U0 | 0.5010（要求 0.60） | 不达标 |
     | power_density | 8.91 W/m²（现行值 8.0；目标值 6.5） | 不合规 |
 
-  - **同层高 2.8 的三档对照**（同一 208 真图）：
+  - **同层高 2.8 的三档对照（已作废，仅历史诊断）**：
 
     | target | supplement | E | U0（要求 0.60） | LPD @30W | LPD @36W |
     |---|---|---|---|---|---|
@@ -493,7 +493,7 @@
 
     **补灯与 U0**：500 档补灯后的 U0 0.5010 高于 400 档不补灯的 0.4597，补灯没有把 U0 变坏；严格说这是灯数增加带来的改善，不能全归功于补灯。300 档不补灯、U0 0.6179 直接过，说明「U0 低」主要是目标/灯数/配光组合问题。**补灯是否触发由目标/名义盏数决定，不由「矩形 vs 17 点」决定。**
   - **8.91 的前提**：单灯功率 30.0 W，`power_source='按光效 100 lm/W 从 3000 lm 反推（IR 里没有功率字段）'`；这是估算，不是灯具额定功率。按真实 36 W 算：500 档 LPD=10.69 W/m²（29×36/97.66），400 档 8.48，300 档 6.27。36 W 下连 400 档都会超 8.0；8.91 只是 30 W 假设下的读数。engine 已把「功率按 X W/盏 计（来源…）；LPD 是估算值」写进 `plan.assumptions`。
-  - **层高 2.8 的来源**：不是从 DXF 读的，是 `src/parser/dxf.py:184` 的 `ParseConfig.default_ceil_h=2.8`，parser 直接写进 IR；`standalone/tools/parse_config.json` 也是 2.8，`D:\tmp\e2e_B\ir_cfg.json` 是 4.0。旧三行表（250.3/344.1/406.7、UF 0.6365）是 **4.0 假设**下的历史值，不因 2.8 自动作废，但它不代表当前 2.8 默认。engine 已把「层高按 X m 计算；若来自 ParseConfig.default_ceil_h，是假设不是实测」写进 `plan.assumptions`。
+  - **层高 2.8 的来源（历史）**：不是从 DXF 读的，是 `src/parser/dxf.py:184` 的 `ParseConfig.default_ceil_h=2.8`，parser 直接写进 IR；`standalone/tools/parse_config.json` 也是 2.8，`D:\tmp\e2e_B\ir_cfg.json` 是 4.0。旧三行表（250.3/344.1/406.7、UF 0.6365）是 **4.0 假设**下的历史值，不因 2.8 自动作废，但它不代表当前 2.8 默认。engine 已把「层高按 X m 计算；若来自 ParseConfig.default_ceil_h，是假设不是实测」写进 `plan.assumptions`。
   - **三处矛盾的解释**：
     1. `engine.py:393` 的 406.7 是 2026-11-03 补灯前的旧测法（层高 4.0、UF 0.6365、目标 500、名义 32/实布 26），已被 `1c7c2cc` 的补灯修掉；注释已标明历史值。
     2. `tests/test_project_resume.py:23` 的 406.7 是 **11.9×8.78 简化矩形、层高 4.0、目标 400** 的通过值；不是 208 真图（17 点、层高 2.8）的默认值。该测试只为钉「两步流水线归档两个版本」，用 500 会让 plan 步失败、版本数钉不住；注释已改写。
@@ -504,40 +504,55 @@
   - **已知边界（manifest）**：`reap_interrupted` 已加「started_at 早于本进程启动时刻」判断，覆盖 Windows pid 复用；拿不到进程启动时刻时退回只看 pid。`job_store.py` 仍是旧口径（只看 pid），它的边界没动。
 
 - **▶ 2026-11-24 阶段 A 收口＋默认样例分档（Hanako）**：
-  - **Git**：平台 `6c8aa77`（U0 文案修正）、`66cbc97`（阶段 A 端点/LPD/v1）；壳 `0e1f090`（默认值/room_type/层高标注）、`20dd13b`（阶段 A 端点）。`ui.html` 的 4 行默认值仍挂工作树：同文件有别人未提交改动，没混提交。
-  - **默认样例改为标准档**：`standalone/samples/会议室_标准档_300lx/`（目标 300 lx，层高 2.8 假设，room_type=会议室），`208` 那套单列为 `会议室_208高要求_500lx/`，两套各有 `sample.json`，不再靠同一份 DXF 改参数区分。`core.sample_paths()` 返回默认样例＋`samples[]` 全量。
-  - **默认样例实测（/api/run 显式 2.8/300）**：17 盏，**E 307.7 lx，U0 0.618，LPD 5.22 W/m² ≤ 8.0**；plan 四条校验全过（照度、U0、LPD、产物），export 两条全过，run `status=done`、manifest `stage=inputs_ready`。这是**预测层四条校验全绿**，不是「样例达标」；层高未验证，待 DIALux 实算。
-  - **208 高要求样本的代价**：500 lx、层高 2.8、30 W 假设下 **E 524.83 lx（补灯 2 轮：名义 28/实布 24 → 35/29）；U0 0.5010 < 0.60；LPD 8.91 > 8.0**；按真实 36 W 算是 10.69，更不合规。它只做高要求回归，不再当首屏默认。400 lx 档 E 416.24、U0 0.4597、LPD 7.06（30 W）/8.48（36 W），U0 也不达标。
-  - **LPD 进流水线校验**：`LayoutPlan.metrics` 增 `power_density` 与 `lpd_current_limit`（取最差房间），`orchestrator.power_density_within_limit()` 做**上限**对账，`lighting_plan` 的 plan 步已挂。`metric_targets_met()` 仍只做下限，不把 LPD 混进去。默认样例因此能在界面上看到 LPD 绿。
+  - **Git**：平台 `7422bb0`（U0 ±1 局部搜索/补满网格）、`24fa48c`（给定灯位进 selection/STF）、`6c8aa77`（U0 文案修正）、`66cbc97`（阶段 A 端点/LPD/v1）；壳本轮 shell 提交（层高 4.0/样例 pending/参数补齐）、`229473d`（默认值/room_type/层高标注）、`20dd13b`（阶段 A 端点）。`ui.html` 的目标默认值改动仍挂工作树：同文件有别人未提交改动，没混提交。
+  - **默认样例改为标准档**：`standalone/samples/会议室_标准档_300lx/`（目标 300 lx，层高 4.0，room_type=会议室），`208` 那套单列为 `会议室_208高要求_500lx/`，两套各有 `sample.json`，不再靠同一份 DXF 改参数区分。`core.sample_paths()` 返回默认样例＋`samples[]` 全量。
+  - **默认样例 4.0 m 实测**：22 盏（名义 20，补 2 轮，名义 20→25，实布 16→22），**E 344.1 lx，U0 0.5604 < 0.60，LPD 6.76 W/m²（30 W 假设）**；U0 校验不过，**四条不全绿**。2.8 m 下的 17 盏 / E 307.7 / U0 0.618 / LPD 5.22 已作废，不能再当默认口径。
+  - **208 高要求样本 4.0 m 的代价**：500 lx 档 34 盏，E 531.8 lx，U0 0.5066，LPD 10.44（30 W）；400 lx 档 27 盏，E 422.4 lx，U0 0.5352，LPD 8.29；300 lx 档 22 盏，E 344.1 lx，U0 0.5604，LPD 6.76（现行值合规，目标值 6.5 未达）。三档 U0 仍全部低于 0.60，默认样例不是全绿。
+  - **LPD 进流水线校验**：`LayoutPlan.metrics` 增 `power_density` 与 `lpd_current_limit`（取最差房间），`orchestrator.power_density_within_limit()` 做**上限**对账，`lighting_plan` 的 plan 步已挂。`metric_targets_met()` 仍只做下限，不把 LPD 混进去。默认样例 LPD 6.76 合规（现行值 8.0），但 U0 0.5604 不过，不能因此说样例全绿。
   - **app.py 异步工作流**：`POST /api/run` 现在先 `start_parse` 立刻返回 `run_id`（同时回 `job_id=run_id` 兼容旧界面），后台线程解析完自动 `confirm` → `submit` → `sync_job`；新端点 `GET /api/workflows/{run_id}`、`POST /api/workflows/{run_id}/cancel`、`GET /api/workflows/{run_id}/artifacts/{key}`、`GET /api/workflows`。旧界面继续走 `GET /api/job/{run_id}` 与 `POST /api/job/cancel`，壳侧识别 `run-` 前缀转到工作流快照。
   - **manifest 挂接**：`WorkflowService.attach_job()` 记录 job_id；`sync_job()` 把 job 进度写进 `details.job`，done 只推进到 `inputs_ready`（不冒充 `real_results`/`delivered`），failed/cancelled 写终态与原因。
   - **v1 报告包兼容**：`report_package.load_report_package()` 读 v1 时把 `actual_lux` 归一为 `estimated_lux`＋`value_source=estimated`，并在 `warnings` 明说不是 DIALux 实算；未知版本仍报错。这样历史 package 不会因 v2 升版直接断审计链。
   - **other 交付白名单**：`ArtifactSource.other` 存在时 `deliver()` 仍拒绝；测试 `test_other_artifact_does_not_unlock_delivery` 钉住。
-  - **保护文件**：`design.md` **逐字未动**；`standalone/ui.html` 只改了 4 个默认值（净高 4.0→2.8 两处、目标 500→300 两处），没有动其他行。已用 `主仓未提交活资产_20261124.patch` 重建对照，**与 patch 相比只剩这 4 行**；相对 HEAD 的其余差异都是别人原有未提交改动，原样保留。旧 UI 没有 `room_type` 字段，壳侧 `_sample_room_type()` 按随包 `sample.json` 给样例补 `会议室`，所以默认样例的 LPD 是真判，不是跳过；自定义 DXF 仍不猜房间类型。
-  - **旧 UI 路径实测（不传 room_type）**：`run-65d8ad14e1`，`status=done`，四条校验全绿：E 307.7 lx / U0 0.618 / LPD 5.22 ≤ 8.0（会议室现行值）/ 产物存在；壳侧补 `会议室` 生效。这是 API 模拟旧 UI，双击 exe 仍需重打后复验。
+  - **保护文件**：`design.md` **逐字未动**；`standalone/ui.html` 只改了 2 处目标默认值（目标 500→300 的输入与回落），净高保持 4.0；没有动其他行。已用 `主仓未提交活资产_20261124.patch` 重建对照，**与 patch 相比只剩这 2 行**；相对 HEAD 的其余差异都是别人原有未提交改动，原样保留。旧 UI 没有 `room_type` 字段，壳侧 `_sample_room_type()` 按随包 `sample.json` 给样例补 `会议室`，所以默认样例的 LPD 是真判，不是跳过；自定义 DXF 仍不猜房间类型。
+  - **旧 UI 路径实测**：`run-a8c3ef3d18`（不传 ceil_h / room_type，壳侧从 sample.json 补 4.0 / 会议室）在 plan 步失败：E 344.1 lx / **U0 0.56 < 0.60** / LPD 6.76 ≤ 8.0 / 产物存在；四条不全绿，manifest 落 failed；manifest 里 `input.config.default_ceil_h=4`、`confirmations.room_type=会议室`。2.8 那次 `run-65d8ad14e1` 的四绿已随层高更正作废，不再当证据。
   - **打包快照边界（必做项，不是建议项）**：`standalone/optiflow_repo` 仍是 10-30 的旧快照，**没有 `workflow.py` / `run_manifest.py`**；新端点只有在 `GUANGSHU_OPTIFLOW` 指向当前平台仓（或重灌快照）时才可用。**打包前必须先重灌快照并验证**，同一个位置已经坑过一次：v0.6.0 产物里 `cct_mixed_k` 命中 0，壳与安装包实际都没有缺陷 2/3 的修复；不能站第二次。
   - **预测层边界**：本轮所有“全绿”都是算法层 `predict`，一律写“预测层达标，待 DIALux 实算”；不许写成“样例达标”。家具遮挡、真实配光、二次反射都会把 DIALux 结果拉低。
-  - **验收口径（下一轮第一件）**：双击 exe 打开默认样例，预测层四条校验全绿。当前 exe 未重打，旧快照缺 workflow，无法满足；必须先重灌快照、重打 exe，再按这个判据验收。旧 UI 的 4.0/300 路径实测 U0=0.56 失败，已不能当验收口径。
-  - **验证**：平台 `ruff check src tests scripts` 全过；全量 pytest **624 passed, 11 skipped in 73.74s**（含本轮 v1 兼容、other 白名单、LPD 上限、job 挂接、U0 文案；曾出现一次 `test_job_store` 并发计时抖动，单跑与复跑均通过）。默认样例 HTTP 全链、取消、产物下载均实测（产物下载 38983 B，sha256 与 manifest 登记一致；缺失 key 返回 404）。
+  - **验收口径（下一轮第一件）**：双击 exe 打开默认样例，预测层四条校验全绿。**当前为 pending，不是通过**：4.0/300 的 U0=0.5604 < 0.60，四条不全绿；exe 未重打，旧快照缺 workflow。必须先解决默认样例 U0（加灯/换配光/调整标准档位，需产品拍板）、重灌快照、重打 exe，再谈通过。
+  - **验证**：平台 `ruff check src tests scripts` 全过；全量 pytest **629 passed, 11 skipped in 71.08s**（含 v1 兼容、other 白名单、LPD 上限、job 挂接、U0 ±1 搜索、给定灯位/STF 保真；曾出现一次 `test_job_store` 并发计时抖动，单跑与复跑均通过）。HTTP 运行、取消、产物下载均实测（产物下载 38983 B，sha256 与 manifest 登记一致；缺失 key 返回 404）；默认样例 4.0/300 停在 plan（U0 0.56），不是全链通过。
 
-- **▶ 2026-11-24 U₀ 非单调诊断（Hanako，平台仓 `feat/v0.7-line-compose`）**：
-  - 同一张 208 真图、同一套参数（2.8 m、flux 3000、MF 0.80、会议室、U0 要求 0.60），三档结果：
+- **▶ 2026-11-24 U₀ 非单调修复与复测（Hanako，平台仓 `feat/v0.7-line-compose`）**：
+  - **修复**：`relayout` 不再用 `count//8` 粗步长；改为 **±1 邻盏局部搜索**，并在 `nx×ny == count+1`（网格只差一盏）时做 `local_bump`，把短排补满。23→24 不再被跳过。没有把 1..2.5 倍全部逐盏算，避免 4 m 房间一次规划拖几分钟。
+  - **2.8 m 旧口径复测（已作废为默认值，仅诊断）**：
 
-    | target | 名义盏数 | 实布盏数 | 网格 | edge_factor | 补灯 | U0 |
+    | target | 名义 | 实布 | 网格 | edge | 补灯 | U0 |
     |---|---|---|---|---|---|---|
     | 300 | 17 | 17 | 5×4 | 0.40 | 无 | 0.6179 |
-    | 400 | 23 | 23 | 6×4 | 0.40 | 无 | 0.4597 |
-    | 500 | 28 | 24→29 | 7×5 | 0.30 | 2 轮（名义 28→35） | 0.5010 |
+    | 400 | 23 | **24** | 6×4 | 0.50 | 无（local_bump 23→24） | **0.5551** |
+    | 500 | 28 | 24→29 | 7×5 | 0.30 | 2 轮 | 0.5010 |
 
-  - **实际落点（按 y 行分组，x 列表）**：
-    - 300：`y=0.878: [0.952, 3.451, 5.95, 8.449, 10.948]`；`y=3.219 / 5.561 / 7.902: [1.19, 4.363, 7.537, 10.71]`。
-    - 400：`y=0.878 / 3.219 / 5.561: [0.793, 2.856, 4.919, 6.981, 9.044, 11.107]`；`y=7.902: [0.952, 3.451, 5.95, 8.449, 10.948]`。
-    - 500：`y=0.527: [2.323, 4.137, 5.95, 9.577, 11.39]`；`y=2.458 / 4.39 / 6.322: [0.51, 2.323, 4.137, 5.95, 7.763, 9.577, 11.39]`；`y=8.253: [0.51, 2.323, 11.39]`。
-  - **根因在排布/补灯，不在配光**：三档的配光与光学输入完全相同（`room_index=2.4645`、`UF=0.7365`、`flux=3000`、层高/反射率/MF 同），U0 只随落点变化。400 的 23 盏落在 6×4 网格、少一格，排成 `6/6/6/5` 的短排，最低点在 `(2.50, 8.75)`，U0 0.4597；24 盏（满 6×4）U0 0.5551，一盏之差跳 0.095。300 的 17 盏落在 5×4，U0 0.6179；500 补灯把名义推到 35，排成 7×5、实布 29，U0 回到 0.5010。**这是盏数落在不同网格造成的离散跳变，不是“400 的配光比 500 窄”。**
-  - `relayout` 三档均为 None；400 的搜索步长 `count//8=2`，从 23 只试 25/27/29…，跳过 24 这个局部高点。这个步长问题另记，不混进本轮结论。
-  - **报告口径已改**：engine 的 U0 warning 与 shortfall 不再写“换更宽配光”，改为先查 `nx×ny` 网格/盏数/补灯；测试 `test_uniformity_shortfall_points_to_layout_before_photometry` 钉住“不许无 IES 就归因配光”。等实测 IES 接入后再判配光。
+    修复后 300 > 400 > 500，400 不再低于 500。
+  - **4.0 m 工程层高复测（当前口径）**：
 
-- **▶ 2026-11-24 层高 2.8 的出处（Hanako）**：
-  - 2.8 **不是 208 实测**，是 `src/parser/dxf.py` 的 `ParseConfig.default_ceil_h=2.8`，parser 直接写进 IR；`standalone/tools/parse_config.json` 也是 2.8。
-  - `docs/illuminance_crosscheck_plan.md` 已写明：4.0 是产品壳传的假定值，与 2.8 的解析默认不一致；DIALux 侧灯具 z=3.000，实际层高更可能在 3.0~3.x，**不是 2.8 也不是 4.0**。
-  - 因此 **208 全套数字（含全绿的 307.7、524.83、416.24 及对应 U0/LPD）一律标“层高未验证”**；旧 4.0 三行表（250.3/344.1/406.7）是历史假设值，不能当实测基线。两套 `sample.json` 已加 `ceiling_height_verified=false` 与说明；报告包 `assumptions` 保留“层高按 2.8 m 计算（来源 ParseConfig.default_ceil_h，不是 DXF 实测）”。
+    | target | 名义 | 实布 | 网格 | edge | 补灯 | U0 | E | LPD @30W |
+    |---|---|---|---|---|---|---|---|---|
+    | 300 | 20 | 22 | 6×5 | 0.40 | 2 轮（20→25） | 0.5604 | 344.1 | 6.76 |
+    | 400 | 26 | 27 | 7×5 | 0.30 | 2 轮（26→33） | 0.5352 | 422.4 | 8.29 |
+    | 500 | 32 | 34 | 7×6 | 0.40 | 1 轮（32→40） | 0.5066 | 531.8 | 10.44 |
+
+    4.0 m 下同样是 300 > 400 > 500，400 不再低于 500；但三档 U0 全部 < 0.60，默认 300 档也不达标。
+  - **根因仍是排布/补灯，不在配光**：三档的 `room_index`、`UF`、flux、层高、反射率、MF 相同，U0 只随落点变化。2.8 m 的 400 档 23 盏落在 6×4 少一格，`6/6/6/5` 短排把最低点压到 `(2.50, 8.75)`；补满 24 盏后 U0 0.4597→0.5551。4.0 m 的 300/400/500 也都落在不同网格，U0 随网格单调下降。
+  - **报告口径**：engine 的 U0 warning 与 shortfall 不再写“换更宽配光”，改为先查 `nx×ny` 网格/盏数/补灯；测试 `test_uniformity_shortfall_points_to_layout_before_photometry` 钉住“不许无 IES 就归因配光”。等实测 IES 接入后再判配光。
+
+- **▶ 2026-11-24 层高查实：208 工程值是 4.000 m（Hanako）**：
+  - **出处 1（DIALux 工程）**：`D:\光枢\02_真机与DIALux\DIALux重建资产_20260910\208_rebuilt_trial.evo`。解包 `Project/ProjectData/ProjectData.dat`，`#738 = StoreyContourBasedSpaceRepresentationDataPart (#549, 1, #2170, .Storey., 4.)`；按 `ProjectData.xml` 的字段定义，最后两个参数是 `HeightType / Height`，即房间高度 **4.0 m**。
+  - **出处 2（建模说明）**：`D:\homework\optic_learning\04_Projects\lighting_design\照明优化\208会议室_4m_三维模型_建模说明.md`：空间高度 4.000 m；处理说明写明“将空间高度由原模型的 3.900 m 修正为用户指定的 4.000 m”，并核验“项目数据中的空间高度记录为 4.0 m”。
+  - **出处 3（交付说明）**：同目录 `交付说明.md` 的“高度”行：房间 4.000 m，工作面 0.750 m，维护系数 0.80。
+  - **结论**：2.8 m 是解析器 `ParseConfig.default_ceil_h` 的默认值，不是 208 的层高；3.0~3.2 的猜测也不成立。2.8 下算出的 307.7 lx / U0 0.618 / LPD 5.22 全部作废；4.0 m 下的 344.1 lx / U0 0.5604 / LPD 6.76 才是当前预测口径。
+  - 两套 `sample.json` 已改 `ceiling_height=4.0`，并写 `ceiling_height_source`（DIALux 工程 + 建模说明，工程值、现场未实测）；UI 默认净高保持 4.0，目标 300。默认样例在 4.0 下 U0 0.5604 < 0.60，**四条不全绿，验收 pending**。
+
+- **▶ 2026-11-24 给定灯位数据通路（Hanako，本轮只铺结构）**：
+  - `SelectionSnapshot` 新增 `layout_source: "algorithm" | "external"` 与 `placements[]`；`SelectionPlacement` 字段：`x / y / z / rotation[3] / sku / name`。`validate_layout()` 钉住：external 必须有 placements，数量必须等于 items 总盏数，rotation 必须 3 个数；algorithm 不许夹带 placements。默认 `algorithm` 的语义名改为“算法建议灯位”，external 是“外部给定灯位”，可覆盖建议。
+  - 新增 `src/optiflow/given_layout.py`：`fixtures_from_selection()` 把 placements 转成 `TaskSpec.fixtures`；`evaluate_given_layout()` 用同一套逐点法算 U0/E/LPD，无随机项，同一输入两遍结果逐字段相等。
+  - STF 通路：`task_to_dialux_ir()` 保留 rotation，`stf._luminaire_lines()` 写 `LumN.Pos` 和 `LumN.Rot`；灯具坐标用 6 位精度，避免被房间顶点的 3 位精度抹掉。测试 `tests/test_given_layout.py` 用 30 个给定灯位验证 STF 30/30 坐标逐位一致、rotation 保留、评估两遍相同。
+  - 208 图纸探针：`灯具图.dxf` 有 **30 个 CIRCLE 实体**，但只有 **16 个唯一圆心**；30 个实体（含 14 个共点）作为给定灯位，STF 写出 30/30、坐标全等，`evaluate_given_layout` 两遍一致（U0 0.3288 / LPD 9.215）。这不是 30 盏独立灯，物理上应按去重后的 16 点 + `aligned_luminaire_coordinates.json` 的 12 线 = 28 个唯一位置。若 cjh 要的是 30 个**互不重复**的坐标，需要另给清单；本轮不拿重复点冒充实灯。
+  - **边界**：本轮只铺数据结构和 STF 直通，不改 `lighting_plan` 流水线默认走算法建议灯位；真机落灯/DIALux 验证未做。

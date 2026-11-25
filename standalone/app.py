@@ -169,20 +169,28 @@ def _run_parse_config(ceil_h: float | None) -> dict:
     return cfg
 
 
-def _sample_room_type(dxf: str) -> str | None:
-    """随包样例按 sample.json 的 room_type 补齐；旧界面上没有这个输入。
-
-    只对路径与 samples 元数据完全相同的图纸生效；自定义 DXF 仍返回 None，
-    不拿“会议室”去猜一个用户没说的房间类型。
-    """
+def _sample_meta(dxf: str) -> dict:
+    """按路径找随包样例元数据；自定义 DXF 返回空字典，不猜参数。"""
     try:
         target = Path(dxf).resolve()
         for s in core.sample_paths().get("samples") or []:
             if s.get("dxf") and Path(s["dxf"]).resolve() == target:
-                return str(s.get("room_type") or "") or None
+                return s
     except Exception:
+        return {}
+    return {}
+
+
+def _sample_room_type(dxf: str) -> str | None:
+    return str(_sample_meta(dxf).get("room_type") or "") or None
+
+
+def _sample_ceiling_height(dxf: str) -> float | None:
+    value = _sample_meta(dxf).get("ceiling_height")
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
         return None
-    return None
 
 
 def _run_pipeline_after_parse(run_id: str, *, flux: float, target_lux: float,
@@ -499,7 +507,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not b.get("dxf"):
                     return self._json({"ok": False, "error": "缺少 dxf 路径"}, 400)
                 try:
-                    cfg = _run_parse_config(b.get("ceil_h"))
+                    ceil_h = b.get("ceil_h") or _sample_ceiling_height(b["dxf"])
+                    cfg = _run_parse_config(ceil_h)
                     run_id = _workflow().start_parse("default", b["dxf"], config=cfg)
                 except Exception as e:                      # 入口校验失败当场说清楚
                     return self._json({"ok": False, "error": str(e)[-400:]})
