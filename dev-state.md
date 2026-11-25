@@ -504,14 +504,40 @@
   - **已知边界（manifest）**：`reap_interrupted` 已加「started_at 早于本进程启动时刻」判断，覆盖 Windows pid 复用；拿不到进程启动时刻时退回只看 pid。`job_store.py` 仍是旧口径（只看 pid），它的边界没动。
 
 - **▶ 2026-11-24 阶段 A 收口＋默认样例分档（Hanako）**：
+  - **Git**：平台 `6c8aa77`（U0 文案修正）、`66cbc97`（阶段 A 端点/LPD/v1）；壳 `0e1f090`（默认值/room_type/层高标注）、`20dd13b`（阶段 A 端点）。`ui.html` 的 4 行默认值仍挂工作树：同文件有别人未提交改动，没混提交。
   - **默认样例改为标准档**：`standalone/samples/会议室_标准档_300lx/`（目标 300 lx，层高 2.8 假设，room_type=会议室），`208` 那套单列为 `会议室_208高要求_500lx/`，两套各有 `sample.json`，不再靠同一份 DXF 改参数区分。`core.sample_paths()` 返回默认样例＋`samples[]` 全量。
-  - **默认样例实测（/api/run 显式 2.8/300）**：17 盏，**E 307.7 lx，U0 0.618，LPD 5.22 W/m² ≤ 8.0**；plan 四条校验全过（照度、U0、LPD、产物），export 两条全过，run `status=done`、manifest `stage=inputs_ready`。这就是「默认样例跑完全绿」的当前证据。
+  - **默认样例实测（/api/run 显式 2.8/300）**：17 盏，**E 307.7 lx，U0 0.618，LPD 5.22 W/m² ≤ 8.0**；plan 四条校验全过（照度、U0、LPD、产物），export 两条全过，run `status=done`、manifest `stage=inputs_ready`。这是**预测层四条校验全绿**，不是「样例达标」；层高未验证，待 DIALux 实算。
   - **208 高要求样本的代价**：500 lx、层高 2.8、30 W 假设下 **E 524.83 lx（补灯 2 轮：名义 28/实布 24 → 35/29）；U0 0.5010 < 0.60；LPD 8.91 > 8.0**；按真实 36 W 算是 10.69，更不合规。它只做高要求回归，不再当首屏默认。400 lx 档 E 416.24、U0 0.4597、LPD 7.06（30 W）/8.48（36 W），U0 也不达标。
   - **LPD 进流水线校验**：`LayoutPlan.metrics` 增 `power_density` 与 `lpd_current_limit`（取最差房间），`orchestrator.power_density_within_limit()` 做**上限**对账，`lighting_plan` 的 plan 步已挂。`metric_targets_met()` 仍只做下限，不把 LPD 混进去。默认样例因此能在界面上看到 LPD 绿。
   - **app.py 异步工作流**：`POST /api/run` 现在先 `start_parse` 立刻返回 `run_id`（同时回 `job_id=run_id` 兼容旧界面），后台线程解析完自动 `confirm` → `submit` → `sync_job`；新端点 `GET /api/workflows/{run_id}`、`POST /api/workflows/{run_id}/cancel`、`GET /api/workflows/{run_id}/artifacts/{key}`、`GET /api/workflows`。旧界面继续走 `GET /api/job/{run_id}` 与 `POST /api/job/cancel`，壳侧识别 `run-` 前缀转到工作流快照。
   - **manifest 挂接**：`WorkflowService.attach_job()` 记录 job_id；`sync_job()` 把 job 进度写进 `details.job`，done 只推进到 `inputs_ready`（不冒充 `real_results`/`delivered`），failed/cancelled 写终态与原因。
   - **v1 报告包兼容**：`report_package.load_report_package()` 读 v1 时把 `actual_lux` 归一为 `estimated_lux`＋`value_source=estimated`，并在 `warnings` 明说不是 DIALux 实算；未知版本仍报错。这样历史 package 不会因 v2 升版直接断审计链。
   - **other 交付白名单**：`ArtifactSource.other` 存在时 `deliver()` 仍拒绝；测试 `test_other_artifact_does_not_unlock_delivery` 钉住。
-  - **保护文件**：主仓 `design.md` / `standalone/ui.html` 两份未提交改动**逐字未动**，已用 `主仓未提交活资产_20261124.patch` 重建对照，sha256 与当前文件一致。旧 UI 的默认值仍是 4.0/500，所以「默认样例全绿」目前是 API/样例元数据口径；UI 自动填 300/2.8 要等这两份改动合并时再接，别把旧 UI 的 4.0/500 结果当成默认样例结论。
-  - **打包快照边界**：`standalone/optiflow_repo` 仍是 10-30 的旧快照，**没有 `workflow.py` / `run_manifest.py`**；本轮新端点只有在 `GUANGSHU_OPTIFLOW` 指向当前平台仓（或重灌快照）时才可用。打包前必须重灌，不能拿旧快照出安装包。旧 UI 的 4.0/300 路径实测 U0=0.56 失败，也说明旧默认值不能当验收口径。
-  - **验证**：平台 `ruff check src tests scripts` 全过；全量 pytest **624 passed, 11 skipped in 71.84s**（含本轮 v1 兼容、other 白名单、LPD 上限、job 挂接；曾出现一次 `test_job_store` 并发计时抖动，单跑与复跑均通过）。默认样例 HTTP 全链、取消、产物下载均实测（产物下载 38983 B，sha256 与 manifest 登记一致；缺失 key 返回 404）。
+  - **保护文件**：`design.md` **逐字未动**；`standalone/ui.html` 只改了 4 个默认值（净高 4.0→2.8 两处、目标 500→300 两处），没有动其他行。已用 `主仓未提交活资产_20261124.patch` 重建对照，**与 patch 相比只剩这 4 行**；相对 HEAD 的其余差异都是别人原有未提交改动，原样保留。旧 UI 没有 `room_type` 字段，壳侧 `_sample_room_type()` 按随包 `sample.json` 给样例补 `会议室`，所以默认样例的 LPD 是真判，不是跳过；自定义 DXF 仍不猜房间类型。
+  - **旧 UI 路径实测（不传 room_type）**：`run-65d8ad14e1`，`status=done`，四条校验全绿：E 307.7 lx / U0 0.618 / LPD 5.22 ≤ 8.0（会议室现行值）/ 产物存在；壳侧补 `会议室` 生效。这是 API 模拟旧 UI，双击 exe 仍需重打后复验。
+  - **打包快照边界（必做项，不是建议项）**：`standalone/optiflow_repo` 仍是 10-30 的旧快照，**没有 `workflow.py` / `run_manifest.py`**；新端点只有在 `GUANGSHU_OPTIFLOW` 指向当前平台仓（或重灌快照）时才可用。**打包前必须先重灌快照并验证**，同一个位置已经坑过一次：v0.6.0 产物里 `cct_mixed_k` 命中 0，壳与安装包实际都没有缺陷 2/3 的修复；不能站第二次。
+  - **预测层边界**：本轮所有“全绿”都是算法层 `predict`，一律写“预测层达标，待 DIALux 实算”；不许写成“样例达标”。家具遮挡、真实配光、二次反射都会把 DIALux 结果拉低。
+  - **验收口径（下一轮第一件）**：双击 exe 打开默认样例，预测层四条校验全绿。当前 exe 未重打，旧快照缺 workflow，无法满足；必须先重灌快照、重打 exe，再按这个判据验收。旧 UI 的 4.0/300 路径实测 U0=0.56 失败，已不能当验收口径。
+  - **验证**：平台 `ruff check src tests scripts` 全过；全量 pytest **624 passed, 11 skipped in 73.74s**（含本轮 v1 兼容、other 白名单、LPD 上限、job 挂接、U0 文案；曾出现一次 `test_job_store` 并发计时抖动，单跑与复跑均通过）。默认样例 HTTP 全链、取消、产物下载均实测（产物下载 38983 B，sha256 与 manifest 登记一致；缺失 key 返回 404）。
+
+- **▶ 2026-11-24 U₀ 非单调诊断（Hanako，平台仓 `feat/v0.7-line-compose`）**：
+  - 同一张 208 真图、同一套参数（2.8 m、flux 3000、MF 0.80、会议室、U0 要求 0.60），三档结果：
+
+    | target | 名义盏数 | 实布盏数 | 网格 | edge_factor | 补灯 | U0 |
+    |---|---|---|---|---|---|---|
+    | 300 | 17 | 17 | 5×4 | 0.40 | 无 | 0.6179 |
+    | 400 | 23 | 23 | 6×4 | 0.40 | 无 | 0.4597 |
+    | 500 | 28 | 24→29 | 7×5 | 0.30 | 2 轮（名义 28→35） | 0.5010 |
+
+  - **实际落点（按 y 行分组，x 列表）**：
+    - 300：`y=0.878: [0.952, 3.451, 5.95, 8.449, 10.948]`；`y=3.219 / 5.561 / 7.902: [1.19, 4.363, 7.537, 10.71]`。
+    - 400：`y=0.878 / 3.219 / 5.561: [0.793, 2.856, 4.919, 6.981, 9.044, 11.107]`；`y=7.902: [0.952, 3.451, 5.95, 8.449, 10.948]`。
+    - 500：`y=0.527: [2.323, 4.137, 5.95, 9.577, 11.39]`；`y=2.458 / 4.39 / 6.322: [0.51, 2.323, 4.137, 5.95, 7.763, 9.577, 11.39]`；`y=8.253: [0.51, 2.323, 11.39]`。
+  - **根因在排布/补灯，不在配光**：三档的配光与光学输入完全相同（`room_index=2.4645`、`UF=0.7365`、`flux=3000`、层高/反射率/MF 同），U0 只随落点变化。400 的 23 盏落在 6×4 网格、少一格，排成 `6/6/6/5` 的短排，最低点在 `(2.50, 8.75)`，U0 0.4597；24 盏（满 6×4）U0 0.5551，一盏之差跳 0.095。300 的 17 盏落在 5×4，U0 0.6179；500 补灯把名义推到 35，排成 7×5、实布 29，U0 回到 0.5010。**这是盏数落在不同网格造成的离散跳变，不是“400 的配光比 500 窄”。**
+  - `relayout` 三档均为 None；400 的搜索步长 `count//8=2`，从 23 只试 25/27/29…，跳过 24 这个局部高点。这个步长问题另记，不混进本轮结论。
+  - **报告口径已改**：engine 的 U0 warning 与 shortfall 不再写“换更宽配光”，改为先查 `nx×ny` 网格/盏数/补灯；测试 `test_uniformity_shortfall_points_to_layout_before_photometry` 钉住“不许无 IES 就归因配光”。等实测 IES 接入后再判配光。
+
+- **▶ 2026-11-24 层高 2.8 的出处（Hanako）**：
+  - 2.8 **不是 208 实测**，是 `src/parser/dxf.py` 的 `ParseConfig.default_ceil_h=2.8`，parser 直接写进 IR；`standalone/tools/parse_config.json` 也是 2.8。
+  - `docs/illuminance_crosscheck_plan.md` 已写明：4.0 是产品壳传的假定值，与 2.8 的解析默认不一致；DIALux 侧灯具 z=3.000，实际层高更可能在 3.0~3.x，**不是 2.8 也不是 4.0**。
+  - 因此 **208 全套数字（含全绿的 307.7、524.83、416.24 及对应 U0/LPD）一律标“层高未验证”**；旧 4.0 三行表（250.3/344.1/406.7）是历史假设值，不能当实测基线。两套 `sample.json` 已加 `ceiling_height_verified=false` 与说明；报告包 `assumptions` 保留“层高按 2.8 m 计算（来源 ParseConfig.default_ceil_h，不是 DXF 实测）”。

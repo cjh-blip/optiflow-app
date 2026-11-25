@@ -6,6 +6,8 @@
   "target_lux": 300.0,
   "flux": 3000.0,
   "room_type": "会议室",
-  "expect": "默认样例：照度、U0、LPD 全绿",
-  "note": "GB/T 50034-2024 会议室标准档 300 lx；层高按 2.8 m（ParseConfig.default_ceil_h，属于可核对的假设，不是图纸实测）。"
+  "ceiling_height_verified": false,
+  "ceiling_height_note": "2.8 m 来自 ParseConfig.default_ceil_h，不是 208 实测；旧 4.0 是产品壳假设，同样不能当实测基线",
+  "expect": "预测层达标，待 DIALux 实算：照度/U0/LPD/产物四条校验全绿",
+  "note": "GB/T 50034-2024 会议室标准档 300 lx；层高 2.8 m 未验证。家具遮挡、真实配光、二次反射都会拉低预测值。"
 }

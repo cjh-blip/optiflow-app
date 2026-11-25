@@ -83,6 +83,8 @@ def _one_sample(preset_id: str, dirname: str) -> dict | None:
         "target_lux": float(meta.get("target_lux") or 300.0),
         "flux": float(meta.get("flux") or 3000.0),
         "room_type": str(meta.get("room_type") or "会议室"),
+        "ceiling_height_verified": bool(meta.get("ceiling_height_verified", False)),
+        "ceiling_height_note": str(meta.get("ceiling_height_note") or ""),
         "expect": str(meta.get("expect") or ""),
         "note": str(meta.get("note") or ""),
     }
@@ -106,6 +108,8 @@ def sample_paths() -> dict:
             "target_lux": default["target_lux"],
             "flux": default["flux"],
             "room_type": default["room_type"],
+            "ceiling_height_verified": default["ceiling_height_verified"],
+            "ceiling_height_note": default["ceiling_height_note"],
             "samples": samples,
         }
     # 兼容旧包：只有顶层两张 DXF 时，退回旧行为（目标 500，明确标成旧样本）
@@ -117,6 +121,8 @@ def sample_paths() -> dict:
         "id": "legacy_208_500", "name": "旧版示例（500 lx，高要求）",
         "dxf": str(a), "dxf_lum": str(b) if b.exists() else None,
         "target_lux": 500.0, "flux": 3000.0, "room_type": "会议室",
+        "ceiling_height_verified": False,
+        "ceiling_height_note": "旧包没有层高元数据；4.0/2.8 都是假设",
         "expect": "旧包兼容样本；新包请用 300 lx 默认样例", "note": "",
     }
     return {"ok": a.exists(), **{k: legacy[k] for k in (
