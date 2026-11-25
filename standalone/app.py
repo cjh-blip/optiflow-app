@@ -169,6 +169,22 @@ def _run_parse_config(ceil_h: float | None) -> dict:
     return cfg
 
 
+def _sample_room_type(dxf: str) -> str | None:
+    """随包样例按 sample.json 的 room_type 补齐；旧界面上没有这个输入。
+
+    只对路径与 samples 元数据完全相同的图纸生效；自定义 DXF 仍返回 None，
+    不拿“会议室”去猜一个用户没说的房间类型。
+    """
+    try:
+        target = Path(dxf).resolve()
+        for s in core.sample_paths().get("samples") or []:
+            if s.get("dxf") and Path(s["dxf"]).resolve() == target:
+                return str(s.get("room_type") or "") or None
+    except Exception:
+        return None
+    return None
+
+
 def _run_pipeline_after_parse(run_id: str, *, flux: float, target_lux: float,
                               room_type: str | None) -> None:
     """解析完成后自动确认并提交流水线；终态同步回 manifest。
@@ -487,11 +503,12 @@ class Handler(BaseHTTPRequestHandler):
                     run_id = _workflow().start_parse("default", b["dxf"], config=cfg)
                 except Exception as e:                      # 入口校验失败当场说清楚
                     return self._json({"ok": False, "error": str(e)[-400:]})
+                room_type = str(b.get("room_type") or "") or _sample_room_type(b["dxf"])
                 threading.Thread(
                     target=_run_pipeline_after_parse, args=(run_id,),
                     kwargs={"flux": float(b.get("flux") or 3000.0),
                             "target_lux": float(b.get("target_lux") or 300.0),
-                            "room_type": str(b.get("room_type") or "") or None},
+                            "room_type": room_type},
                     daemon=True, name=f"optiflow-run-{run_id}").start()
                 # 兼容旧界面：它仍只认 job_id，轮询 /api/job/<id>。把 run_id 同时
                 # 当 job_id 返回，/api/job 路由看到 run- 前缀会转到工作流快照。
