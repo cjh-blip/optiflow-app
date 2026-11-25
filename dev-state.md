@@ -602,3 +602,11 @@
   - **K 预期（已写进 assumptions，条件 K≥2.0）**：当前两点 K=1.55 缺口 8.5%~11.8%、K=2.56 缺口 15.4%；K=3~4 的大空间预期缺口 **20%~25%**，属未验证预期，需第三个 K≥3 校准点（最好真机）验证；不能据此直接改 UF 表。
   - **排期候选（需 cjh 授权，本轮不开跑）**：**真机链路（10-05 已通过一次） → IES 积分**。真机排在 IES 前；DIALux 也是仿真，真机实测是唯一能判谁对的外部基准。
   - **208 参考值 pending**：856/0.38（09-10 旧，含家具）与 825/0.40（2026-10-11 当前报告）差 31 lx / 3.6%；当前只用 36 盏单点做校准，`cross_check_208_28.status=pending`，不进入 assumptions。
+
+- **▶ 2026-11-25 755.3 / 862.7 口径拆解（主问）**：
+  - **三条路径**：① `report_package.estimated_lux` 与 `LayoutPlan.metrics["illuminance_avg"]` 都取 `predicted_avg_lumen`，由 `lumen.average_illuminance()` 用 **UF 查表 + MF 0.80** 算，不含独立反射项；这是产品对外和 plan 校验用的值。② `RoomPlan.uniformity`（U₀ 用）由 `uniformity.evaluate(..., margin=0.5)` 算，是 **逐灯朗伯直射积分，仅直射、无反射、无 MF**；`report.e_avg` 是网格平均。③ `LayoutPlan.metrics["illuminance_direct_avg"]` 取 `full_report.e_avg`，同一逐灯直射积分但 `margin=0.0`，是全房间口径。三条不是同一条路径，不能混着比。
+  - **208/28**：①=**755.3**（对外/校验），②=**862.7**（U₀ 分母），③=**794.1**（direct_avg 全房间）。DIALux 当前 825 是含 MF/反射的报告值；②比 825 高 4.6%，③比 825 低 3.7%，①比 825 低 8.45%。符号随 margin 翻转，说明“网格法”不是一个单值。
+  - **36 盏**：①=**603.9**（UF 查表），②=**678.4**（margin .5，U₀），③=**651.1**（margin 0），DIALux=714。②离 714 差 **−5.0%**，③差 −8.8%，都不是 603.9 附近。**“−15.4%”是①对 714 的差，不是网格法的差；主因是产品对外用查表路径，不是 UF 表被证明错了 15.4%。** 网格法仍有 5% 残差且随 margin 变，不能当唯一真值。
+  - **产品字段**：`report_package.estimated_lux`、`LayoutPlan.metrics["illuminance_avg"]`、`plan:illuminance_avg` 校验、UI 主照度均来自①；`U0` 来自②；`illuminance_direct_avg` 来自③。当前“照度达标/不达标”和“U₀ 达标/不达标”是两条不同计算链，必须分开。
+  - **margin 可配性**：`plan_layout(..., margin=0.5, spacing=0.25)` 和 `evaluate_given_layout(..., margin=0.5)` 是 Python 函数参数；`TaskSpec`、`commands`、UI 没有暴露，产品实际固定 0.5；`full_report` 固定 0.0。**不是用户旋钮**，也不应加开关；下一步只能做网格定义对齐（DIALux 边缘区 0.000、测点量级≈81），不能靠 0.30 凑 0.40。
+  - **856/825 前提纠正**：库内 856 旧账的 E_min/E_max 是 **329/1079**（`真机_步骤3b` 参考），当前 825 是 **328/1053**，**不是完全相同**；若你手里有另一份 856 且 E_min/E_max 恰为 328/1053，需要给文件路径，我库内没找到那份。两份都缺测点数/步长；825 报告写 MF 0.80，856 旧报告不在库中，MF .79 与灯具库版本无法核；按约定两份 208 参考都标 invalid/pending，208 不做校准，只用 36 单点。
