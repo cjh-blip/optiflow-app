@@ -586,6 +586,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "run_id": run_id, "job_id": run_id,
                                    "status": "queued", "rooms": 0})
 
+            if self.path.startswith("/api/workflows/") and self.path.endswith("/confirm"):
+                # 人工确认入口：五阶段界面点「核对无误」走这里。
+                # 自动确认（/api/run）与人工确认会争同一个 run；confirm 的
+                # allow_existing 只给自动线程用，人工这条走默认严格语义，
+                # 已确认过再改内容要开新运行（下游产物绑的是旧确认）。
+                run_id = [p for p in self.path.split("/") if p][2]
+                payload = b.get("confirmations") or {}
+                if not isinstance(payload, dict):
+                    return self._json({"ok": False, "error": "confirmations 必须是对象"}, 400)
+                try:
+                    payload = {**payload, "confirmation_mode": "manual"}
+                    snap = _workflow().confirm(run_id, payload)
+                    return self._json({"ok": True, **snap})
+                except KeyError as e:
+                    return self._json({"ok": False, "error": str(e)}, 404)
+                except ValueError as e:
+                    return self._json({"ok": False, "error": str(e)}, 409)
+
             if self.path.startswith("/api/workflows/") and self.path.endswith("/cancel"):
                 run_id = [p for p in self.path.split("/") if p][2]
                 try:
