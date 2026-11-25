@@ -30,7 +30,11 @@
     "work_plane_m": 0.75,
     "maintenance_factor": 0.8,
     "source": "当前 208_v33_report.pdf（2026-10-11）为 825/0.40；856/0.38 是 09-10 旧读数（真机_步骤3b 引用）",
-    "note": "856/825 差 31 lx（3.6%），参考值 bidirectional pending；当前只用 36 盏那组单点校准。"
+    "note": "856/825 差 31 lx（3.6%）；825 当前报告 E_min/E_max 328/1053，856 旧账 329/1079（不是同一组 E_min/E_max）；两份均缺测点数/步长，MF 与灯具库版本无法完全核对，作为校准基线均 invalid。参考值整体 bidirectional pending，当前只用 36 盏单点。",
+    "evidence_status": {
+      "856_old": "invalid",
+      "825_current": "invalid"
+    }
   },
   "original_features": {
     "dxf_circle_entities": 30,
