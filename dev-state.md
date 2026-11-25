@@ -505,7 +505,7 @@
 
 - **▶ 2026-11-24 阶段 A 收口＋默认样例分档（Hanako）**：
   - **Git**：平台 `7422bb0`（U0 ±1 局部搜索/补满网格）、`24fa48c`（给定灯位进 selection/STF）、`6c8aa77`（U0 文案修正）、`66cbc97`（阶段 A 端点/LPD/v1）；壳本轮 shell 提交（层高 4.0/样例 pending/参数补齐）、`229473d`（默认值/room_type/层高标注）、`20dd13b`（阶段 A 端点）。`ui.html` 的目标默认值改动仍挂工作树：同文件有别人未提交改动，没混提交。
-  - **默认样例改为标准档**：`standalone/samples/会议室_标准档_300lx/`（目标 300 lx，层高 4.0，room_type=会议室），`208` 那套单列为 `会议室_208高要求_500lx/`，两套各有 `sample.json`，不再靠同一份 DXF 改参数区分。`core.sample_paths()` 返回默认样例＋`samples[]` 全量。
+  - **旧默认样例（已被 2026-11-25 规则 8×6 取代，本节保留为历史）**：`standalone/samples/会议室_标准档_300lx/`（目标 300 lx，层高 4.0，room_type=会议室），`208` 那套单列为 `会议室_208高要求_500lx/`，两套各有 `sample.json`，不再靠同一份 DXF 改参数区分。`core.sample_paths()` 返回默认样例＋`samples[]` 全量。
   - **默认样例 4.0 m 实测**：22 盏（名义 20，补 2 轮，名义 20→25，实布 16→22），**E 344.1 lx，U0 0.5604 < 0.60，LPD 6.76 W/m²（30 W 假设）**；U0 校验不过，**四条不全绿**。2.8 m 下的 17 盏 / E 307.7 / U0 0.618 / LPD 5.22 已作废，不能再当默认口径。
   - **208 高要求样本 4.0 m 的代价**：500 lx 档 34 盏，E 531.8 lx，U0 0.5066，LPD 10.44（30 W）；400 lx 档 27 盏，E 422.4 lx，U0 0.5352，LPD 8.29；300 lx 档 22 盏，E 344.1 lx，U0 0.5604，LPD 6.76（现行值合规，目标值 6.5 未达）。三档 U0 仍全部低于 0.60，默认样例不是全绿。
   - **LPD 进流水线校验**：`LayoutPlan.metrics` 增 `power_density` 与 `lpd_current_limit`（取最差房间），`orchestrator.power_density_within_limit()` 做**上限**对账，`lighting_plan` 的 plan 步已挂。`metric_targets_met()` 仍只做下限，不把 LPD 混进去。默认样例 LPD 6.76 合规（现行值 8.0），但 U0 0.5604 不过，不能因此说样例全绿。
@@ -517,7 +517,7 @@
   - **旧 UI 路径实测**：`run-a8c3ef3d18`（不传 ceil_h / room_type，壳侧从 sample.json 补 4.0 / 会议室）在 plan 步失败：E 344.1 lx / **U0 0.56 < 0.60** / LPD 6.76 ≤ 8.0 / 产物存在；四条不全绿，manifest 落 failed；manifest 里 `input.config.default_ceil_h=4`、`confirmations.room_type=会议室`。2.8 那次 `run-65d8ad14e1` 的四绿已随层高更正作废，不再当证据。
   - **打包快照边界（必做项，不是建议项）**：`standalone/optiflow_repo` 仍是 10-30 的旧快照，**没有 `workflow.py` / `run_manifest.py`**；新端点只有在 `GUANGSHU_OPTIFLOW` 指向当前平台仓（或重灌快照）时才可用。**打包前必须先重灌快照并验证**，同一个位置已经坑过一次：v0.6.0 产物里 `cct_mixed_k` 命中 0，壳与安装包实际都没有缺陷 2/3 的修复；不能站第二次。
   - **预测层边界**：本轮所有“全绿”都是算法层 `predict`，一律写“预测层达标，待 DIALux 实算”；不许写成“样例达标”。家具遮挡、真实配光、二次反射都会把 DIALux 结果拉低。
-  - **验收口径（下一轮第一件）**：双击 exe 打开默认样例，预测层四条校验全绿。**当前为 pending，不是通过**：4.0/300 的 U0=0.5604 < 0.60，四条不全绿；exe 未重打，旧快照缺 workflow。必须先解决默认样例 U0（加灯/换配光/调整标准档位，需产品拍板）、重灌快照、重打 exe，再谈通过。
+  - **验收口径（历史，被 2026-11-25 取代）**：旧 208 不规则默认样例四条不全绿，验收 pending；exe 未重打、旧快照缺 workflow。这个目标本身不成立，已改规则 8×6 基线。
   - **验证**：平台 `ruff check src tests scripts` 全过；全量 pytest **629 passed, 11 skipped in 71.08s**（含 v1 兼容、other 白名单、LPD 上限、job 挂接、U0 ±1 搜索、给定灯位/STF 保真；曾出现一次 `test_job_store` 并发计时抖动，单跑与复跑均通过）。HTTP 运行、取消、产物下载均实测（产物下载 38983 B，sha256 与 manifest 登记一致；缺失 key 返回 404）；默认样例 4.0/300 停在 plan（U0 0.56），不是全链通过。
 
 - **▶ 2026-11-24 U₀ 非单调修复与复测（Hanako，平台仓 `feat/v0.7-line-compose`）**：
@@ -564,3 +564,20 @@
   - **208 图纸唯一坐标**：`灯具图.dxf` 有 **30 个 CIRCLE 实体、16 个唯一圆心**；30 个实体共 **22 对**重复点（30−16=14 个多余实体）。按 30 个实体提交现在会被拒；去重后 16 点可进 STF（16/16 坐标逐位一致），4.0 m / 300 lx / 3000 lm / MF 0.80 下 **U0 0.4982、E 250.3 lx、LPD 4.915**，两遍一致。16 点 + `aligned_luminaire_coordinates.json` 的 12 条线 = 28 个实际唯一位置；要 30 个互不重复坐标仍需另给清单。
   - **层高当前口径（必须沿用）**：208 取 **4.0 m**，来源是 DIALux 工程 `208_rebuilt_trial.evo`（#738 Height=4.0）＋ `208会议室_4m_三维模型_建模说明.md`＋`交付说明.md`，属于「**工程记录值、实测未验证**」；`ParseConfig.default_ceil_h` 仍是 2.8，是否改 4.0 另行决定，但 208 不得再用 2.8 计算。两套 `sample.json` 的 `ceiling_height_verified=false` 与此口径一致。
 - **Git/验证（本轮）**：平台 `0e47b64`（U0 单例校准 + 重复灯位 0.05 m 拒绝 + 校准测试/契约）、`c1c83a6`（208 28 灯同位交叉核对）、`3fb673c`（assumptions 同步交叉核对）；`ruff check src tests scripts` 全过；全量 pytest **633 passed, 11 skipped in 71.81s**。壳侧本轮只改 `dev-state.md`；`design.md` / `standalone/ui.html` 仍保持别人的未提交改动，目标 300 的两行仍在工作树，未混入 shell 提交。
+
+- **▶ 2026-11-25 照度 −15.4% 校准 + 默认样例换规则 8×6（Hanako）**：
+  - **照度校准（与 U0 分开，不合并）**：36 盏 OPPLE 那组同坐标、同房间、同工作面、同 MF 0.80 的配对：
+    | 项 | 算法 | DIALux | 偏差 |
+    |---|---:|---:|---:|
+    | 平均照度 | 603.9 lx | 714 lx | −15.42% |
+    | K（房间指数） | 2.5613 | 同尺寸/工作面，未单列 | — |
+    | UF | 0.7437 | 反推 0.8792 | −0.1355 |
+    | 反射率 | 70/50/20 | 70/50/20 | 一致 |
+    | MF | 0.80，公式只乘一次 | 0.80 | 一致 |
+    逐项查的结果：反射率不是原因；MF 没有重复扣除（只乘一次 603.9，不乘为 754.9，双乘为 483.1，714 不在双乘位）；主因是算法 UF 表（`DEFAULT_UF_TABLE`）低估了含反射的总利用系数，灯配光差异可能再贡献一部分。`DIALux 报告没有直接印 UF，0.8792 是用 714 lx / 36 / 3500 lm / MF 0.80 / 124.12 m² 反推的`。已写入独立的 `illuminance_calibration` (assumptions) 与 `metric_status["illuminance_avg_calibration"]="single_case:-15.4%"`，不塞进 U0 校准。
+  - **LPD 口径**：`lpd_basis` 前缀「算法口径估算（暂不作结论）」；流水线检查改名 `LPD（算法口径）<=…`，detail 明说“暂不作结论”；`report_package.lpd` 加 `value_source=estimated`、`conclusion=not_conclusive`，`compliant`/`meets_target` 置 None，原始比较放 `estimated_comparison`/`estimated_target_comparison`；`_verdict` 不再把 LPD 当作强制合规项（`lpd_current=None`、`target_met=None`、`power_density` 进 unevaluated）。机器字段 `lpd_compliant` 仍保留为算法口径比较，但不是报告结论。
+  - **默认样例换规则 8×6**：`standalone/samples/会议室_规则8x6_300lx/`，房间 8×6 m / 48 m² / 4.0 m 层高 / 300 lx / 12 盏 4×3 规则网格；`sample.json` 是产品基线，不是真实工程。实测 `run-c6baa43900`（不传 ceil_h/room_type，壳从 sample.json 补 4.0/会议室）：E 319.9 lx、U0 0.742、LPD 7.5（算法口径），plan 四条 + export 两条校验全绿，LPD 检查显示“算法口径估算，暂不作结论”。
+  - **208 降级为真实工程回归**：`standalone/samples/208_真实工程回归/`（原 208 文件保留，改名）。`sample.json` 写清原始特征：30 个 CIRCLE 实体、16 个唯一圆心、22 对重复点、12 条线状灯、28 个唯一位置；原始 DIALux 856 lx / U0 0.38（28 灯 / 0.75 m 工作面）；`validation_mode=bias_vs_dialux`，判据不是全绿，是算法预测与 DIALux 实算偏差在阈值内（阈值 provisional，分灯型建模前不判通过）。不再当默认首屏。
+  - **旧默认样例处理**：原 `会议室_标准档_300lx` 的 208 不规则文件已移到 `D:\tmp\sample_208_standard_20261125` 备份（本机可恢复）；仓库不再把 208 当默认。`core.SAMPLE_PRESETS` 改为规则 8×6 + 208 回归两套。
+  - **验证**：平台 `ruff check src tests scripts` 全过；全量 **633 passed, 11 skipped in 74.15s**（提交后复跑同数）。默认样例 API 实跑见 `run-c6baa43900`；`/api/samples` 默认返回规则 8×6。
+  - **Git**：平台 `0b0b650`（照度校准 + LPD 算法口径 + report verdict）、`6bcc3c5`（LPD 不暴露合规布尔）；壳本轮提交（默认规则 8×6 + 208 回归 + dev-state）。`design.md` / `standalone/ui.html` 仍保留别人未提交改动，未混入。

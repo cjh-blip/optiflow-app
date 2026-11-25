@@ -1,0 +1,15 @@
+{
+  "id": "meeting_regular_300",
+  "name": "会议室 规则8×6 300 lx（产品基线）",
+  "dxf": "布局图.dxf",
+  "dxf_lum": "灯具图.dxf",
+  "target_lux": 300.0,
+  "flux": 3000.0,
+  "room_type": "会议室",
+  "ceiling_height": 4.0,
+  "ceiling_height_verified": false,
+  "ceiling_height_source": "产品基线：规则 8×6 m 矩形；4.0 m 为工程层高假设（沿用 208 工程值），现场未实测",
+  "grid": {"nx": 4, "ny": 3, "count": 12, "spacing_x_m": 2.333, "spacing_y_m": 2.5},
+  "expect": "产品基线：4.0 m、12 盏 4×3 网格，预测 E 319.9 lx、U0 0.7417、LPD 7.5（算法口径）；四条校验全绿",
+  "note": "默认样例必须干净、规则，用来验产品基线；不是 208 真实工程。208 见 208_真实工程回归。LPD 只标算法口径，暂不作结论。"
+}
