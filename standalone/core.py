@@ -59,8 +59,8 @@ WORK = BASE / "work"                              # 两种壳（网页版 / 原�
 
 #: 随包示例。两套样本各有名字与自己的目录，不靠同一份 DXF 改参数区分。
 SAMPLE_PRESETS = (
-    ("meeting_300", "会议室_标准档_300lx"),
-    ("meeting_208_500", "会议室_208高要求_500lx"),
+    ("meeting_regular_300", "会议室_规则8x6_300lx"),
+    ("meeting_208_real_regression", "208_真实工程回归"),
 )
 
 
@@ -95,8 +95,8 @@ def _one_sample(preset_id: str, dirname: str) -> dict | None:
 def sample_paths() -> dict:
     """示例图纸路径：随包的优先；开发态若没有，退到本机解析器仓库里那两张。
 
-    默认样例是「会议室标准档 300 lx」，目标是 standards.py 的标准值；
-    208 的 500 lx 单列为高要求回归样本，不再当首屏默认。
+    默认样例是「会议室规则 8×6、300 lx」，目标是 standards.py 的标准值；
+    208 单列为真实工程回归样本，不再当首屏默认。
     """
     samples = [s for s in (_one_sample(i, d) for i, d in SAMPLE_PRESETS) if s]
     if samples:
