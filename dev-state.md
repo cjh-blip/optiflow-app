@@ -660,3 +660,24 @@
   - **P2 收口（已提交，壳仓 `46daa6e`）**：新增 `POST /api/workflows/<run_id>/confirm`（人工确认路径走严格语义，`allow_existing` 只留给自动流水线）；`tests/test_api_run_confirm.py` 起真实后端验证 `/api/run` 的 `confirmation_mode=auto` 与「未经人工核对」文案。**竞态本身放在平台层 `tests/test_workflow.py` 确定性覆盖**（HTTP 层算法步抢 GIL，请求会超时，不适合复现窄窗口）。
   - **验证（本轮实测）**：平台全量**连跑三遍 652 passed / 11 skipped**（每遍约 66s）；ruff `All checks passed`；dc 全量 **359 passed / 3 skipped**、ruff 全过、PS1 纯 ASCII 契约 27 passed；壳全量 **54 passed / 1 skipped**、py_compile 6 文件通过、ui.html 内联 script `node --check` 0 错误。
   - **本轮未做/未验（明确列出）**：① 替换配光**产品级真机未跑**——空操作原因未定位，需再一轮探针（重点怀疑「当前类型」的来源不是目录选中项）；② `Scope=selected` 的自动选对象仍未实现；③ 208 双灯型（16 NVC + 12 OPPLE）逐类型编排未接产品链；④ `lamp_pick` 的 external 路径仍未接上「几何落位」（因 STF 载不动灯具）；⑤ 原始 208 `.evo` 全程未动（所有探针都在 `D:/tmp/probe_stf/` 的副本上）；⑥ 未合 main、未推远端。
+
+- **▶ 2026-11-25 深夜：按图纸坐标逐盏落灯打通（推翻旧判断，dc `32f064a`）**：
+  - **【最重要】旧判断被推翻**：`KANBAN.md:469` 写着「灯具 `aid_DrawPoint` 无数值框（提示『在 CAD 视窗单击/拖放』）→ 像素路线，脆，弃」。**该判断有误**——它是在**点击画布之前**读控件，那时属性面板尚未出现。真相是：点击只是「创建手势」，**对象一经创建并选中，右侧立刻出现完整可写属性面板**，坐标由数值框决定。与家具 `furniture.ps1:126-157` 同一模式。
+  - **实测控件（DIALux evo 14.1）**：`PositionVectorControl_X/Y/Z`（原点，米）、`RotationVectorControl_X/Y/Z`（朝向，度）、`LightPointHeight_Value`（发光点高度）、`ArrangementObjectName`（型号名，可读）。全部 `IsReadOnly=False`。
+  - **解包 `.evo` 逐位核对（不是界面观感）**：
+    - 落 2 盏写 `(2,1,4)/(5,4,4)` → 新原点**逐位相同**，相对位移 `(3,3)` 精确；
+    - 写 `rot_z=90` → `CoordSys3D` 轴向量变 `(0,1,0)/(-1,0,0)`，是**正确的 +90 旋转矩阵**；
+    - **16 盏批量 → 28→44，16/16 坐标命中，零失败**；
+    - 跨型号切换（NVC 16 / OPPLE 12）→ 落下的 `ArrangementObjectName` 随选中型号变化。
+  - **已接产品代码（dc `32f064a`）**：`place_luminaire_at.ps1`（纯 ASCII）、`place_at.py`（`place_luminaires_at` / `normalize` / `place_at_succeeded`）、`real_action` 新动作 `place_luminaire_at`、`tests/test_place_at.py` 25 条契约。
+  - **产品接口真机端到端**：`BEFORE 28 → AFTER 32 (delta 4)`，`TARGETS matched 4/4`，跨型号自动切类型，朝向矩阵正确 → `PRODUCT ACTION CONFIRMED`。
+  - **真机抓出两个静态测试抓不到的 bug**（`pytest` 全绿时它们依然存在，**这是「必须跑真机」的直接证据**）：
+    1. `$save` 与 `[switch]$Save` 重名 —— shell 变量名大小写不敏感，把 `AutomationElement` 赋给 `SwitchParameter` 抛类型错。**表现极具误导性：四盏全绿、回执 `ok=true`，但工程没落盘，解包 `delta=0`**。已改名 `$saveBtn` 并加静态断言。
+    2. `startswith("p")` 把 `plan` / `place-done` 当成落灯步，日志出现「落第 lan 盏」。已改正则 `^p(\d+)$`。
+  - **顺带探明**：灯具目录每个 ListItem 的纯数字子节点 = **该型号在本工程的使用数量**（208 副本基线 NVC 16 + OPPLE 12 = 28，与图纸逐项吻合）。**这是不解包 `.evo` 就能判定「落没落」的硬指标**，比坐标比对更能证明生效。
+  - **许可门控澄清**：`File → Import` 四项（`ImportIfc`/`ImportLuminaire`/`ImportStf`/`ImportDrawing`）实测全部 `IsEnabled=True`，但**`en=True` 只说明可点，不代表已授权**（付费墙在点击后才弹）。IFC 实际可用性仍未验——**但已不影响主路线**：数值落灯走构造模式，不经过任何 Import 通道。
+  - **【新发现的前置障碍】STF 里的房间坐标不会被原样保留**：`room_4m.stf` 房间顶点是 `(11.9,0) (11.9,8.78) …`，但保存后的 `.evo` 里 `8.78`/`9.74`/`2.55`/`8.26` **出现 0 次**，而所有 `CoordSys3D` 的 x/y 范围都是 **±13.97**（以原点为中心）→ DIALux 在 STF 导入时对房间做了**居中重定位**。
+  - **平移量对不上任何简单规则**：208 图纸灯位 x `0.945..10.954`、`.evo` x `-5.004..5.004` → Δx = **5.949**（= bbox 中心 5.95 ✓）；y 图纸 `0.959..7.091`、`.evo` `-3.066..3.066` → Δy = **4.025**，既 ≠ bbox 中心 4.39，也 ≠ 多边形质心 4.206。**且 208 的灯具是 `align_luminaires.py` 按包围盒拟合阵列做的，本身就不能用来反推变换。**
+  - **对策（待实施）**：接产品前必须解房间原点标定，二选一 —— A（推荐）建完房间后从 `.evo` 或界面读回房间实际位置、算平移量再落灯（自校正，任意形状成立）；B 先只支持矩形房间并验证矩形下居中规则是否等于 bbox 中心（`luminaire = drawing - drawing_bbox_center`）。
+  - **验证（本轮实测）**：dc 全量 **384 passed / 3 skipped**（基线 359 → +25，全绿）、ruff `All checks passed`、新增 `tests/test_place_at.py` 25 条全过。原始 `208_rebuilt_trial.evo` **时间戳仍为 2026-09-10 17:08，全程未动**；所有实验在 `D:/tmp/probe_q1/` 副本。
+  - **本轮未做/未验**：① 28 盏全量一次落完（只做过 16 盏单类型 + 4 盏跨类型）；② 房间原点标定（上一条）；③ `ArrangementObjectName` 写入未试；④ `.evo` 里原有 28 盏 `z=0` 而新落 `z=4`，**两套 Z 表达不一致，「哪个才是吸顶」未用计算验证**；⑤ 未合 main、未推远端。
