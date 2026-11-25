@@ -6,8 +6,9 @@
   "target_lux": 300.0,
   "flux": 3000.0,
   "room_type": "会议室",
+  "ceiling_height": 4.0,
   "ceiling_height_verified": false,
-  "ceiling_height_note": "2.8 m 来自 ParseConfig.default_ceil_h，不是 208 实测；旧 4.0 是产品壳假设，同样不能当实测基线",
-  "expect": "预测层达标，待 DIALux 实算：照度/U0/LPD/产物四条校验全绿",
-  "note": "GB/T 50034-2024 会议室标准档 300 lx；层高 2.8 m 未验证。家具遮挡、真实配光、二次反射都会拉低预测值。"
+  "ceiling_height_source": "DIALux 208_rebuilt_trial.evo 房间高度 4.0 m；208会议室_4m_三维模型_建模说明.md：原 3.900 m，按用户指定改为 4.000 m；工程值，现场未实测",
+  "expect": "预测层：4.0 m 下 E 344.1 lx、U0 0.560、LPD 6.76；U0 未达 0.60，默认样例四条校验不全绿，验收 pending",
+  "note": "GB/T 50034-2024 会议室标准档 300 lx；层高 4.0 m 来自 DIALux 工程，不是 2.8 假设。预测值待 DIALux 实算，家具遮挡、真实配光、二次反射会拉低。"
 }
