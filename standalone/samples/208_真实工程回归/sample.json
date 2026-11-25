@@ -12,17 +12,25 @@
   "validation_mode": "bias_vs_dialux",
   "bias_threshold": {
     "illuminance_pct": 20.0,
-    "u0_abs": 0.10,
+    "u0_abs": 0.1,
     "status": "provisional",
     "note": "阈值是待照度链路校准后的临时值；未完成 208 分灯型建模前，不据此判样本通过"
   },
   "dialux_reference": {
+    "status": "pending",
     "count": 28,
-    "illuminance_lx": 856.0,
-    "u0": 0.38,
+    "illuminance_lx": {
+      "856_old": 856.0,
+      "825_current": 825.0
+    },
+    "u0": {
+      "856_old": 0.38,
+      "825_current": 0.4
+    },
     "work_plane_m": 0.75,
-    "maintenance_factor": 0.80,
-    "source": "交付_报告规范_20261011.md:61；真机_步骤3b_回执.md 参考读数"
+    "maintenance_factor": 0.8,
+    "source": "当前 208_v33_report.pdf（2026-10-11）为 825/0.40；856/0.38 是 09-10 旧读数（真机_步骤3b 引用）",
+    "note": "856/825 差 31 lx（3.6%），参考值 bidirectional pending；当前只用 36 盏那组单点校准。"
   },
   "original_features": {
     "dxf_circle_entities": 30,
@@ -34,6 +42,6 @@
     "raw_dialux_u0": 0.38,
     "note": "30 个 CIRCLE 实体只有 16 个唯一圆心；加 12 条线状灯后实际 28 个位置。原始 DIALux 读数 856 lx / U0 0.38，本身不是合格工程。"
   },
-  "expect": "回归：不是全绿；算法预测与 DIALux 实算的偏差在阈值内（阈值待照度链路校准）。不得把它当默认首屏或调绿目标",
-  "note": "真实工程回归样本，不是默认样例。30 实体含 22 对重复点；28 个唯一灯位（16 圆心 + 12 线状灯）；原始 DIALux 856 lx / U0 0.38。"
+  "expect": "回归：不是全绿；208 参考值 pending（856/825），不作为校准基线；等 208 参考固定后，再判算法预测与 DIALux 实算偏差",
+  "note": "真实工程回归样本，不是默认样例。30 实体含 22 对重复点；28 个唯一灯位（16 圆心 + 12 线状灯）；原始 DIALux 读数有 856/0.38（09-10）与 825/0.40（2026-10-11）两版，当前 pending。"
 }
