@@ -642,3 +642,21 @@
   - **UIA 探针（真机只读/副本，非产品动作）**：副本 `D:\tmp\dialux_probe\208_probe.evo`（原始 208 未动）；UIA 实测 `aid_StartChangePrototypeSelected`、`aid_StartChangePrototypeAll` 均有 InvokePattern；`aid_StartChangePrototypeAll` 可打开 `ToolPartChangePrototypes`，`ExecutePrototypeChange` 初始 disabled、选新原型后 enabled。执行「更换该类型所有灯具」后 Undo 变 enabled、工程产生未保存改动；保存后解析 ProjectData.dat：**28 个 LuminaireElement、28 个坐标逐一相同**（x/y 网格值全等），说明替换没有丢灯位/数量。`Scope=all` 的源类型由 `SourcePrototype` 指定，`selected` 需先在 DIALux 选中（当前未做自动选择）。
   - **未验**：新 `replace_luminaires` 尚未在本轮真实工程上跑（探针是手工 UIA 等价流程）；`Scope=selected` 的自动选对象未实现；208 混合灯型（16 NVC + 12 OPPLE）仍是一次选一个型号，逐类型替换需上层编排；真机动作未在本轮跑。
   - **验证**：dc `test_real_action.py` 7 passed、全量 **359 passed, 3 skipped**；壳 `test_lamp_pick.py` 5 passed；平台 `test_light_selection/test_luminaire_selection` 19 passed；PS 语法检查通过，ruff 全过。
+
+- **▶ 2026-11-25 晚 WorkBuddy 全包执行：替换配光真机探针 + P2 收口**：
+  - **基线（本轮实测，非引用）**：平台 `feat/v0.7-line-compose` HEAD `f2c2f83` 全量 **642 passed, 11 skipped**（你给的 634 是旧数；本轮三遍连跑后为 **652**，见下）；dc `fix/save-prompt-hardening` HEAD `316c143` **359 passed, 3 skipped**；壳 py_compile 通过、内联 script `node --check` 通过。
+  - **【阻塞修复 1｜dc】`_pids_of` 的 GBK 解码**：`subprocess.run(..., text=True)` 按进程默认编码解 tasklist；中文 Windows 输出 GBK，UTF-8 模式下抛 `UnicodeDecodeError`，异常在 subprocess 读线程里 → `stdout=None` → 调用方报 `AttributeError: 'NoneType' object has no attribute 'splitlines'`。**每个真机动作都要先过 `_pids_of`，等于整条 UIA 链被一个编码问题挡在门外**，且错误信息完全指错方向。改为按字节读 + 多编码兜底（locale→mbcs→gbk→utf-8）。修后 `_pids_of`/`blocking_dialogs` 正常返回。
+  - **【阻塞修复 2｜dc】替换后 Save 抛「无法识别的错误」**：`ExecutePrototypeChange` 之后 DIALux 弹确认提示；提示在时 Save 的 Invoke 直接抛异常，**步骤报绿但工程没落盘**（字节数与 mtime 都不变）——最坏的一种失败。修法：保存前 `Close-Popups`，并把 Save 的 Invoke 包 try/catch，失败报 `rep-save` 不崩栈。修后字节数从 4,599,644 → 4,683,419（真落盘）。
+  - **【能力新增｜dc】replace 允许不导入 IES**：`IesPath` 可空＝目标型号已在工程灯具目录里，只做类型替换。这样同一工程两种灯互替不必走文件对话框，也绕开「非会员厂商」付费墙。空 IES 时必须给 `PrototypeName`，否则报 `target-prototype-name-required-when-ies-empty`（不让人误读成 target-not-found）。
+  - **【探针结论｜必须记住】`ExecutePrototypeChange` 是空操作**：副本上跑 OPPLE→NVC，6 步全绿（`lum-tool` / `rep-source` / `rep-target` / `rep-apply` / `rep-save` / `rep-done`）、28 个灯具坐标逐位不变、文件真落盘；但**灯具目录的使用数量仍是 NVC 16 / OPPLE 12**，每盏灯的 6 跳结构签名也**零变化**。结论：替换流程跑通、坐标不丢，但产品没真的换 —— 目标型号的选择机制还没找对。**上一节「28 个坐标逐一相同，说明替换没有丢灯位」这句话在当前实现下是恒真的（因为什么都没换），不能当作替换有效的证据。**
+  - **发现的可观测通道（下一轮直接用）**：灯具目录每个 ListItem 带一个纯数字 Text 子节点＝该型号在工程里的**使用数量**（基线 NVC 16 + OPPLE 12 = 28）。这是不解包 .evo 就能验证「换没换」的硬指标，比坐标比对更能判定替换是否生效。
+  - **另一个必须记住的事实｜STF 载不动灯具**：`stf.py:361-369`、`KANBAN.md:87-88`、`reference-dialux-ecosystem.md:80` 三处独立记录「evo 14.0 导入 STF 后 `LuminaireElement=0`，灯具段被忽略」；本轮在 208 副本上导入 16 灯 STF，字节数 4,599,644 → 4,599,644、灯数 28 → 28，**零变化**，与此一致。所以「STF 几何占位 → 替换配光」这条产品链**在 evo 上不成立**；DIALux 侧也没有 IFC 实现（dc 全仓 grep 无）。这是「灯数由图纸决定」要接产品链时绕不开的架构缺口。
+  - **208 灯位的真实来源**：`D:/光枢/02_真机与DIALux/DIALux重建资产_20260910/align_luminaires.py` 不是逐灯落位，而是**把 `ArrangementFromSpace` 生成的两个正交阵列，按图纸各类灯的包围盒拟合**（point 4×4、linear 3×4，改 `FieldArrangementRepresentationData` 的宽高与角点）。208 图纸恰好是完美规则网格（点式 x=4 列、线形 x=3 列，y 都 4 行），所以「拟合阵列」的结果与图纸坐标逐位相同；**换一张非规则排布的图（如围桌成环）就不成立**。
+  - **P2 收口（已提交，平台仓 `11a8a82`）**：
+    - `record_real_results` 增 `evo_path`，登记 `dialux_evo`（source=`dialux_project`）；`deliver` 前校验「工程与报表都非 stale」，防旧工程配新报表。
+    - stale 触发面纳入 `dialux_project`：换灯/换输入后最终工程一并失效。
+    - `report_assembler` 识别预测包（`value_source=estimated` / `kind=algorithm_prediction` / 房间级标记）：表头改「预估值」并加免责段，结论行不再声称「均来自 DIALux 导出」。
+    - 注册 `workflow.record_real` / `workflow.deliver`（此前 8 条 workflow 动作里没有实算与交付，命令表够不到）。
+  - **P2 收口（已提交，壳仓 `46daa6e`）**：新增 `POST /api/workflows/<run_id>/confirm`（人工确认路径走严格语义，`allow_existing` 只留给自动流水线）；`tests/test_api_run_confirm.py` 起真实后端验证 `/api/run` 的 `confirmation_mode=auto` 与「未经人工核对」文案。**竞态本身放在平台层 `tests/test_workflow.py` 确定性覆盖**（HTTP 层算法步抢 GIL，请求会超时，不适合复现窄窗口）。
+  - **验证（本轮实测）**：平台全量**连跑三遍 652 passed / 11 skipped**（每遍约 66s）；ruff `All checks passed`；dc 全量 **359 passed / 3 skipped**、ruff 全过、PS1 纯 ASCII 契约 27 passed；壳全量 **54 passed / 1 skipped**、py_compile 6 文件通过、ui.html 内联 script `node --check` 0 错误。
+  - **本轮未做/未验（明确列出）**：① 替换配光**产品级真机未跑**——空操作原因未定位，需再一轮探针（重点怀疑「当前类型」的来源不是目录选中项）；② `Scope=selected` 的自动选对象仍未实现；③ 208 双灯型（16 NVC + 12 OPPLE）逐类型编排未接产品链；④ `lamp_pick` 的 external 路径仍未接上「几何落位」（因 STF 载不动灯具）；⑤ 原始 208 `.evo` 全程未动（所有探针都在 `D:/tmp/probe_stf/` 的副本上）；⑥ 未合 main、未推远端。
