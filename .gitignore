@@ -8,6 +8,9 @@ standalone/work/
 # 开发态业务根就在 standalone（core._writable_base），项目文件与任务记录会落这两处
 /standalone/projects/
 /standalone/jobs/
+# 工作流 manifest 里含本机绝对路径（D:\homework\...），不能进仓库
+/standalone/runs/
+/runs/
 # 验收脚本的产物（证据留本地，不入库；build/verify 下的验证脚本仍在库里）
 /build/persist_verify/
 /build/ui_verify/

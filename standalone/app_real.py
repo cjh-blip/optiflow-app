@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
-"""真机动作登记：`dialux.real.*` 五动作进平台同一张表。
+"""真机动作登记：`dialux.real.*` 六动作进平台同一张表。
 
 依赖方向：app → 平台 ✓（形态照 `app_commands`：壳启动时 import 本文件即完成登记；
-`app_tk` 与 `app.py` 两处都 import，`--self-check` 动作数 14 → 19）。
+`app_tk` 与 `app.py` 两处都 import，`--self-check` 动作数 14 → 20）。
 
     dialux.real.import_stf       ← dc uia.driver.run_import（建壳导入＋保存 .evo）
     dialux.real.place_luminaires ← dc uia.luminaire.place_luminaires（IES 导入＋自动排布）
+    dialux.real.replace_luminaires ← dc uia.luminaire.replace_luminaires（保留坐标/数量换配光）
     dialux.real.place_furniture  ← dc uia.furniture.place_furniture（IR 家具记录）
     dialux.real.ugr              ← dc uia.ugr.measure_ugr（点坐标空＝复用工程计算点）
     dialux.real.export_report    ← dc uia.report.export_report ＋ 离线段 extract_text_layer
@@ -196,6 +197,22 @@ def _cmd_place_luminaires(*, ies: str, prototype_name: Optional[str] = None,
                                     "count_x": count_x, "count_y": count_y}}}
 
 
+def _cmd_replace_luminaires(*, ies: str, source_prototype: str,
+                            prototype_name: Optional[str] = None,
+                            scope: str = "all") -> Dict[str, Any]:
+    rec = _run("replace_luminaires", {
+        "ies": ies, "source_prototype": source_prototype,
+        "prototype_name": prototype_name, "scope": scope})
+    d = rec.get("data") or {}
+    return {"steps": d.get("steps"), "ies": d.get("ies"),
+            "scope": d.get("scope"),
+            "state": {"steps": d.get("steps"), "scope": d.get("scope")},
+            "evidence": {"inputs": {"ies": ies,
+                                    "source_prototype": source_prototype,
+                                    "prototype_name": prototype_name,
+                                    "scope": scope}}}
+
+
 def _cmd_place_furniture(*, furniture: Any) -> Dict[str, Any]:
     if not isinstance(furniture, dict):
         raise RuntimeError("furniture 必须是 IR 家具记录对象（含 id/bbox/height_m）")
@@ -248,6 +265,17 @@ _reg(Command(
         Param("prototype_name", "str", required=False, help="CatalogListBox 原型名（空＝从文件名推导）"),
         Param("count_x", "int", required=False, help="排布列数（空＝DIALux 按空间自动）"),
         Param("count_y", "int", required=False, help="排布行数（空＝DIALux 按空间自动）"),
+    ),
+))
+_reg(Command(
+    id="dialux.real.replace_luminaires", handler=_cmd_replace_luminaires, group="dialux.real",
+    description="真机：保留已有灯位的坐标/朝向/数量，只替换成新 IES/LDT；按类型或当前选择",
+    returns="{steps, ies, scope, state, evidence}",
+    params=(
+        Param("ies", "path", help="新灯具 IES/LDT/GLDF 文件绝对路径"),
+        Param("source_prototype", "str", help="要替换的旧型号名（scope=all 必填）"),
+        Param("prototype_name", "str", required=False, help="CatalogListBox 新型号名（空＝从文件名推导）"),
+        Param("scope", "str", required=False, help="all（该类型全部）或 selected（当前选中，缺省 all）"),
     ),
 ))
 _reg(Command(

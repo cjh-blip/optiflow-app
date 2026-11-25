@@ -133,12 +133,12 @@ def app_real_mod():
     return mod
 
 
-def test_five_real_actions_registered(app_real_mod) -> None:
+def test_six_real_actions_registered(app_real_mod) -> None:
     from optiflow.commands import list_commands
     ids = {c["id"] for c in list_commands()}
     for hid in ("dialux.real.import_stf", "dialux.real.place_luminaires",
-                "dialux.real.place_furniture", "dialux.real.ugr",
-                "dialux.real.export_report"):
+                "dialux.real.replace_luminaires", "dialux.real.place_furniture",
+                "dialux.real.ugr", "dialux.real.export_report"):
         assert hid in ids, hid
 
 
@@ -149,6 +149,8 @@ def test_non_windows_guard_is_human(app_real_mod) -> None:
     cases = [
         ("dialux.real.import_stf", {"stf": "/tmp/x.stf"}),
         ("dialux.real.place_luminaires", {"ies": "/tmp/x.ies"}),
+        ("dialux.real.replace_luminaires", {"ies": "/tmp/x.ies",
+                                             "source_prototype": "OLD"}),
         ("dialux.real.place_furniture", {"furniture": {"id": "t", "bbox": [0, 0, 1, 1],
                                                         "height_m": 0.5}}),
         ("dialux.real.ugr", {}),

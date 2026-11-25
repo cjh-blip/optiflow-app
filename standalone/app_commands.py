@@ -194,8 +194,8 @@ _reg(Command(
 ))
 _reg(Command(
     id="lamp.pick", handler=_cmd_lamp_pick, group="lamp",
-    description="按房间面积与目标照度粗估灯具数量（灯库必带 IES；只给起点，不替代 DIALux 计算）",
-    returns="{ok, luminaires[{room_id, sku, flux, ugr, ies_path, count}], library}",
+    description="选灯：图纸有灯位时按图纸定盏数（external）；无图纸才按面积 fallback（algorithm）；灯库必带 IES",
+    returns="{ok, luminaires[{room_id, sku, flux, ugr, ies_path, count, layout_source, count_source, placements?}], library}",
     params=(
         Param("ir", "path", help="IR JSON 绝对路径"),
         Param("criteria", "json", required=False,
@@ -204,7 +204,7 @@ _reg(Command(
 ))
 _reg(Command(
     id="lamp.send", handler=_cmd_lamp_send, group="lamp",
-    description="把选灯结果逐个 IES 送进本机 DIALux（只调 dialux.real.place_luminaires）",
+    description="把算法建议灯位送进本机 DIALux；图纸灯位（external）拒绝自动排布，改走 STF + 替换配光",
     returns="{ok, results[{ies, ok, receipt}]}",
     params=(
         Param("lum_pick", "path", help="lamp.pick 输出 JSON 绝对路径"),

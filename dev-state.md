@@ -623,3 +623,22 @@
     4. **产物**：每轮留 `.evo` 原件只读、报告 PDF、`calibration_<date>.json`（输入哈希、三项指标、对比、异常）；不在本轮生成。
   - **排期候选**：真机链路（10-05 已通过一次） → IES 积分；均需 cjh 授权。UF 查表仍是过渡方案，目标态 IES 积分。
   - **验证**：平台 `2b9e207`；`ruff` 全过；全量 **635 passed, 11 skipped in 82.83s**；默认样例 `run-6ca37b2c25` 四条全绿。
+
+- **▶ 2026-11-25 Workbuddy 复核 P0/P1 修复（本轮）**：
+  - **P0-1 自动确认**：`/api/run` 的确认写入 `confirmation_mode="auto"` + `note="自动确认，未经人工核对"`；`WorkflowService.confirm(..., allow_existing=True)` 只给自动线程用，用户先手工确认时复用那份快照、不覆盖也不 fail。报告包顶层新增 `confirmation{mode,human_reviewed,note}`；界面 `_run_snapshot` 在 auto 时把「（自动确认，未经人工核对）」带到 message，并回传 `confirmation_mode`。
+  - **P0-2 界面失败态**：`ui.html` 的 `btn-start` 失败分支已补 `return`，状态落 `RUN.phase='failed'`、清 `RUN.job`，不再继续读 `r.job_id` / 轮询 `/api/job/undefined`。新增 `standalone/tests/test_ui_start_contract.py` 两条静态回归。
+  - **P0-3 500 lx 补灯守卫**：新增独立用例 `test_208_500lx_3000lm_top_up_guard_is_independent_of_default`，固定 208 的 17 点轮廓、目标 500、3000 lm，守住补灯 top-up，不跟随默认目标 300 变化。
+  - **P1-4 stale 拦下游**：`RunManifest.advance(INPUTS_READY)` 与 `record_real_results()` 都检查 `selection_stale`，过期选灯不能配新实测；`_require_real_evidence()` 也先拦 stale，再认 dialux_report。新增 `test_stale_selection_blocks_inputs_ready_and_real_results`。
+  - **P1-5 runs 入仓风险**：`.gitignore` 补 `/standalone/runs/`。工作区当前没有 `run-6ca37b2c25` 目录（已不存在，无需删）。
+  - **P1-6 层高不猜**：`ParseConfig.default_ceil_h` 默认改 `None`；`standalone/tools/parse_config.json` 改 `null`；壳侧 `_resolve_ceil()` 只认显式值或样本元数据，`/api/parse|overlay|inputs|all|run` 缺层高一律 400「缺少净高…」；旧 `2.8` 兜底已从这些入口移除。
+  - **P2 待办（本轮不做）**：`record_real_results` 加 `evo_path` 与 PDF 同源登记；`report_assembler.py:393` 表头「实测值」加 `value_source` 校验；`record_real_results/deliver` 进 `commands.py`；`/api/run → workflow` 接口级测试（自动确认线程零覆盖）；`reap_interrupted` 的 pid 复用边界（job_store 仍旧口径）。
+  - **验证**：平台全量 **642 passed, 11 skipped**（本轮一次跑），ruff 全过；壳侧 `py_compile`、`node --check`（抽取 script）、`test_lamp_pick` 5 条、`test_real_stream` 注册与守卫、`test_ui_start_contract` 2 条全过。
+
+- **▶ 2026-11-25 新 P0：灯数由图纸决定（优先于上节）**：
+  - **问题定性**：`lamp_pick.py:101` 的 `count = ceil(area*target/flux)` 把「选灯」做成了建筑布灯；`:146` 的 `send` 只传 IES，DIALux `ArrangementFromSpace` 按面积自动排布。10-29「选 4 落 12」不是 DIALux 算错，是输入不是图纸方案。
+  - **lamp_pick 已改**：`spaces[].luminaires[]` 有坐标时 `count=len(图纸灯位)`、`layout_source="external"`、`count_source="drawing"`，并带出 `placements`；无图纸才 `ceil(area*target/flux)`，标 `layout_source="algorithm"`、`count_source="area_fallback"`。208 真图实测 **28 盏 / external / 28 placements**（旧面积法不是这个数）。`send` 对 external 明确拒绝自动排布，指向 STF + 替换配光。
+  - **backcalc 已改**：N 是固定输入；`per_lamp.flux_lm`/`flux_lm_min` 是达标所需单灯光通下限；`count_fixed` 明确标出；目标 300→500 时同一 N 不变，只抬高单灯下限。`plan.select_luminaire` 同样要求 count，不再用面积反算 N。测试：`test_fixed_count_does_not_change_with_target`、`test_fixed_count_keeps_n_and_only_moves_per_lamp_flux`。
+  - **dc replace 已加**：`src/executor/uia/luminaire.ps1` 增 `-Mode replace`、`-Scope all|selected`、`-SourcePrototype`；流程为导入新 IES → 选旧类型 → `aid_StartChangePrototypeAll/Selected` → 选新原型 → `ExecutePrototypeChange` → 保存，不调 `ArrangementFromSpace`。Python `replace_luminaires()` 与 `scripts/real_action.py` 第六动作、`dialux.real.replace_luminaires` 已登记。
+  - **UIA 探针（真机只读/副本，非产品动作）**：副本 `D:\tmp\dialux_probe\208_probe.evo`（原始 208 未动）；UIA 实测 `aid_StartChangePrototypeSelected`、`aid_StartChangePrototypeAll` 均有 InvokePattern；`aid_StartChangePrototypeAll` 可打开 `ToolPartChangePrototypes`，`ExecutePrototypeChange` 初始 disabled、选新原型后 enabled。执行「更换该类型所有灯具」后 Undo 变 enabled、工程产生未保存改动；保存后解析 ProjectData.dat：**28 个 LuminaireElement、28 个坐标逐一相同**（x/y 网格值全等），说明替换没有丢灯位/数量。`Scope=all` 的源类型由 `SourcePrototype` 指定，`selected` 需先在 DIALux 选中（当前未做自动选择）。
+  - **未验**：新 `replace_luminaires` 尚未在本轮真实工程上跑（探针是手工 UIA 等价流程）；`Scope=selected` 的自动选对象未实现；208 混合灯型（16 NVC + 12 OPPLE）仍是一次选一个型号，逐类型替换需上层编排；真机动作未在本轮跑。
+  - **验证**：dc `test_real_action.py` 7 passed、全量 **358 passed, 3 skipped**；壳 `test_lamp_pick.py` 5 passed；平台 `test_light_selection/test_luminaire_selection` 19 passed；PS 语法检查通过，ruff 全过。
