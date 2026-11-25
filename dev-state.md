@@ -498,7 +498,7 @@
     1. `engine.py:393` 的 406.7 是 2026-11-03 补灯前的旧测法（层高 4.0、UF 0.6365、目标 500、名义 32/实布 26），已被 `1c7c2cc` 的补灯修掉；注释已标明历史值。
     2. `tests/test_project_resume.py:23` 的 406.7 是 **11.9×8.78 简化矩形、层高 4.0、目标 400** 的通过值；不是 208 真图（17 点、层高 2.8）的默认值。该测试只为钉「两步流水线归档两个版本」，用 500 会让 plan 步失败、版本数钉不住；注释已改写。
     3. `test_rectangular_room_needs_no_supplement` 只断言 6×6 规整矩形（目标 300）不补灯；208 是 17 点轮廓，目标 500 会补灯（名义 28/实布 24 → 2 轮）。两者不矛盾，但不能拿矩形测试替 208 结论。
-  - **未达标项**：U0 0.501 < 0.60（需要更宽配光，不是加灯能解）；LPD 按 30 W 假设是 8.91 > 8.0，按真实 36 W 是 10.69，更不合规。这两项不是补灯缺陷，不能为了绿标去动系数。
+  - **未达标项（历史口径）**：U0 0.501 < 0.60；当时写「需要更宽配光」，该归因已被 2026-11-25 的 36 盏 OPPLE 单例校准撤回：先查布点/网格，配光待 IES。LPD 按 30 W 假设是 8.91 > 8.0，按真实 36 W 是 10.69，更不合规。
   - **对本轮的含义**：406.7 可以从「默认必失败」的叙事里退役；当前默认结果在照度上达标，但 U0/LPD 仍失败。`report_package` 的 `actual_lux` 已收口为 `estimated_lux`，避免把预估值当实测。
   - **路径勘误**：《真机端到端_选灯送灯闭环_实测记录_20261029.md》在 `D:\homework\optiflow-app\docs\`，不在平台仓 `docs\`；计划里两处路径写错，别去核心仓找空。
   - **已知边界（manifest）**：`reap_interrupted` 已加「started_at 早于本进程启动时刻」判断，覆盖 Windows pid 复用；拿不到进程启动时刻时退回只看 pid。`job_store.py` 仍是旧口径（只看 pid），它的边界没动。
@@ -554,5 +554,13 @@
   - `SelectionSnapshot` 新增 `layout_source: "algorithm" | "external"` 与 `placements[]`；`SelectionPlacement` 字段：`x / y / z / rotation[3] / sku / name`。`validate_layout()` 钉住：external 必须有 placements，数量必须等于 items 总盏数，rotation 必须 3 个数；algorithm 不许夹带 placements。默认 `algorithm` 的语义名改为“算法建议灯位”，external 是“外部给定灯位”，可覆盖建议。
   - 新增 `src/optiflow/given_layout.py`：`fixtures_from_selection()` 把 placements 转成 `TaskSpec.fixtures`；`evaluate_given_layout()` 用同一套逐点法算 U0/E/LPD，无随机项，同一输入两遍结果逐字段相等。
   - STF 通路：`task_to_dialux_ir()` 保留 rotation，`stf._luminaire_lines()` 写 `LumN.Pos` 和 `LumN.Rot`；灯具坐标用 6 位精度，避免被房间顶点的 3 位精度抹掉。测试 `tests/test_given_layout.py` 用 30 个给定灯位验证 STF 30/30 坐标逐位一致、rotation 保留、评估两遍相同。
-  - 208 图纸探针：`灯具图.dxf` 有 **30 个 CIRCLE 实体**，但只有 **16 个唯一圆心**；30 个实体（含 14 个共点）作为给定灯位，STF 写出 30/30、坐标全等，`evaluate_given_layout` 两遍一致（U0 0.3288 / LPD 9.215）。这不是 30 盏独立灯，物理上应按去重后的 16 点 + `aligned_luminaire_coordinates.json` 的 12 线 = 28 个唯一位置。若 cjh 要的是 30 个**互不重复**的坐标，需要另给清单；本轮不拿重复点冒充实灯。
+  - 208 图纸探针：`灯具图.dxf` 有 **30 个 CIRCLE 实体**，但只有 **16 个唯一圆心**；30 个实体共 **22 对**重复点（30−16=14 个多余实体），`validate_layout()` 已拒绝按 30 盏布灯。去重后 16 点可以进 STF（16/16 坐标逐位一致、rotation 保留），在 4.0 m / 300 lx / 3000 lm / MF 0.80 下 **U0 0.4982、E 250.3 lx、LPD 4.915**，两遍一致。16 点 + `aligned_luminaire_coordinates.json` 的 12 条线 = 28 个实际唯一位置。
   - **边界**：本轮只铺数据结构和 STF 直通，不改 `lighting_plan` 流水线默认走算法建议灯位；真机落灯/DIALux 验证未做。
+
+- **▶ 2026-11-25 U₀ 口径校准 + 给定灯位重复检测（Hanako）**：
+  - **校准样本（单例，不是修正系数）**：DIALux 演示房 9.57 × 12.97 × 3.0 m，36 盏 OPPLE 面板灯（3500 lm / 30 W），工作面 0.85 m，维护系数 0.80；坐标取自 `dialux-d90a5afe.stf`，与 DIALux 实算 714 lx / U0 0.68 同坐标、同工作面。算法 `evaluate_given_layout` 结果：**U0 0.6836**，E 603.9 lx（E 未同构，不用它做校准），LPD 10.15；U0 偏差 **算法 − DIALux = +0.0036**。结论：算法在这个样本上没有系统性压低 U0，不能把 U0 低一律归因于「算法偏保守」；单例也不能外推到 208 的 17 点异形房。补充交叉核对：208 同坐标 28 灯位（工作面 0.75）DIALux 实算 U0 0.38，算法 0.4403，偏差 **+0.0603**，算法仍高于 DIALux；U0 是比值，不随光通量变。
+  - **报告口径**：`LayoutPlan.assumptions` 与每个 `RoomPlan.metric_status["uniformity_u0_calibration"]` 都带这条单例校准；U0 warning/shortfall 统一写「**算法口径下不达标**」，并明说「不能据此判定设计不达标」，配光归因仍等实测 IES。旧的「真实 U0 只会比它更高 / 偏保守」假设已删除。
+  - **给定灯位重复点**：`SelectionSnapshot.validate_layout()` 对 `layout_source=external` 增加平面重复点检查，阈值 **0.05 m**（`DUPLICATE_POSITION_TOLERANCE_M`）；小于阈值直接 `ValueError`，列出重复坐标对；`fixtures_from_selection()` 也先走同一校验，不能绕过。
+  - **208 图纸唯一坐标**：`灯具图.dxf` 有 **30 个 CIRCLE 实体、16 个唯一圆心**；30 个实体共 **22 对**重复点（30−16=14 个多余实体）。按 30 个实体提交现在会被拒；去重后 16 点可进 STF（16/16 坐标逐位一致），4.0 m / 300 lx / 3000 lm / MF 0.80 下 **U0 0.4982、E 250.3 lx、LPD 4.915**，两遍一致。16 点 + `aligned_luminaire_coordinates.json` 的 12 条线 = 28 个实际唯一位置；要 30 个互不重复坐标仍需另给清单。
+  - **层高当前口径（必须沿用）**：208 取 **4.0 m**，来源是 DIALux 工程 `208_rebuilt_trial.evo`（#738 Height=4.0）＋ `208会议室_4m_三维模型_建模说明.md`＋`交付说明.md`，属于「**工程记录值、实测未验证**」；`ParseConfig.default_ceil_h` 仍是 2.8，是否改 4.0 另行决定，但 208 不得再用 2.8 计算。两套 `sample.json` 的 `ceiling_height_verified=false` 与此口径一致。
+- **Git/验证（本轮）**：平台 `0e47b64`（U0 单例校准 + 重复灯位 0.05 m 拒绝 + 校准测试/契约）、`c1c83a6`（208 28 灯同位交叉核对）、`3fb673c`（assumptions 同步交叉核对）；`ruff check src tests scripts` 全过；全量 pytest **633 passed, 11 skipped in 71.81s**。壳侧本轮只改 `dev-state.md`；`design.md` / `standalone/ui.html` 仍保持别人的未提交改动，目标 300 的两行仍在工作树，未混入 shell 提交。
