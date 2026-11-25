@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-"""选灯与送灯编排：面积 × 目标照度 ÷ 单灯光通 估数量，送灯只走既有 real.* 链。
+"""选灯与送灯编排：图纸灯位优先，没图纸才做面积 fallback。
 
-钉四件事：① 推荐灯具必带存在的 ies_path；② 数量估算可复算（12 m² × 300 lx ÷ 3600 lm = 1）；
-③ 送灯只调 `dialux.real.place_luminaires`，不新写驱动；④ 灯库缺失给人话。
+钉五件事：① 推荐灯具必带存在的 ies_path；② 无图纸时数量可复算
+（12 m² × 300 lx ÷ 3600 lm = 1）；③ 有图纸灯位时 N 取 IR 数量，
+不参与面积反算，且目标照度变化不改 N；④ 图纸灯位不能走自动排布；
+⑤ 灯库缺失给人话。
 """
 from __future__ import annotations
 
@@ -50,6 +52,55 @@ def test_pick_without_library_gives_human_error(lamp_pick, monkeypatch, tmp_path
     out = lamp_pick.pick(ir_path=str(SAMPLE_IR), criteria={"E_avg": 300})
     assert out["ok"] is False
     assert "灯库" in out["error"]
+
+
+def test_pick_external_layout_uses_drawing_count(lamp_pick, env, tmp_path):
+    """图纸有灯位时 N 直接取 IR，不用面积反算；目标照度只影响选型判据。"""
+    ir = {
+        "storeys": [{"spaces": [{
+            "id": "R1", "name": "R1",
+            "polygon": [[0, 0], [3, 0], [3, 4], [0, 4]],
+            "luminaires": [
+                {"kind": "point", "x": 0.5, "y": 0.5, "z": 2.8},
+                {"kind": "point", "x": 2.5, "y": 0.5, "z": 2.8},
+                {"kind": "point", "x": 0.5, "y": 3.5, "z": 2.8},
+                {"kind": "point", "x": 2.5, "y": 3.5, "z": 2.8},
+                {"kind": "linear", "x": 1.5, "y": 2.0, "z": 2.8},
+            ],
+        }]}],
+    }
+    ir_path = tmp_path / "given_ir.json"
+    ir_path.write_text(json.dumps(ir), encoding="utf-8")
+
+    low = lamp_pick.pick(ir_path=str(ir_path), criteria={"E_avg": 300})
+    high = lamp_pick.pick(ir_path=str(ir_path), criteria={"E_avg": 500})
+    assert low["ok"] and high["ok"]
+    a, b = low["luminaires"][0], high["luminaires"][0]
+    assert a["count"] == 5 and b["count"] == 5
+    assert a["layout_source"] == "external"
+    assert a["count_source"] == "drawing"
+    assert len(a["placements"]) == 5
+    assert a["placements"][0]["x"] == 0.5
+
+
+def test_send_refuses_external_layout(lamp_pick, env, tmp_path):
+    """图纸灯位不能送进 DIALux 自动排布，否则坐标和数量都会丢。"""
+    ir = {
+        "storeys": [{"spaces": [{
+            "id": "R1", "name": "R1",
+            "polygon": [[0, 0], [3, 0], [3, 4], [0, 4]],
+            "luminaires": [{"kind": "point", "x": 1.0, "y": 1.0, "z": 2.8}],
+        }]}],
+    }
+    ir_path = tmp_path / "given_ir.json"
+    ir_path.write_text(json.dumps(ir), encoding="utf-8")
+    picked = lamp_pick.pick(ir_path=str(ir_path), criteria={"E_avg": 300})
+    pick_path = tmp_path / "pick.json"
+    pick_path.write_text(json.dumps(picked, ensure_ascii=False), encoding="utf-8")
+
+    out = lamp_pick.send(str(pick_path))
+    assert out["ok"] is False
+    assert "自动排布" in out["error"]
 
 
 def test_send_uses_real_chain(lamp_pick, env, monkeypatch, tmp_path):

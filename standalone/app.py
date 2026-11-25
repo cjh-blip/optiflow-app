@@ -163,9 +163,16 @@ def _workflow():
 
 
 def _run_parse_config(ceil_h: float | None) -> dict:
-    """工作流解析用的 ParseConfig：沿用壳的 parse_config，只把层高改成显式值。"""
+    """工作流解析用的 ParseConfig：只写调用方显式给的层高。
+
+    不再用 2.8 兜底：没有样本元数据、用户也没填时，入口应当拒绝，
+    而不是把一个看不见的假设写进 IR。
+    """
     cfg = json.loads(core.CONFIG.read_text(encoding="utf-8"))
-    cfg["default_ceil_h"] = float(ceil_h or 2.8)
+    if ceil_h is None:
+        cfg.pop("default_ceil_h", None)
+    else:
+        cfg["default_ceil_h"] = float(ceil_h)
     return cfg
 
 
@@ -191,6 +198,20 @@ def _sample_ceiling_height(dxf: str) -> float | None:
         return float(value) if value is not None else None
     except (TypeError, ValueError):
         return None
+
+
+def _resolve_ceil(b: dict) -> float | None:
+    """净高只认显式输入或样本元数据，不再用 2.8 之类的隐藏默认值。"""
+    raw = b.get("ceil_h")
+    if raw not in (None, ""):
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            return None
+    return _sample_ceiling_height(str(b.get("dxf") or ""))
+
+
+MISSING_CEIL_ERROR = "缺少净高：该图纸没有样本元数据，请在界面填写净高后再跑"
 
 
 def _run_pipeline_after_parse(run_id: str, *, flux: float, target_lux: float,
@@ -221,15 +242,33 @@ def _run_pipeline_after_parse(run_id: str, *, flux: float, target_lux: float,
             wf.fail(run_id, "解析完整性检查未全过：" + "、".join(str(x) for x in bad))
             return
         ir_path = wf.artifact_path(run_id, "ir")
-        task = _task_from_ir(str(ir_path), flux=flux, target_lux=target_lux,
-                             room_type=room_type or None)
-        wf.confirm(run_id, {
+
+        # 自动确认必须显式留痕。用户如果先一步手工确认，不能让这里再抛
+        # 「已确认过」把整条运行打成败；确认内容以先落盘的那份为准。
+        confirm_payload = {
             "source": "api/run",
             "dxf": (snap.get("input") or {}).get("path"),
             "room_type": room_type,
             "flux": flux,
             "target_lux": target_lux,
-        })
+            "confirmation_mode": "auto",
+            "note": "自动确认，未经人工核对",
+        }
+        current = wf.status(run_id)
+        if current["stage"] == "parsed":
+            # allow_existing：如果用户刚好先手工确认，复用那份，不覆盖也不报错。
+            wf.confirm(run_id, confirm_payload, allow_existing=True)
+        elif current["stage"] != "confirmed":
+            raise ValueError(
+                f"运行停在 {current['stage']}，不能起流水线（需要 parsed/confirmed）")
+        confirmed = dict((wf.status(run_id).get("confirmations") or {}))
+        task = _task_from_ir(
+            str(ir_path),
+            flux=float(confirmed.get("flux", flux)),
+            target_lux=float(confirmed.get("target_lux", target_lux)),
+            room_type=str(confirmed.get("room_type", room_type) or "") or None)
+        task.extra["confirmation_mode"] = str(
+            confirmed.get("confirmation_mode") or "manual")
         job_id = _platform().submit("lighting_plan", task)
         wf.attach_job(run_id, job_id)
     except Exception as exc:  # noqa: BLE001 - 后台线程失败要写回清单
@@ -269,6 +308,10 @@ def _run_snapshot(run_id: str) -> dict:
             js["run_id"] = run_id
             js["manifest_stage"] = manifest.get("stage")
             js["manifest"] = manifest
+            mode = ((manifest.get("confirmations") or {}).get("confirmation_mode"))
+            js["confirmation_mode"] = mode
+            if mode == "auto" and js.get("message") and not js.get("error"):
+                js["message"] = f"{js['message']}（自动确认，未经人工核对）"
             return js
         except KeyError:
             pass
@@ -287,12 +330,17 @@ def _run_snapshot(run_id: str) -> dict:
         or manifest.get("message")
         or stage
     )
+    confirmation_mode = ((manifest.get("confirmations") or {})
+                         .get("confirmation_mode"))
+    if confirmation_mode == "auto" and not manifest.get("error"):
+        message = f"{message}（自动确认，未经人工核对）"
     return {
         "run_id": run_id,
         "status": status,
         "stage": stage,
         "percent": 5.0 if stage in ("parsed", "confirmed") else 0.0,
         "message": message,
+        "confirmation_mode": confirmation_mode,
         "error": manifest.get("error"),
         "steps": [],
         "artifacts": manifest.get("artifacts") or [],
@@ -451,10 +499,13 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         try:
             if self.path == "/api/parse":
+                ceil_h = _resolve_ceil(b)
+                if ceil_h is None:
+                    return self._json({"ok": False, "error": MISSING_CEIL_ERROR}, 400)
                 try:
                     p = _registry_call("dialux.parse", {
                         "dxf": b.get("dxf", ""), "out": str(WORK / "ir.json"),
-                        "dxf_lum": b.get("dxf_lum"), "ceil_h": b.get("ceil_h") or 2.8})
+                        "dxf_lum": b.get("dxf_lum"), "ceil_h": ceil_h})
                 except Exception as e:
                     return self._json({"ok": False, "error": str(e)[-500:]})
                 s = dict(p["summary"])                       # 摘要平铺回顶层（ui 读法不变），回执随行
@@ -464,7 +515,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(s)
 
             if self.path == "/api/overlay":
-                p = core.run_parser(b.get("dxf", ""), b.get("dxf_lum"), WORK / "ir.json", b.get("ceil_h") or 2.8)
+                ceil_h = _resolve_ceil(b)
+                if ceil_h is None:
+                    return self._json({"ok": False, "error": MISSING_CEIL_ERROR}, 400)
+                p = core.run_parser(b.get("dxf", ""), b.get("dxf_lum"), WORK / "ir.json", ceil_h)
                 if not p["ok"]:
                     return self._json({"ok": False, "error": p["error"]})
                 ov = core.make_overlay(b.get("dxf", ""), p["ir_path"], WORK / "overlay.svg", b.get("dxf_lum"))
@@ -477,10 +531,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(ov)
 
             if self.path == "/api/inputs":
+                ceil_h = _resolve_ceil(b)
+                if ceil_h is None:
+                    return self._json({"ok": False, "error": MISSING_CEIL_ERROR}, 400)
                 try:
                     p = _registry_call("dialux.parse", {
                         "dxf": b.get("dxf", ""), "out": str(WORK / "ir.json"),
-                        "dxf_lum": b.get("dxf_lum"), "ceil_h": b.get("ceil_h") or 2.8})
+                        "dxf_lum": b.get("dxf_lum"), "ceil_h": ceil_h})
                     r = _registry_call("dialux.inputs", {"ir": p["ir_path"], "out_dir": str(WORK)})
                 except Exception as e:
                     return self._json({"ok": False, "error": str(e)[-500:]})
@@ -500,14 +557,19 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/all":
                 if not b.get("dxf"):
                     return self._json({"ok": False, "error": "缺少 dxf 路径"}, 400)
+                ceil_h = _resolve_ceil(b)
+                if ceil_h is None:
+                    return self._json({"ok": False, "error": MISSING_CEIL_ERROR}, 400)
                 return self._json(core.run_all(b["dxf"], b.get("dxf_lum"), b.get("pdf"), WORK,
-                                               b.get("ceil_h") or 2.8, steps=_registry_steps()))
+                                               ceil_h, steps=_registry_steps()))
 
             if self.path == "/api/run":                         # 起一条真流水线：解析先异步跑，立刻返回 run_id
                 if not b.get("dxf"):
                     return self._json({"ok": False, "error": "缺少 dxf 路径"}, 400)
                 try:
-                    ceil_h = b.get("ceil_h") or _sample_ceiling_height(b["dxf"])
+                    ceil_h = _resolve_ceil(b)
+                    if ceil_h is None:
+                        return self._json({"ok": False, "error": MISSING_CEIL_ERROR}, 400)
                     cfg = _run_parse_config(ceil_h)
                     run_id = _workflow().start_parse("default", b["dxf"], config=cfg)
                 except Exception as e:                      # 入口校验失败当场说清楚

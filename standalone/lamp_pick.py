@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
-"""选灯与送灯编排：按面积与目标照度估数量，送灯复用既有 `dialux.real.*` 链。
+"""选灯与送灯编排：有图纸灯位时按图纸定盏数，没有图纸才做面积粗估。
 
-为什么选灯只做「够不够亮」的粗估：真正均匀度与 UGR 要 DIALux 算，壳层提前把数量算死
-反而会误导。这里只给一个可复算的起点（面积 × 目标照度 ÷ 单灯光通，向上取整），
-并把选型理由（光效、UGR）与 IES 路径一起交出去，由人复核后再送真机。
+产品口径（2026-11-25 定）：
+- **图纸灯位优先**：`spaces[].luminaires[]` 里有的灯位，N 直接取图纸数量，
+  `layout_source="external"`；这一步不再用面积反算。
+- **没有图纸灯位才走 fallback**：N = ceil(面积 × 目标照度 ÷ 单灯光通)，
+  结果里必须标 `layout_source="algorithm"`，说明这是建议灯位。
+- 送灯：图纸灯位不能走 DIALux 的自动排布（那会把坐标丢掉）；
+  应走 STF 几何占位 + 替换配光，未接通前 `send` 会明确拒绝。
 
 灯库是外部数据（与平台 `lamp_library` 同一份 schema），路径链：
 `criteria["lamp_lib"]` > 环境变量 `GUANGSHU_LAMP_LIB` > `standalone/samples/lamp_lib.json`。
@@ -55,6 +59,22 @@ def _load_items(lib_path: Path) -> List[Dict[str, Any]]:
     return rows
 
 
+def _drawing_luminaires(room: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """IR 里的图纸灯位；N 由这份清单决定，不参与面积反算。"""
+    rows: List[Dict[str, Any]] = []
+    for raw in room.get("luminaires") or []:
+        if not isinstance(raw, dict):
+            continue
+        try:
+            x = float(raw["x"])
+            y = float(raw["y"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        rows.append({"kind": raw.get("kind"), "x": x, "y": y,
+                     "z": raw.get("z")})
+    return rows
+
+
 def pick(ir_path: str, criteria: Dict[str, Any]) -> Dict[str, Any]:
     """IR → 每个房间一条推荐（含数量、IES、选型理由）。"""
     ir_file = Path(ir_path)
@@ -98,8 +118,19 @@ def pick(ir_path: str, criteria: Dict[str, Any]) -> Dict[str, Any]:
     luminaires = []
     for room in rooms:
         area = _polygon_area(room["polygon"])
-        count = max(1, math.ceil(area * target / flux))
-        luminaires.append({
+        drawing = _drawing_luminaires(room)
+        if drawing:
+            # 图纸已经给出灯位：N 是输入，不是算法的输出。
+            count = len(drawing)
+            layout_source = "external"
+            count_source = "drawing"
+            count_basis = "IR spaces[].luminaires[]"
+        else:
+            count = max(1, math.ceil(area * target / flux))
+            layout_source = "algorithm"
+            count_source = "area_fallback"
+            count_basis = "ceil(area * target_lux / flux)"
+        item = {
             "room_id": room.get("id"),
             "room_name": room.get("name"),
             "room_area_m2": round(area, 3),
@@ -111,7 +142,14 @@ def pick(ir_path: str, criteria: Dict[str, Any]) -> Dict[str, Any]:
             "ugr": best.get("ugr"),
             "ies_path": best["ies_path"],
             "count": count,
-        })
+            "layout_source": layout_source,
+            "count_source": count_source,
+            "count_basis": count_basis,
+        }
+        if drawing:
+            # 下游替换配光按坐标逐一对应；先原样带出，不在选灯层重排。
+            item["placements"] = drawing
+        luminaires.append(item)
     return {"ok": True, "luminaires": luminaires,
             "library": {"path": str(lib_path), "picked": best.get("sku")}}
 
@@ -125,7 +163,11 @@ def _call_real(action: str, params: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def send(lum_pick_path: str) -> Dict[str, Any]:
-    """把选灯结果逐个 IES 送进本机 DIALux（每盏一个 IES 原型，排布交给 DIALux）。"""
+    """送灯（仅限算法建议灯位）：每盏一个 IES 原型，排布交给 DIALux。
+
+    图纸灯位（layout_source=external）不能走这条：自动排布会覆盖坐标与数量，
+    应走 STF 几何占位 + 替换配光；在替换动作接通前这里明确拒绝。
+    """
     src = Path(lum_pick_path)
     if not src.is_file():
         return {"ok": False, "error": f"选灯结果不存在：{src}"}
@@ -142,6 +184,12 @@ def send(lum_pick_path: str) -> Dict[str, Any]:
         ies = (item or {}).get("ies_path")
         if not ies or not Path(ies).is_file():
             return {"ok": False, "error": f"推荐项缺可用 IES：{(item or {}).get('name')}"}
+        if (item or {}).get("layout_source") == "external":
+            return {
+                "ok": False,
+                "error": ("图纸灯位已固定，不能走 DIALux 自动排布（会丢坐标）；"
+                          "请走 STF 几何占位 + 替换配光链路"),
+            }
         try:
             rec = _call_real(REAL_PLACE, {"ies": ies})
         except Exception as e:  # noqa: BLE001 - 壳层给人话
