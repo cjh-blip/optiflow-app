@@ -786,3 +786,26 @@
     判成功必须 **started（忙标签出现）** 与 **completed（日志出现 `Total duration was` 且读回 lx）同时成立**。
   - **【验证】**：dc 全量未跑（本轮只加文档与独立脚本，`ruff` 与 `py_compile` 均通过）；两次独立真机运行 `855 lx` 可重复。
   - **【尚未做】**：① **落灯 28 盏 + 计算 的完整链路**（现在只分别验证了"落灯对"与"计算能跑"，没合起来跑过一次）→ 这是产品核心，下一轮第一件事；② 之前 `real_action` 的真机调用都是沙箱内跑的，**需要用 `clean_launch.py` 重新验证一遍**；③ `0xC0000409` 子码仍未取（需 dump 能力），机制仍是推测。
+
+- **▶ 2026-11-26 14:00：落 28 盏 + DIALux 计算 完整闭环跑通（dc `6710f66`）**：
+  - **【结果】真机实测，一次跑完，无人工干预**：
+    ```
+    落灯      28/28，128 s（16 盏 NVC NPTLED351 + 12 盏 OPPLE LEDPanelRc）
+    文件核对  56 盏，evo_inspect ok=True，missing=0 extra=0
+    计算      started=True completed=True，8.915 s
+    照度      1713 lx
+    ```
+  - **【判据】基准 28 盏 = 856 lx**（`verification.json` 2026-09-10）→ **1713 / 856 = 2.0012**。灯数翻倍、照度精确翻倍。若我们落的灯被忽略，结果应仍≈856。**这是"落位真实参与 DIALux 光学计算"的最强证明**，也同时证明型号按类型分开生效（不是"一个型号盖 28 盏"）。
+  - **【这一步补上的空白】** 之前两半是分开验的：落位靠解包 `.evo` 核对坐标（28/28），计算靠 DIALux 自己 `ArrangementFromSpace` 排出来的 28 盏（855 lx）。**从没把"我们落的灯"交给 DIALux 算过**——而这正是产品的全部主张。
+  - **【修复的 bug｜dc】`place_luminaire_at.ps1` 窗口定位**：原来用 `MainWindowHandle` + `FindFirst(Children)`。WMI 启动时系统把 "main window" 判给一个 **76×35 的辅助窗口**，于是子孙控件永远找不到（`btn-missing`）。改为**枚举该 pid 的所有顶层 UIA 元素、取 BoundingRectangle 面积最大的**。同时新增 `-TargetPid`（Python 侧 `place_luminaires_at(target_pid=...)`），避免多实例时操作到别的工程上。
+  - **【新坑｜工程没加载完就开始落灯】** 第一次跑 `placed 0/0`、13 秒结束，看着像脚本坏了；**手动用同一 pid 调同一个脚本却 `STEP p1 ok`**。真因是工程还在加载：
+    ```
+    13:38:44  FillFromDirectoriesOnIdle finished   窗口已出现
+    13:38:49  Project: Loaded
+    13:38:52  Mode: LightingDesignMode
+    13:38:56  Update check beendet                 启动才真正完成
+    ```
+    窗口 12 秒就出现，4.6 MB 的工程**还要再加载 10 秒**；这十秒里工具栏尚未注册，落灯脚本在 `nav` 步就退出、**事件列表为空**（表现像"脚本没跑"，实际是"跑太早"）。**判据改为「日志里 `Project: Loaded` 与 `Update check beendet` 同时出现，再等 4 秒」**，已加入 `scripts/clean_launch.py` 的 `wait_project_loaded()`。
+  - **【另一个观察】** 落灯后 `CalculationButtonStart` 从 `en=False` 变 `en=True`，算完又变回 `False`。**这个状态本身就是一个"结果是新是旧"的可靠信号**，比读界面文字稳。
+  - **【验证】** dc 全量 **400 passed / 3 skipped**；ruff `All checks passed`；`py_compile` 通过；PS1 纯 ASCII 契约 27 passed；落灯契约 25 passed。
+  - **【仍未验证，不当成果】**：① **UGR / Ra / CCT 没有回读**——只拿到 `_illuminanceResult`，`metrics_with_lx=1`，**报告六项指标里目前只有一项有真实来源**；② 没测"换成别的型号后数值是否相应变化"；③ 计算耗时随规模的增长未测（56 盏 8.9 s，真实项目可能上百盏）；④ PDF 导出本轮未碰。
