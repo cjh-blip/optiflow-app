@@ -814,10 +814,35 @@
   - **【改了什么】`lamp_pick.send()` 的 external 分支**：原来直接拒绝并提示「请走 STF 几何占位 + 替换配光链路」——**那两条路都已被实测证伪**（STF 载不动灯具、替换配光是空操作），等于把唯一可行的路堵死。现在改走：`dialux.real.import_luminaire`（新增）→ `dialux.real.place_luminaire_at`（按坐标逐盏落位）。algorithm 分支不变（仍走自动排布）。
   - **【新增动作】dc `import_luminaire`**：`luminaire.ps1` 加 `-Mode import`（导入后立即退出，不进排布、不保存），`luminaire.py` 加 `import_luminaire()/import_succeeded()`，`real_action` 注册第 8 个动作。理由：坐标落灯是「从工程灯具目录里挑已有原型」，型号必须先入目录；`place` 会连自动排布一起做（覆盖坐标数量），`replace` 只换已有灯具的原型。
   - **【同时堵掉三处"猜"】**：① **z 缺失不再默认 4.0，直接拒绝**——层高猜错会让整片灯位偏高度，而数量校验看不出来；② 灯位数与确认数量不一致时拒绝；③ 同一份 IES 只导一次。
-  - **【重要发现｜导入是假成功】** 真机实测（room_4m 副本、WMI 启动、无注入）：导入一份**工程里没有、光通也改了**的 IES → 回执 `ok` → 保存后 **原型数 4→4、灯具元素 56→56、文件名在 `ProjectData.dat` 里出现 0 次、字节数 127,824→127,824（工程没变脏，保存是空操作）**。即：对话流程走完了，evo 什么都没加，而脚本报 ok。**这段导入代码是 `place`/`replace` 共用的**，同一个假成功也潜伏在那两条路上。
+  - **【重要发现｜当时判为"导入是假成功"，真因是我方漏了一步（见 14:55 条）】** 真机实测（room_4m 副本、WMI 启动、无注入）：导入一份**工程里没有、光通也改了**的 IES → 回执 `ok` → 保存后 **原型数 4→4、灯具元素 56→56、文件名在 `ProjectData.dat` 里出现 0 次、字节数 127,824→127,824（工程没变脏，保存是空操作）**。即：对话流程走完了，evo 什么都没加，而脚本报 ok。**这段导入代码是 `place`/`replace` 共用的**，同一个假成功也潜伏在那两条路上。
   - **【处置：不假装，只说实话】** 步骤名 `lum-import-done` → **`lum-import-requested`**，detail 带 `verified=no`；动作 data 加 `"verified": False` + note。判据交给下游——落灯选不到原型时会回执 `prototype-not-found` 并**列出目录里实际有哪些型号**，那才是可核对的证据。两条测试专门钉住「步骤名不许声称已验证」「动作必须带 verified=false」。
   - **【另修｜原型匹配不一致】** `place_luminaire_at.ps1` 原来只做单串子串匹配，而目录名与文件名不总一致（`NPTLED351_NVC.IES` vs `LEDPanelRc-...-U19 (140063718)`，厂商前缀与扩展名会被 evo 丢掉）。改为：`|` 分隔候选列表按优先级尝试 + **每个候选自动展开「剥掉首段下划线前缀」**（与 `luminaire.ps1` 里已有的 `^[^_]+_(.+)$` 规则一致，同一产品不能因为哪个动作去放而解析成不同型号）+ 回执加 `via=<命中候选>`。
   - **【验证】** dc 全量 **413 passed / 3 skipped**（原 400，+13）、ruff 全过、PS1 纯 ASCII（`place_luminaire_at.ps1`=0，`luminaire.ps1` 维持历史水位 150/150）；壳全量 **66 passed / 1 skipped**；真机确认回执已变为 `lum-import-requested / verified=no`。
   - **【删除了一条旧测试】** `test_send_refuses_external_layout` —— 它钉的正是本次要废掉的旧行为（拒绝 external + 提示走 STF 替换配光），已替换为 3 条新测试（路由正确、缺 z 拒绝、数量不一致拒绝）。
-  - **【未验证，不得当成果】** ① **端到端真机未跑**（`send` → 真 DIALux → 落位），依赖 `app_real` 注册链、需要完整产品进程；当前只证明路由与数据校验正确。② **导入对「工程里没有的新型号」是否真能加进目录，证据指向「不能/不可验证」**。下一步要么标定 `ImportLuminaire` 的文件对话框（dump 控件树 + 读回文件名 + 捕获错误模态框），要么换数值导入通道。在此之前，图纸灯位只能用于「工程里已有该型号」的场景。
+  - **【未验证，不得当成果】** ① **端到端真机未跑**（`send` → 真 DIALux → 落位），依赖 `app_real` 注册链、需要完整产品进程；当前只证明路由与数据校验正确。② ~~导入对「工程里没有的新型号」是否真能加进目录，证据指向「不能/不可验证」~~ → **已推翻**：补上「点完成」这一步后，全新 IES 能导入、能落灯（元素 28→29，对象名 `NVC PROBE_NEW_004.IES`）。当时把「向导在等人点完成」误读成「通道无效」。
   - **【与另一条线的边界】** 本次只改产品代码；分支/远端/GitHub 整理由另一个会话负责，`design.md` 与 `standalone/ui.html` 全程未碰（仍是他人未提交改动）。
+
+- **▶ 2026-11-26 15:05 关键修复：导入向导的「完成」从来没被点过（dc `8524959`）**：
+  - **【cjh 一句话点破】** 他截了一张图：文件对话框关掉后，窗口左边还挂着一个「IES 导入和属性」面板，底部有「取消 / 完成」两个按钮。**我们从来没点过那个「完成」。**
+  - **【真因】** `File > Import > 灯具文件` 分两段：① 文件对话框选文件 → ② evo 弹出一个**内嵌向导**（在主窗口 UIA 树里，`LuminaireArrangementTool` 标签页下），含 `PreviousPage`(禁用) / `CancelPage` / `FinishPage` 与 5 个尺寸/配光输入框（`PART_Input`）。**不点 `FinishPage`，产品永远进不了目录。** 旧代码在文件对话框之后就 `Emit 'lum-import' 'ok'` 收工，向导一直挂在屏幕上等人点，随后保存出来的工程什么都没变——这才是上一轮"新型号导不进去"的真因。上一轮归因于"导入通道无效/evo 不回报"，**是错的**。
+  - **【证据链｜DIALux 自己的日志】** 补上点击后，日志出现完整三步：
+    ```
+    Command: WizardCommands:Finish
+    LumImport: File Format: IES Prototype: 4C-92-04-25-20-FF-E8-FC-DA-A0-34-7C-7A-83-8C-7F
+    LuminaireObjectProvider: Adding LuminaireFileCatalogItem: 4C-92-04-25-...
+    Project: Saved
+    ```
+    而漏点那次，日志止于 `Command: LuminaireCommands:ImportFromFile` 之后没有任何 `WizardCommands:Finish`。
+  - **【判据也要改】** 上一轮用「工程里 `LuminairePrototype` 计数」判成败，**这个判据本身是错的**：导入的是**目录项**，不写进工程，除非有灯具用它。产品真实落在 `%LOCALAPPDATA%\DIAL GmbH\DIALux\RecentLuminaires\<GUID>.recent`（GUID 与日志一致）。所以正确判据只有一条：**落灯时能不能选中它**。
+  - **【真机端到端（WMI 启动、无注入、副本）】** 全新 IES `PROBE_NEW_004.IES`（光通改到 7300 lm）：
+    ```
+    lum-import ok → lum-import-finish ok(wizard=closed) → lum-import-requested ok(wizard=closed, verified=no)
+    目录出现 PROBE_NEW_004.IES
+    落 1 盏 → 对象名 NVC PROBE_NEW_004.IES，坐标逐位 5.949/4.025/4.0
+    解包元素 28 → 29
+    ```
+  - **【顺带堵掉一处更危险的假成功｜选型失败被吞】** `SelectPrototype` 里既 `Emit` 又 `return`，调用方 `$sel` 拿到的是 `("STEP catalog fail ...", $false)` 这样的**数组**，在带管道的语义里恒为真 → 选型失败也当成功，接着用**目录里当前选中的型号**落灯。实测：请求一个不存在的型号 `NO_SUCH_PRODUCT_XYZ`，落下的却是 `Opple LEDPanelRc-...`。修法：`Emit` 改为直写 stdout（不进管道，函数只返回布尔），并确保失败分支 `continue`。修后同一用例：`prototype-not-found`（并列出目录全部型号）+ `placed=0/1`。
+  - **【回执口径三处】** ① `catalog` 成功原发 status=`selected`，下游只认 ok/fail → 被当失败，改 `ok`；② 未给 `-Save` 时原发 `skipped` → 同样算失败，改 `ok (skipped(no -Save switch))`；③ 收尾原报"计划盏数"，改报**真正落下的** `placed=N/M`。
+  - **【窗口定位三处】** ① `luminaire.ps1` 新增 `[-TargetPid]`（多实例时不操作到别的工程），主窗口改「按面积取最大顶层元素」；② 该脚本三处弹窗过滤原用 `$proc.MainWindowHandle`，而 WMI 启动时它指向 **76×35 辅助窗口**——等于把真主窗口当弹窗，`Close-Popups` 会对它发 `WM_CLOSE`，改用实测出来的 `$hFrame`；③ `place_luminaire_at.ps1` 的 `$hMain` 也改为优先取实测窗口句柄。
+  - **【验证】** dc 全量 **423 passed / 3 skipped**（原 413，+10）、ruff `All checks passed`、`place_luminaire_at.ps1` 非 ASCII=0、`luminaire.ps1` 维持 150/150 历史水位。新增 `tests/test_place_at_honesty.py` 6 条 + 4 条导入向导契约。
+  - **【本轮未做/未验】** ① `place` / `replace` 两条旧通道没有重新跑真机（它们共用这段导入代码，理论上同样受益，但没验）；② 壳侧 `send()` 走 `import → place_at` 的**产品级端到端**仍未跑（需要完整产品进程）；③ UGR / Ra / CCT 仍无回读；④ PDF 导出未碰；⑤ 原始 208 `.evo` 全程未动。
