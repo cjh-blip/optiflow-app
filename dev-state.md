@@ -846,3 +846,15 @@
   - **【窗口定位三处】** ① `luminaire.ps1` 新增 `[-TargetPid]`（多实例时不操作到别的工程），主窗口改「按面积取最大顶层元素」；② 该脚本三处弹窗过滤原用 `$proc.MainWindowHandle`，而 WMI 启动时它指向 **76×35 辅助窗口**——等于把真主窗口当弹窗，`Close-Popups` 会对它发 `WM_CLOSE`，改用实测出来的 `$hFrame`；③ `place_luminaire_at.ps1` 的 `$hMain` 也改为优先取实测窗口句柄。
   - **【验证】** dc 全量 **423 passed / 3 skipped**（原 413，+10）、ruff `All checks passed`、`place_luminaire_at.ps1` 非 ASCII=0、`luminaire.ps1` 维持 150/150 历史水位。新增 `tests/test_place_at_honesty.py` 6 条 + 4 条导入向导契约。
   - **【本轮未做/未验】** ① `place` / `replace` 两条旧通道没有重新跑真机（它们共用这段导入代码，理论上同样受益，但没验）；② 壳侧 `send()` 走 `import → place_at` 的**产品级端到端**仍未跑（需要完整产品进程）；③ UGR / Ra / CCT 仍无回读；④ PDF 导出未碰；⑤ 原始 208 `.evo` 全程未动。
+
+- **▶ 2026-11-26 收工前：壳侧两个真机动作落地；导入"挂死"修好但"新型号"仍不通（dc `2eeaf42` / 壳 `4a7c066`）**：
+  - **【壳侧补登记】** `dialux.real.import_luminaire`、`dialux.real.place_luminaire_at` 两个动作此前**根本没登记**（`send()` 改路由后必然报"未注册动作"）。现已登记，动作总数 32，`dialux.real.*` 共 9 条。`import_luminaire` 的回执 `verified` **恒为 false**（evo 不回报是否接受；且"流程走完"≠"型号可用"）。
+  - **【同时修读数口径】** 注册表 handler 返回的是**平铺**回执（`placed/requested/failed`），`send()` 原代码读 `rec["data"]["placed"]` → 永远 None → 界面把"落了 3 盏"显示成 0。已改为平铺读取。
+  - **【真机产品级端到端】** 探针调 `send()`（不直接调 dc 函数）：`requested 3 / placed 3`，解包 **28→31**，三盏坐标逐位命中 `0.9455 / 4.2815 / 7.6175`，`z=4.0`。这是「选灯 → 导入 → 按坐标落位」第一次在壳侧跑通。
+  - **【修掉一个真挂死】** 导入曾**卡 150 秒无输出**。两层原因：① 驱动侧同步 `SendMessage` 在对话框线程忙时永不返回；② **Python 读循环没有超时兜底**——`proc.wait(timeout)` 要等读到 EOF 才执行，进程卡住时永远到不了（外层 580 s 才被杀）。已改：消息调用全部换 `SendMessageTimeout`+`SMTO_ABORTIFHUNG`；Python 侧加**看门狗线程**（到点杀进程 + 补 `timeout` 失败回执）。改后 **32 秒内**给结论。
+  - **【判据纠正｜截图实锤】** 以前把"回读"当写入成功判据。截图证明：路径**确实渲染进文件名框**，但 `GetWindowText` 与 UIA 读回**都是空**（shell 把编辑框寄宿在 XAML）。所以旧逻辑每次都说"没粘上"→ 退回列表选择；而列表选择只在文件恰好在对话框当前目录时成立。现在改为**看结果**：写完点打开，看有没有出现导入向导。兜底搜索也从 `while` 循环改成**单次** `FindFirst`——实测一次 UIA 调用能挂 121 s，循环里的时间判断根本执行不到。
+  - **【可观测性】** `luminaire.ps1` 的 `Emit` 改成直写 stdout 并 flush（否则进程被杀时缓冲全丢，150 s 挂死只留下零行输出）；新增阶段回执 `lum-start / lum-win / lum-clean / lum-dlg / lum-typed / lum-open / lum-wait`，进度也能流到壳的进度条。
+  - **【仍不通｜已知边界】** **为任意新型号导入 IES 仍然失败**，回执 `target-not-in-dialog`。链条：手输路径只"显示"不"注册"进对话框内部状态 → 列表里没有该文件 → 单次搜索找不到 → 明确失败。下一步方案（抓手已定位）：从地址栏 `ToolbarWindow32 id=1001` 读出对话框**当前目录**，把 IES 复制进去再按名选择，完全不依赖文本输入。**在此之前，图纸灯位只在「工程灯具目录已含该型号」时可用**（208 属于这种情况）。
+  - **【验证】** dc 全量 **423 passed / 3 skipped**、ruff 全过、`place_luminaire_at.ps1` 非 ASCII=0、`luminaire.ps1` 维持 150/150；壳全量 **71 passed / 1 skipped**；两条旧契约（钉剪贴板粘贴 + 回读闸）已按新机制更新，理由写进 docstring。
+  - **【环境备注】** 今天两次被"输出缓冲"坑：`python` 输出接管道/重定向时块缓冲，进程被中断就整块丢。已统一用 `-u` + 每行 flush。另：`git` 偶发 `index.lock` 残留（另一会话在同仓操作），清锁前先确认无 git 进程（`tasklist` 无 git.exe 且锁 <1 min）。
+  - **【仍待做】** ① 新型号导入（上面的目录复制方案）；② 导入后跑计算并回读 PDF（六项里仍只有平均照度有真实来源）；③ `design.md` / `standalone/ui.html` 是他人未提交改动，全程未碰。
