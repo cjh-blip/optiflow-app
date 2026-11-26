@@ -83,8 +83,14 @@ def test_pick_external_layout_uses_drawing_count(lamp_pick, env, tmp_path):
     assert a["placements"][0]["x"] == 0.5
 
 
-def test_send_refuses_external_layout(lamp_pick, env, tmp_path):
-    """图纸灯位不能送进 DIALux 自动排布，否则坐标和数量都会丢。"""
+def test_send_routes_external_layout_to_coordinate_placement(lamp_pick, env,
+                                                             monkeypatch, tmp_path):
+    """图纸灯位必须走「导入型号 → 按坐标落位」，绝不能进自动排布。
+
+    2026-11-26 之前这里是"拒绝并提示走 STF 占位 + 替换配光"，
+    但两条路都已被实测证伪（STF 载不动灯具、替换配光是空操作），
+    等于把唯一可行的路堵死。现在改为路由到真实可行的动作。
+    """
     ir = {
         "storeys": [{"spaces": [{
             "id": "R1", "name": "R1",
@@ -98,9 +104,75 @@ def test_send_refuses_external_layout(lamp_pick, env, tmp_path):
     pick_path = tmp_path / "pick.json"
     pick_path.write_text(json.dumps(picked, ensure_ascii=False), encoding="utf-8")
 
+    calls = []
+
+    def fake_call(action, params):
+        calls.append((action, params))
+        if action.endswith("import_luminaire"):
+            return {"ok": True, "data": {"prototype": "panel_36w"}}
+        return {"ok": True, "data": {"placed": 1, "requested": 1}}
+
+    monkeypatch.setattr(lamp_pick, "_call_real", fake_call)
     out = lamp_pick.send(str(pick_path))
+
+    assert out["ok"] is True, out
+    actions = [a for a, _ in calls]
+    assert lamp_pick.REAL_PLACE not in actions, "图纸灯位不能走自动排布"
+    assert actions == [lamp_pick.REAL_IMPORT, lamp_pick.REAL_PLACE_AT]
+
+    placed = [p for a, p in calls if a == lamp_pick.REAL_PLACE_AT][0]
+    row = placed["placements"][0]
+    assert row["x"] == 1.0 and row["y"] == 1.0 and row["z"] == 2.8
+    assert row["prototype"] == "panel_36w"
+    assert out["results"][0]["mode"] == "at_drawing_coords"
+
+
+def test_send_external_without_z_is_refused(lamp_pick, env, monkeypatch, tmp_path):
+    """缺安装高度就如实拒绝：猜一个层高会让整片灯位偏高度，而数量校验看不出来。"""
+    ir = {
+        "storeys": [{"spaces": [{
+            "id": "R1", "name": "R1",
+            "polygon": [[0, 0], [3, 0], [3, 4], [0, 4]],
+            "luminaires": [{"kind": "point", "x": 1.0, "y": 1.0}],
+        }]}],
+    }
+    ir_path = tmp_path / "noz_ir.json"
+    ir_path.write_text(json.dumps(ir), encoding="utf-8")
+    picked = lamp_pick.pick(ir_path=str(ir_path), criteria={"E_avg": 300})
+    pick_path = tmp_path / "pick1.json"
+    pick_path.write_text(json.dumps(picked, ensure_ascii=False), encoding="utf-8")
+
+    called = []
+    monkeypatch.setattr(lamp_pick, "_call_real",
+                        lambda a, p: called.append(a) or {"ok": True})
+    out = lamp_pick.send(str(pick_path))
+
     assert out["ok"] is False
-    assert "自动排布" in out["error"]
+    assert "缺 z" in out["error"]
+    assert called == [], "数据不全时不该起任何真机动作"
+
+
+def test_send_external_count_mismatch_is_refused(lamp_pick, env, monkeypatch, tmp_path):
+    """确认数量与图纸灯位数不一致时不许送：那说明方案和图纸已经对不上。"""
+    ir = {
+        "storeys": [{"spaces": [{
+            "id": "R1", "name": "R1",
+            "polygon": [[0, 0], [3, 0], [3, 4], [0, 4]],
+            "luminaires": [{"kind": "point", "x": 1.0, "y": 1.0, "z": 2.8}],
+        }]}],
+    }
+    ir_path = tmp_path / "mm_ir.json"
+    ir_path.write_text(json.dumps(ir), encoding="utf-8")
+    picked = lamp_pick.pick(ir_path=str(ir_path), criteria={"E_avg": 300})
+    picked["luminaires"][0]["count"] = 3       # 人为制造不一致
+    pick_path = tmp_path / "pick2.json"
+    pick_path.write_text(json.dumps(picked, ensure_ascii=False), encoding="utf-8")
+
+    monkeypatch.setattr(lamp_pick, "_call_real", lambda a, p: {"ok": True})
+    out = lamp_pick.send(str(pick_path))
+
+    assert out["ok"] is False
+    assert "不一致" in out["error"]
 
 
 def test_send_uses_real_chain(lamp_pick, env, monkeypatch, tmp_path):
