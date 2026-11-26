@@ -6,8 +6,10 @@
   `layout_source="external"`；这一步不再用面积反算。
 - **没有图纸灯位才走 fallback**：N = ceil(面积 × 目标照度 ÷ 单灯光通)，
   结果里必须标 `layout_source="algorithm"`，说明这是建议灯位。
-- 送灯：图纸灯位不能走 DIALux 的自动排布（那会把坐标丢掉）；
-  应走 STF 几何占位 + 替换配光，未接通前 `send` 会明确拒绝。
+- 送灯分两条路：图纸灯位走「导入型号 → 按坐标逐盏落位」，算法灯位才走
+  DIALux 自动排布。图纸灯位绝不能进自动排布——那会把坐标和数量一起覆盖掉。
+  （2026-11-26 更正：此前这里写的是"应走 STF 几何占位 + 替换配光"，
+  那两条路已被实测证伪——STF 载不动灯具，替换配光是空操作。）
 
 灯库是外部数据（与平台 `lamp_library` 同一份 schema），路径链：
 `criteria["lamp_lib"]` > 环境变量 `GUANGSHU_LAMP_LIB` > `standalone/samples/lamp_lib.json`。
@@ -24,6 +26,8 @@ from typing import Any, Dict, List
 LIB_ENV = "GUANGSHU_LAMP_LIB"
 DEFAULT_LIB = Path(__file__).resolve().parent / "samples" / "lamp_lib.json"
 REAL_PLACE = "dialux.real.place_luminaires"
+REAL_IMPORT = "dialux.real.import_luminaire"
+REAL_PLACE_AT = "dialux.real.place_luminaire_at"
 
 
 def _polygon_area(poly: List[List[float]]) -> float:
@@ -60,7 +64,11 @@ def _load_items(lib_path: Path) -> List[Dict[str, Any]]:
 
 
 def _drawing_luminaires(room: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """IR 里的图纸灯位；N 由这份清单决定，不参与面积反算。"""
+    """IR 里的图纸灯位；N 由这份清单决定，不参与面积反算。
+
+    ``z`` 原样带出，缺就是缺——不在这里补一个默认层高。层高猜错的后果是
+    整片灯位在 DIALux 里偏到别的高度，而数量校验看不出来。
+    """
     rows: List[Dict[str, Any]] = []
     for raw in room.get("luminaires") or []:
         if not isinstance(raw, dict):
@@ -70,8 +78,13 @@ def _drawing_luminaires(room: Dict[str, Any]) -> List[Dict[str, Any]]:
             y = float(raw["y"])
         except (KeyError, TypeError, ValueError):
             continue
+        rot = raw.get("rotation")
+        try:
+            rot_z = float(rot) if rot is not None else 0.0
+        except (TypeError, ValueError):
+            rot_z = 0.0
         rows.append({"kind": raw.get("kind"), "x": x, "y": y,
-                     "z": raw.get("z")})
+                     "z": raw.get("z"), "rot_z": rot_z})
     return rows
 
 
@@ -162,11 +175,50 @@ def _call_real(action: str, params: Dict[str, Any]) -> Dict[str, Any]:
     return call(action, params)
 
 
-def send(lum_pick_path: str) -> Dict[str, Any]:
-    """送灯（仅限算法建议灯位）：每盏一个 IES 原型，排布交给 DIALux。
+def _placements_of(item: Dict[str, Any]) -> Dict[str, Any]:
+    """把一条选灯推荐转成落灯清单；数据不全就如实拒绝，不补默认值。
 
-    图纸灯位（layout_source=external）不能走这条：自动排布会覆盖坐标与数量，
-    应走 STF 几何占位 + 替换配光；在替换动作接通前这里明确拒绝。
+    返回 ``{"ok": True, "rows": [...]}`` 或 ``{"ok": False, "error": "..."}``。
+    """
+    name = item.get("room_name") or item.get("room_id") or "（未命名房间）"
+    raw = item.get("placements")
+    if not isinstance(raw, list) or not raw:
+        return {"ok": False,
+                "error": f"{name}：图纸灯位标记为 external，但没有带出 placements"}
+    count = item.get("count")
+    if isinstance(count, int) and count != len(raw):
+        return {"ok": False,
+                "error": (f"{name}：灯位数 {len(raw)} 与确认数量 {count} 不一致，"
+                          "先核对图纸再送灯")}
+    missing_z = [i + 1 for i, p in enumerate(raw) if p.get("z") is None]
+    if missing_z:
+        return {"ok": False,
+                "error": (f"{name}：第 {missing_z[:5]} 个灯位缺 z（安装高度）。"
+                          "层高不能猜——先确认层高再送灯，否则整片灯位会偏高度")}
+    rows = []
+    for p in raw:
+        try:
+            rows.append({"x": float(p["x"]), "y": float(p["y"]), "z": float(p["z"]),
+                         "rot_z": float(p.get("rot_z") or 0.0)})
+        except (KeyError, TypeError, ValueError) as e:
+            return {"ok": False, "error": f"{name}：灯位坐标不可用（{e}）"}
+    return {"ok": True, "rows": rows}
+
+
+def send(lum_pick_path: str) -> Dict[str, Any]:
+    """送灯：图纸灯位按坐标逐盏落位，算法灯位交给 DIALux 自动排布。
+
+    两条路的分工（2026-11-26 定）：
+
+    - ``layout_source=external``：灯位是图纸给定的事实，不能被排布逻辑覆盖。
+      先 ``import_luminaire`` 把型号导进工程灯具目录（落灯是从目录里挑原型），
+      再 ``place_luminaire_at`` 按坐标逐盏落位。数量必须与确认数量一致。
+    - ``layout_source=algorithm``：没有图纸灯位，N 本来就是建议值，
+      走 ``place_luminaires`` 让 DIALux 按空间排布。
+
+    以前 external 在这里被直接拒绝，并提示走「STF 几何占位 + 替换配光」——
+    那两条路都已被实测证伪（STF 载不动灯具、替换配光是空操作），
+    等于把唯一可行的路堵死了。
     """
     src = Path(lum_pick_path)
     if not src.is_file():
@@ -179,20 +231,61 @@ def send(lum_pick_path: str) -> Dict[str, Any]:
     if not isinstance(items, list) or not items:
         return {"ok": False, "error": "选灯结果里没有 luminaires"}
 
-    results = []
+    imported: set[str] = set()
+    results: List[Dict[str, Any]] = []
     for item in items:
-        ies = (item or {}).get("ies_path")
+        item = item or {}
+        ies = item.get("ies_path")
         if not ies or not Path(ies).is_file():
-            return {"ok": False, "error": f"推荐项缺可用 IES：{(item or {}).get('name')}"}
-        if (item or {}).get("layout_source") == "external":
-            return {
-                "ok": False,
-                "error": ("图纸灯位已固定，不能走 DIALux 自动排布（会丢坐标）；"
-                          "请走 STF 几何占位 + 替换配光链路"),
-            }
+            return {"ok": False, "error": f"推荐项缺可用 IES：{item.get('name')}"}
+
+        if item.get("layout_source") != "external":
+            try:
+                rec = _call_real(REAL_PLACE, {"ies": ies})
+            except Exception as e:  # noqa: BLE001 - 壳层给人话
+                return {"ok": False, "error": f"送灯失败（{Path(ies).name}）：{str(e)[-300:]}"}
+            results.append({"room": item.get("room_name"), "mode": "auto_layout",
+                            "ies": ies, "ok": bool(rec.get("ok", True)), "receipt": rec})
+            continue
+
+        plan = _placements_of(item)
+        if not plan["ok"]:
+            return {"ok": False, "error": plan["error"]}
+
+        # 型号要先入目录，否则落灯时从目录里挑不到原型。
+        # 同一份 IES 只导一次：工程里已经有的型号重复导入会堆出一串同名条目。
+        #
+        # 但导入这一步"成功"不可信：实测 evo 不回报是否接受文件（走完流程后
+        # 工程原型数与字节数都不变）。所以这里只尽力导入、不据此判死，
+        # 真正的判据交给落灯——它在目录里选不到型号时会回执
+        # prototype-not-found 并列出实际有哪些型号，那才是可核对的证据。
+        import_note = ""
+        if ies not in imported:
+            try:
+                imp = _call_real(REAL_IMPORT, {"ies": ies})
+                if not imp.get("ok", True):
+                    import_note = f"导入未走完（{imp.get('error') or '未知原因'}）；"
+            except Exception as e:  # noqa: BLE001
+                import_note = f"导入异常（{str(e)[-200:]}）；"
+            imported.add(ies)
+
+        prototype = Path(ies).stem
         try:
-            rec = _call_real(REAL_PLACE, {"ies": ies})
-        except Exception as e:  # noqa: BLE001 - 壳层给人话
-            return {"ok": False, "error": f"送灯失败（{Path(ies).name}）：{str(e)[-300:]}"}
-        results.append({"ies": ies, "ok": bool(rec.get("ok", True)), "receipt": rec})
+            rec = _call_real(REAL_PLACE_AT, {
+                "placements": [{**row, "prototype": prototype} for row in plan["rows"]],
+                "save": True,
+            })
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False,
+                    "error": (f"按坐标落灯失败（{Path(ies).name}）：{str(e)[-300:]}")}
+
+        data = rec.get("data") if isinstance(rec, dict) else None
+        placed = (data or {}).get("placed")
+        row_out = {"room": item.get("room_name"), "mode": "at_drawing_coords",
+                   "ies": ies, "prototype": prototype,
+                   "requested": len(plan["rows"]), "placed": placed,
+                   "ok": bool(rec.get("ok", True)), "receipt": rec}
+        if import_note:
+            row_out["import_note"] = import_note
+        results.append(row_out)
     return {"ok": all(r["ok"] for r in results), "results": results}
