@@ -109,13 +109,16 @@ def test_send_routes_external_layout_to_coordinate_placement(lamp_pick, env,
     def fake_call(action, params):
         calls.append((action, params))
         if action.endswith("import_luminaire"):
-            return {"ok": True, "data": {"prototype": "panel_36w"}}
-        return {"ok": True, "data": {"placed": 1, "requested": 1}}
+            return {"ok": True, "steps": 3, "prototype": "panel_36w", "verified": False}
+        # 注册表 handler 返回平铺回执（不是 {data: ...} 包装）
+        return {"ok": True, "steps": 6, "placed": 1, "requested": 1}
 
     monkeypatch.setattr(lamp_pick, "_call_real", fake_call)
     out = lamp_pick.send(str(pick_path))
 
     assert out["ok"] is True, out
+    assert out["results"][0]["placed"] == 1, "落了几盏必须从平铺回执里读到"
+    assert out["results"][0]["requested"] == 1
     actions = [a for a, _ in calls]
     assert lamp_pick.REAL_PLACE not in actions, "图纸灯位不能走自动排布"
     assert actions == [lamp_pick.REAL_IMPORT, lamp_pick.REAL_PLACE_AT]

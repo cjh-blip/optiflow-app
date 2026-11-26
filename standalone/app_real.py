@@ -213,6 +213,48 @@ def _cmd_replace_luminaires(*, ies: str, source_prototype: str,
                                     "scope": scope}}}
 
 
+def _cmd_import_luminaire(*, ies: str) -> Dict[str, Any]:
+    """只把型号导入工程灯具目录（不排布、不保存）——坐标落灯的前置步骤。
+
+    为什么需要它：按坐标落灯是从**工程灯具目录**里挑已有原型，型号必须先入目录；
+    `place_luminaires` 会连带做 ArrangementFromSpace（覆盖坐标与数量），
+    `replace_luminaires` 只换已有灯具的原型，两者都不能当前置用。
+
+    `verified` 恒为 False：2026-11-26 真机确认 evo 不回报是否接受文件，
+    本回执只证明"导入流程走完（含点完成向导）"，不代表型号一定可用。
+    真正判据是下一步落灯时能否在目录里选中它。
+    """
+    rec = _run("import_luminaire", {"ies": ies})
+    d = rec.get("data") or {}
+    return {"steps": d.get("steps"), "ies": d.get("ies"),
+            "prototype": d.get("prototype"), "verified": False,
+            "note": d.get("note"),
+            "state": {"steps": d.get("steps")},
+            "evidence": {"inputs": {"ies": ies}}}
+
+
+def _cmd_place_luminaire_at(*, placements: Any, save: bool = True) -> Dict[str, Any]:
+    """真机：按显式坐标逐盏落灯（图纸灯位专用，不经过自动排布）。
+
+    入参每条 `{x, y, z[, rot_z, prototype]}`，单位米/度。坐标必须来自图纸，
+    不接受调用方"猜"一个默认层高——缺 z 在这里就拒绝，免得整片灯位偏高度。
+    """
+    if not isinstance(placements, list) or not placements:
+        raise ValueError("placements 必须是非空清单，每条 {x,y,z[,rot_z,prototype]}，单位米/度")
+    for i, row in enumerate(placements, 1):
+        if not isinstance(row, dict):
+            raise ValueError(f"第 {i} 条落灯记录不是对象：{type(row).__name__}")
+        if row.get("z") is None:
+            raise ValueError(f"第 {i} 条落灯记录缺 z（安装高度）。层高不能猜，先确认层高")
+    rec = _run("place_luminaire_at", {"placements": placements, "save": bool(save)})
+    d = rec.get("data") or {}
+    return {"steps": d.get("steps"), "requested": d.get("requested"),
+            "placed": d.get("placed"), "failed": d.get("failed"),
+            "save": d.get("save"),
+            "state": {"requested": d.get("requested"), "placed": d.get("placed")},
+            "evidence": {"inputs": {"count": len(placements), "save": bool(save)}}}
+
+
 def _cmd_place_furniture(*, furniture: Any) -> Dict[str, Any]:
     if not isinstance(furniture, dict):
         raise RuntimeError("furniture 必须是 IR 家具记录对象（含 id/bbox/height_m）")
@@ -276,6 +318,27 @@ _reg(Command(
         Param("source_prototype", "str", help="要替换的旧型号名（scope=all 必填）"),
         Param("prototype_name", "str", required=False, help="CatalogListBox 新型号名（空＝从文件名推导）"),
         Param("scope", "str", required=False, help="all（该类型全部）或 selected（当前选中，缺省 all）"),
+    ),
+))
+_reg(Command(
+    id="dialux.real.import_luminaire", handler=_cmd_import_luminaire, group="dialux.real",
+    description=("真机：只把灯具型号导入工程灯具目录（不排布、不保存），"
+                 "供「按图纸坐标落灯」前置；回执 verified 恒为 false，"
+                 "能不能用要看下一步落灯能否选中它"),
+    returns="{steps, ies, prototype, verified, state, evidence}",
+    params=(
+        Param("ies", "path", help="灯具文件绝对路径（会员厂商 IES/LDT/GLDF）"),
+    ),
+))
+_reg(Command(
+    id="dialux.real.place_luminaire_at", handler=_cmd_place_luminaire_at, group="dialux.real",
+    description=("真机：按图纸坐标逐盏落灯（数值回写，不经过自动排布）；"
+                 "坐标与朝向逐位落盘，数量必须与清单一致"),
+    returns="{steps, requested, placed, failed, save, state, evidence}",
+    params=(
+        Param("placements", "json",
+              help="落灯清单 [{x,y,z[,rot_z,prototype]}]，米/度；z 必填"),
+        Param("save", "bool", required=False, default=True, help="落完是否保存（默认保存）"),
     ),
 ))
 _reg(Command(

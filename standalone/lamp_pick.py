@@ -279,11 +279,15 @@ def send(lum_pick_path: str) -> Dict[str, Any]:
             return {"ok": False,
                     "error": (f"按坐标落灯失败（{Path(ies).name}）：{str(e)[-300:]}")}
 
-        data = rec.get("data") if isinstance(rec, dict) else None
-        placed = (data or {}).get("placed")
+        # 注册表 handler 返回的是**平铺**回执（placed/requested/failed），
+        # 不是 {data: {...}} 包装。以前按 data 取，永远拿到 None，
+        # 界面就会显示"落 0 盏"而实际落了——读数口径必须对得上回执。
+        placed = rec.get("placed") if isinstance(rec, dict) else None
+        requested = (rec.get("requested") if isinstance(rec, dict) else None) \
+            or len(plan["rows"])
         row_out = {"room": item.get("room_name"), "mode": "at_drawing_coords",
                    "ies": ies, "prototype": prototype,
-                   "requested": len(plan["rows"]), "placed": placed,
+                   "requested": requested, "placed": placed,
                    "ok": bool(rec.get("ok", True)), "receipt": rec}
         if import_note:
             row_out["import_note"] = import_note
