@@ -733,3 +733,28 @@
   - **影响评估**：3.98 vs 4.0 差 **0.5%**，照度影响约 **1%**，可忽略；落灯坐标、朝向、`evo_inspect` 校验全部不受影响。**真正的风险是有人把 2.8 当实测去算——那是 43% 的偏差。**
   - **测试**：新增 `tests/test_sample_ceiling.py` **10 条**，钉住「208 必须是 3.98 且 verified=false」「出处能追到具体文档」「**2.8 必须被显式标注不可采信**（防再次被翻出来当依据）」「三个候选值都要留档」「基线必须标 synthetic 且不借用 208 值」「`DEFAULT_CEIL_H` 注释必须写明假设与 3.98」。壳全量 **64 passed / 1 skipped**（原 54 + 新 10）。
   - **未做**：`ceiling_height_verified` 仍是 `false` —— 手上有 `激光测距仪.jpg` 但**没找到任何测量记录**，所以「现场实测」这一步至今没有证据，不能标 verified。真要落实需 cjh 现场量一次。
+
+- **▶ 2026-11-26 下午：计算崩溃定位到 `Dialux.ExtProcCalc.exe` + 推翻我自己的亲和性假设（dc `3f291c2`；层高订正见上节 `fdd75fc`）**：
+  - **【层高订正已确认】cjh 看了实景照，确认 3.98 m 合理**。补一条佐证：**团队最早建的三个 evo（06-21 / 06-30 / 08-30）全部是 3.8 m**（同一份 94 灯的图纸），而交付文档写 3.98 —— 说明 **3.8 是建模时的简化，3.98 才是文档记录的真实值**，两者差 18 cm 正好是这个关系。
+  - **【失败组件已定位】计算不在主进程里跑**。200 ms 轮询整个进程族：
+    ```
+    t= 3.7s  Dialux.ExtProcCalc#25664 mem=42,452 K   ← 计算工作进程启动
+    t= 5.9s  mem=68,300 K
+    t= 7.5s  mem=26,664 K                            ← 骤降（死在计算途中）
+    t= 8.3s  mem=24,700 K
+    t= 9.1s  DIALux_x64 与 ExtProcCalc 同时消失
+    t=15.1s  全部消失
+    ```
+    退出码 `3221226505` = **`0xC0000409`**（`STATUS_STACK_BUFFER_OVERRUN` / fail-fast）→ 运行时主动终止自己，不是优雅退出。
+  - **【我推翻了自己的假设】CPU 亲和性无用**：这台机是 **13th Gen i5-13420H，4 P核 + 4 E核 混合架构**，`CpuInfo.txt` 证明 DIALux 做 CPU 特性探测，所以我测了亲和性。第一次看着像成功（`0xFFF` 崩、`0x0FF`/`0x00F` 存活），**但那是假象**——限 P 核那几次 `click_started_calc=False`，点击根本没落到按钮，计算压根没启动。加上「必须证明计算真的启动」的验证后：
+    ```
+    不限制    click_started_calc=True   calc_proven_started=True   CRASHED at 6s
+    限 P 核   click_started_calc=False  calc_proven_started=False  alive 120s
+    ```
+    **亲和性与崩溃无关。**
+  - **教训（写进纪律）**：**「进程还活着」≠「计算成功」**。判定必须同时证明 (a) 计算真的启动了（标签变忙 / `Dialux.ExtProcCalc.exe` 出现）、(b) 算完了并读到 `_illuminanceResult` 数值。少任何一条，所谓"存活"都可能是点击没落上。
+  - **另一个坑**：DIALux 是「启动器 `DIALux.exe` + 真进程 `DIALux_x64.exe`」结构，**限制启动器的亲和性管不到已在运行的子进程**。必须按窗口归属定位 `DIALux_x64`，再用 `GetProcessAffinityMask` 回读确认（`actual=0xff match=True`）才可信。
+  - **时间线（崩溃早于 14.1）**：`09-08` Licenses.dat 变 0 字节 → `09-10` 我们算出 856 lx（当时能算）→ `10-23/25` WER 5 份 AppCrash（版本 **5.14.0.5 = 14.0**）→ `10-30` 升级 14.1 → 今天仍崩且 **100% 可复现**。**所以不是 14.1 引入的，也不是许可到期直接导致的。**
+  - **空房间测不了**：0 盏灯的工程 `btn_en=False`（DIALux 逻辑正确：没灯不让算），这条路走不通。
+  - **团队成品工程也没有保存结果**：`208会议室_4m_含家具_灯具优化_照度计算.evo`（71 盏、23 家具、0 个 3DS）Results 目录 0 MB。唯一带完整结果的只有 `208_rebuilt_trial.evo`（28 盏 / 6.89 MB）。
+  - **建议**：**重装 DIALux**。判据不是「进程存活」，而是 `calc_proven_started=True` **且** 最终读到 `_illuminanceResult` 数值。若换机器能算 → 本机安装问题；换机器也崩 → 版本问题（但 14.0 也崩过，降级未必有用）。
