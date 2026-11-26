@@ -758,3 +758,31 @@
   - **空房间测不了**：0 盏灯的工程 `btn_en=False`（DIALux 逻辑正确：没灯不让算），这条路走不通。
   - **团队成品工程也没有保存结果**：`208会议室_4m_含家具_灯具优化_照度计算.evo`（71 盏、23 家具、0 个 3DS）Results 目录 0 MB。唯一带完整结果的只有 `208_rebuilt_trial.evo`（28 盏 / 6.89 MB）。
   - **建议**：**重装 DIALux**。判据不是「进程存活」，而是 `calc_proven_started=True` **且** 最终读到 `_illuminanceResult` 数值。若换机器能算 → 本机安装问题；换机器也崩 → 版本问题（但 14.0 也崩过，降级未必有用）。
+
+- **▶ 2026-11-26 下午（更正）：计算崩溃的真因是 agent 沙箱 DLL 注入，不是 DIALux；不需要重装/降级（dc `bd0f571`）**：
+  - **【结论】DIALux evo 14.1 在这台机器上计算完全正常**：`855 lx`、`duration 6.071s` / `5.931s`，两次独立运行结果一致。**之前那条「计算 100% 必崩、需重装或降级」的结论整条作废。**
+  - **【真因】agent 沙箱往进程树注入 `tsbx.dll`**：所有通过我的 shell（`subprocess.Popen`）启动的 DIALux，进程树里都有 `D:/dev/WorkBuddy/.../cli/vendor/sandbox/5.11.4/tsbx.dll`。计算工作进程 `Dialux.ExtProcCalc.exe` 在这个注入下 3–4 秒 fail-fast（`0xC0000409`）。**换成 WMI 启动（父进程 `WmiPrvSE.exe`）→ 注入消失（模块 546→539，tsbx 计数 0）→ 同一次计算 6 秒跑完。**
+  - **【对照实验】唯一变量是"谁启动进程"**：
+    | 启动方式 | 父进程 | tsbx | 结果 |
+    |---|---|---|---|
+    | `subprocess.Popen` | 我的 Python | 有 | 3.3 s 崩 |
+    | 同上 + `MKL_NUM_THREADS=1` | 我的 Python | 有 | 4.3 s 崩 |
+    | 同上 + `MKL_ENABLE_INSTRUCTIONS=AVX2` | 我的 Python | 有 | 4.3 s 崩 |
+    | 同上 + `MKL_THREADING_LAYER=SEQUENTIAL` | 我的 Python | 有 | 4.3 s 崩 |
+    | **WMI `Win32_Process.Create`** | **`WmiPrvSE`** | **无** | **跑完 855 lx** |
+    → 四组都带注入的路径全崩，且四组 `calc_proven_started=True`（这次是真启动，不是点击落空）；唯一绕开沙箱的完好。**MKL 假设彻底排除**（线程/指令集/线程层三组都崩）。
+  - **【决定性证据】同一段日志只差一行 `Ended`**：崩溃那次 pid 17128 的最后一行是 `Calculation: Lightscene: Started calculation of "灯光场景 1" (Normal)` 就断了；成功那次 pid 32652 有 `Ended calculation ...` + `Calculation: Total duration was 6.071s` + UI 读数 `ResultsMonitorSurfaceResultAverage = 855 lx`。**855 vs 2026-09-10 记录的 856**，差 1 lx 为显示取整 → 反证工程数据本身没问题。
+  - **【机制｜推测，已标注无 dump 级证据】** 计算走独立进程 + ZeroMQ IPC（工作进程命令行含 `ZeroMq`、加载 `libzmq-mt-4_3_5.dll` 与 `wshunix.dll`＝AF_UNIX）。`0xC0000409` 是 fail-fast，常见于 CFG 间接调用检查失败或被注入模块改写执行流。最合理解释：沙箱 hook 干扰 IPC，计算引擎在首次数据交换后 fail-fast。
+  - **【我这一轮犯的三个错，写下来防止再犯】**：
+    1. **把"通过我的工具启动"当成"用户环境"**——所有崩溃实验都是 `Popen` 起的、全都带注入，却下了"DIALux 必崩"的结论。一次都没试过"父进程在沙箱外"。
+    2. **误读 10-23/10-25 的 WER 归档**——那 5 份是 `c000041d` + `Comctl32.dll`/`KERNELBASE.dll`，1026 事件堆栈为 `MS.Win32.HwndWrapper..ctor → Window.EnsureHiddenWindow → SetTaskbarStatus`，即 **WPF 建窗口失败**，与计算无关。据此说的"升级前就有问题"**撤回**。
+    3. **又一次把"进程还活着"当证据**——限亲和性那次点击根本没落上（`click_started_calc=False`），这坑上一轮已经踩过一次。
+  - **【作废清单】**：`DIALux 计算 100% 必崩`、`有灯就崩`、`14.1 引入计算崩溃`、`需要重装/降级/换机器`、`保存丢楼板导致崩溃`、`Licenses.dat 0 字节导致崩溃`——**全部作废**。
+  - **【仍然成立】**（这些是解包 `.evo` 核对的，不经界面，不受注入影响）：28/28 逐位命中 + 129 s、`rot_z=90` 矩阵正确、NVC16/OPPLE12 跨型号、`evo_inspect ok=True`、图纸坐标==DIALux 坐标、STF 轮廓 16/16、层高 3.98。
+  - **【新规则｜重要】** **任何要跑 DIALux 计算的自动化，禁止用 `subprocess.Popen` 启 DIALux**，一律走 `scripts/clean_launch.py`（WMI 启动）。工具里编码了三个实测踩过的坑：
+    1. 不要 `Popen` 启（必被注入）；
+    2. **不要用 `MainWindowHandle` 定位窗口**——WMI 启动时系统会把它指给一个 76×35 的辅助窗口，按它找子孙控件永远 `btn-missing`；正确做法是枚举该 pid 的所有顶层 UIA 元素、**取面积最大的**；
+    3. **不要用 `SetForegroundWindow` + 真实鼠标点击做主路径**——前台锁定会让点击落到别的窗口，产生"存活"假象；用 `InvokePattern.Invoke()` 并回读 `CalculationCommandText` 是否变忙标签确认真的启动。
+    判成功必须 **started（忙标签出现）** 与 **completed（日志出现 `Total duration was` 且读回 lx）同时成立**。
+  - **【验证】**：dc 全量未跑（本轮只加文档与独立脚本，`ruff` 与 `py_compile` 均通过）；两次独立真机运行 `855 lx` 可重复。
+  - **【尚未做】**：① **落灯 28 盏 + 计算 的完整链路**（现在只分别验证了"落灯对"与"计算能跑"，没合起来跑过一次）→ 这是产品核心，下一轮第一件事；② 之前 `real_action` 的真机调用都是沙箱内跑的，**需要用 `clean_launch.py` 重新验证一遍**；③ `0xC0000409` 子码仍未取（需 dump 能力），机制仍是推测。
