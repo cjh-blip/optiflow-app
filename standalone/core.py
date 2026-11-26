@@ -386,6 +386,16 @@ def set_repo(path) -> Path:
 
 
 CONFIG = TOOLS / "parse_config.json"
+# 全应用兜底层高。**这是"假设"不是"实测"，语义必须一直带着。**
+#
+# 为什么是 4.0 而不是 208 的 3.98（2026-11-26 查证）：
+#   - 208 真实工程的记录值是 3.98 m（数据分析摘要_20260630 + ppt_info.json
+#     「长11.9m×宽8.78m×高3.98m」，与正确的房间尺寸同源）；
+#   - 但本常量服务的是**任意图纸**，把某间房的实测值当全局默认，会让
+#     别的项目莫名带上 208 的特征。取整 4.0 更中性（与 3.98 差 0.5%，照度影响约 1%）。
+#   - 208 的 3.98 由 `samples/208_真实工程回归/sample.json` 显式覆盖。
+#
+# 任何取用本值的地方都必须在结果里标明"按 X m 假设"，不许当实测往下传。
 DEFAULT_CEIL_H = 4.0
 PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
 POISON_KEYS = ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONNOUSERSITE")

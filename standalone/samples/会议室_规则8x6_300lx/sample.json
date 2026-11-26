@@ -8,7 +8,8 @@
   "room_type": "会议室",
   "ceiling_height": 4.0,
   "ceiling_height_verified": false,
-  "ceiling_height_source": "产品基线：规则 8×6 m 矩形；4.0 m 为工程层高假设（沿用 208 工程值），现场未实测",
+  "ceiling_height_source": "产品基线：规则 8×6 m 矩形，是合成样例不是真实房间。4.0 m 取整数值，不代表任何现场；真实工程请以实测层高为准（208 的记录值另见 208_真实工程回归 的 3.98 m）",
+  "ceiling_height_is_synthetic": true,
   "grid": {
     "nx": 4,
     "ny": 3,
