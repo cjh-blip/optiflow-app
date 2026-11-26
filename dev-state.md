@@ -809,3 +809,15 @@
   - **【另一个观察】** 落灯后 `CalculationButtonStart` 从 `en=False` 变 `en=True`，算完又变回 `False`。**这个状态本身就是一个"结果是新是旧"的可靠信号**，比读界面文字稳。
   - **【验证】** dc 全量 **400 passed / 3 skipped**；ruff `All checks passed`；`py_compile` 通过；PS1 纯 ASCII 契约 27 passed；落灯契约 25 passed。
   - **【仍未验证，不当成果】**：① **UGR / Ra / CCT 没有回读**——只拿到 `_illuminanceResult`，`metrics_with_lx=1`，**报告六项指标里目前只有一项有真实来源**；② 没测"换成别的型号后数值是否相应变化"；③ 计算耗时随规模的增长未测（56 盏 8.9 s，真实项目可能上百盏）；④ PDF 导出本轮未碰。
+
+- **▶ 2026-11-26 14:40 开发第①条：图纸灯位不再被拒（壳 `d0193ea` / dc `64f26dc`）**：
+  - **【改了什么】`lamp_pick.send()` 的 external 分支**：原来直接拒绝并提示「请走 STF 几何占位 + 替换配光链路」——**那两条路都已被实测证伪**（STF 载不动灯具、替换配光是空操作），等于把唯一可行的路堵死。现在改走：`dialux.real.import_luminaire`（新增）→ `dialux.real.place_luminaire_at`（按坐标逐盏落位）。algorithm 分支不变（仍走自动排布）。
+  - **【新增动作】dc `import_luminaire`**：`luminaire.ps1` 加 `-Mode import`（导入后立即退出，不进排布、不保存），`luminaire.py` 加 `import_luminaire()/import_succeeded()`，`real_action` 注册第 8 个动作。理由：坐标落灯是「从工程灯具目录里挑已有原型」，型号必须先入目录；`place` 会连自动排布一起做（覆盖坐标数量），`replace` 只换已有灯具的原型。
+  - **【同时堵掉三处"猜"】**：① **z 缺失不再默认 4.0，直接拒绝**——层高猜错会让整片灯位偏高度，而数量校验看不出来；② 灯位数与确认数量不一致时拒绝；③ 同一份 IES 只导一次。
+  - **【重要发现｜导入是假成功】** 真机实测（room_4m 副本、WMI 启动、无注入）：导入一份**工程里没有、光通也改了**的 IES → 回执 `ok` → 保存后 **原型数 4→4、灯具元素 56→56、文件名在 `ProjectData.dat` 里出现 0 次、字节数 127,824→127,824（工程没变脏，保存是空操作）**。即：对话流程走完了，evo 什么都没加，而脚本报 ok。**这段导入代码是 `place`/`replace` 共用的**，同一个假成功也潜伏在那两条路上。
+  - **【处置：不假装，只说实话】** 步骤名 `lum-import-done` → **`lum-import-requested`**，detail 带 `verified=no`；动作 data 加 `"verified": False` + note。判据交给下游——落灯选不到原型时会回执 `prototype-not-found` 并**列出目录里实际有哪些型号**，那才是可核对的证据。两条测试专门钉住「步骤名不许声称已验证」「动作必须带 verified=false」。
+  - **【另修｜原型匹配不一致】** `place_luminaire_at.ps1` 原来只做单串子串匹配，而目录名与文件名不总一致（`NPTLED351_NVC.IES` vs `LEDPanelRc-...-U19 (140063718)`，厂商前缀与扩展名会被 evo 丢掉）。改为：`|` 分隔候选列表按优先级尝试 + **每个候选自动展开「剥掉首段下划线前缀」**（与 `luminaire.ps1` 里已有的 `^[^_]+_(.+)$` 规则一致，同一产品不能因为哪个动作去放而解析成不同型号）+ 回执加 `via=<命中候选>`。
+  - **【验证】** dc 全量 **413 passed / 3 skipped**（原 400，+13）、ruff 全过、PS1 纯 ASCII（`place_luminaire_at.ps1`=0，`luminaire.ps1` 维持历史水位 150/150）；壳全量 **66 passed / 1 skipped**；真机确认回执已变为 `lum-import-requested / verified=no`。
+  - **【删除了一条旧测试】** `test_send_refuses_external_layout` —— 它钉的正是本次要废掉的旧行为（拒绝 external + 提示走 STF 替换配光），已替换为 3 条新测试（路由正确、缺 z 拒绝、数量不一致拒绝）。
+  - **【未验证，不得当成果】** ① **端到端真机未跑**（`send` → 真 DIALux → 落位），依赖 `app_real` 注册链、需要完整产品进程；当前只证明路由与数据校验正确。② **导入对「工程里没有的新型号」是否真能加进目录，证据指向「不能/不可验证」**。下一步要么标定 `ImportLuminaire` 的文件对话框（dump 控件树 + 读回文件名 + 捕获错误模态框），要么换数值导入通道。在此之前，图纸灯位只能用于「工程里已有该型号」的场景。
+  - **【与另一条线的边界】** 本次只改产品代码；分支/远端/GitHub 整理由另一个会话负责，`design.md` 与 `standalone/ui.html` 全程未碰（仍是他人未提交改动）。
