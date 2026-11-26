@@ -6,9 +6,14 @@
   "target_lux": 500.0,
   "flux": 3000.0,
   "room_type": "会议室",
-  "ceiling_height": 4.0,
+  "ceiling_height": 3.98,
   "ceiling_height_verified": false,
-  "ceiling_height_source": "DIALux 208_rebuilt_trial.evo 房间高度 4.0 m；208会议室_4m_三维模型_建模说明.md：原 3.900 m，按用户指定改为 4.000 m；工程记录值，实测未验证",
+  "ceiling_height_source": "3.98 m：数据分析摘要_20260630.md「高安装高度（3.98 m）」＋ _归档/scripts/ppt_info.json「长11.9m×宽8.78m×高3.98m」＋ W38 208vs礼堂对比分析。与正确的房间尺寸 11.9×8.78 同源，是交付文档级记录值。原 208会议室.evo 手输 3.8 m，建模说明「原 3.900 m」与实际 3.8 有 10cm 出入，2026-08 四舍五入为 4.0 m。属工程记录值，现场未实测（注：07-24 旧周报的「约 2.8m 现场实测」不可采信——同表把房间写成 6m×3m/18m²，与真实 104.5m² 严重不符）",
+  "ceiling_height_alternatives": {
+    "4.0": "2026-08 建模说明四舍五入；与 3.98 差 0.5%，照度影响约 1%",
+    "3.8": "原 208会议室.evo 手输值（2026-06）",
+    "2.8": "不可采信：来自把房间记成 6m×3m 的早期周报，非 208 实测"
+  },
   "validation_mode": "bias_vs_dialux",
   "bias_threshold": {
     "illuminance_pct": 20.0,
