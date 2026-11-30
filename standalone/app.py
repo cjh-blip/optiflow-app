@@ -328,6 +328,142 @@ def _last_real_result() -> dict:
     return {}
 
 
+# ── 真机动作的 HTTP 入口（P2：让界面能点，不用再开 Tk）────────────────────
+_REAL_JOBS: dict[str, dict] = {}
+_REAL_LOCK = threading.Lock()
+_REAL_ACTIVE: str | None = None
+
+#: 允许从 HTTP 触发的动作。只开主航道需要的，不把 9 个真机动作全暴露。
+_REAL_ACTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "import_stf": ("dialux.real.import_stf", ("stf",)),
+    "import_luminaire": ("dialux.real.import_luminaire", ("ies",)),
+    "place_luminaire_at": ("dialux.real.place_luminaire_at", ("placements",)),
+    "place_luminaires": ("dialux.real.place_luminaires", ("ies",)),
+    "replace_luminaires": ("dialux.real.replace_luminaires", ("ies", "source_prototype")),
+    "place_furniture": ("dialux.real.place_furniture", ("furniture",)),
+    "ugr": ("dialux.real.ugr", ()),
+    "export_report": ("dialux.real.export_report", ("pdf",)),
+}
+
+
+def _real_job_snapshot(run_id: str) -> dict | None:
+    with _REAL_LOCK:
+        job = _REAL_JOBS.get(run_id)
+        if job is None:
+            return None
+        out = dict(job)
+        out["steps"] = list(job.get("steps") or [])
+        out.pop("params", None)
+    try:
+        out["manifest_stage"] = _workflow().status(run_id).get("stage")
+    except Exception:
+        out["manifest_stage"] = out.get("stage") or "queued"
+    end = out.pop("finished_at", None) or time.time()
+    started = out.pop("started_at", None) or end
+    out["elapsed"] = round(end - started, 1)
+    out["ok"] = True
+    return out
+
+
+def _run_real_job(run_id: str, command: str, params: dict) -> None:
+    """后台跑一个真机动作，把每一步写进 job；终态才落 manifest。"""
+    global _REAL_ACTIVE
+    import app_real
+
+    job = _REAL_JOBS[run_id]
+
+    def sink(ev: dict) -> None:
+        with _REAL_LOCK:
+            job["steps"].append({
+                "name": str(ev.get("name") or "step"),
+                "title": str(ev.get("title") or ev.get("name") or "step"),
+                "ok": bool(ev.get("ok")),
+                "detail": str(ev.get("detail") or ""),
+                "progress": ev.get("progress"),
+                "at": time.time(),
+            })
+            if ev.get("progress") is not None:
+                try:
+                    job["percent"] = float(ev["progress"])
+                except (TypeError, ValueError):
+                    pass
+            if ev.get("title") or ev.get("name"):
+                job["message"] = str(ev.get("title") or ev.get("name"))
+
+    app_real.set_step_sink(sink)
+    short = command.rsplit(".", 1)[-1]
+    try:
+        receipt = _registry_call(command, params)
+        with _REAL_LOCK:
+            job["status"] = "done"
+            job["receipt"] = receipt
+            job["percent"] = 100.0
+            job["message"] = "完成"
+            job["finished_at"] = time.time()
+        stage = "real_results" if command in (
+            "dialux.real.ugr", "dialux.real.export_report") else "inputs_ready"
+        try:
+            _note_action(
+                run_id, stage=stage,
+                details={"real": {"action": short, "ok": True}},
+                receipt={"action": short, "ok": True, "detail": "完成"})
+        except Exception as exc:  # noqa: BLE001 - 动作已成功，清单失败不能反手判死
+            print(f"[real] manifest update failed: {exc}", flush=True)
+    except Exception as exc:  # noqa: BLE001 - 真机失败要落到 job，不甩给 HTTP 线程
+        with _REAL_LOCK:
+            cancelled = bool(job.get("cancel_requested"))
+            job["status"] = "cancelled" if cancelled else "failed"
+            job["error"] = str(exc)[-500:]
+            job["message"] = ("已取消" if cancelled else "失败：") + job["error"]
+            job["finished_at"] = time.time()
+        try:
+            _note_action(
+                run_id,
+                receipt={"action": short, "ok": False,
+                         "detail": job["message"][:200]})
+        except Exception:
+            pass
+    finally:
+        app_real.set_step_sink(None)
+        with _REAL_LOCK:
+            if _REAL_ACTIVE == run_id:
+                _REAL_ACTIVE = None
+
+
+def _start_real_job(name: str, body: dict) -> str:
+    """校验 → 占住真机 → 起线程。同一时刻只允许一个真机动作。"""
+    global _REAL_ACTIVE
+    spec = _REAL_ACTIONS.get(name)
+    if spec is None:
+        raise KeyError(f"未知真机动作：{name}")
+    command, required = spec
+    missing = [k for k in required if body.get(k) in (None, "", [])]
+    if missing:
+        raise ValueError("缺少参数：" + "、".join(missing))
+    with _REAL_LOCK:
+        if _REAL_ACTIVE is not None:
+            raise RuntimeError("真机忙：同一时刻只允许一个真机动作，等当前这次结束")
+        _REAL_ACTIVE = "__pending__"
+    try:
+        run_id = _ensure_run(body, kind=f"real:{name}")
+    except Exception:
+        with _REAL_LOCK:
+            _REAL_ACTIVE = None
+        raise
+    with _REAL_LOCK:
+        _REAL_ACTIVE = run_id
+        _REAL_JOBS[run_id] = {
+            "run_id": run_id, "action": name, "params": dict(body),
+            "status": "running", "stage": "real", "percent": 0.0,
+            "message": "已受理，等待真机…", "started_at": time.time(),
+            "finished_at": None, "steps": [], "receipt": None,
+            "error": None, "cancel_requested": False,
+        }
+    threading.Thread(target=_run_real_job, args=(run_id, command, dict(body)),
+                     daemon=True, name=f"real-{name}-{run_id}").start()
+    return run_id
+
+
 def _run_pipeline_after_parse(run_id: str, *, flux: float, target_lux: float,
                               room_type: str | None) -> None:
     """解析完成后自动确认并提交流水线；终态同步回 manifest。
@@ -413,6 +549,9 @@ def _run_pipeline_after_parse(run_id: str, *, flux: float, target_lux: float,
 
 def _run_snapshot(run_id: str) -> dict:
     """把 manifest（解析阶段）与 job（流水线阶段）合成 UI 已认识的 job 形状。"""
+    real = _real_job_snapshot(run_id)
+    if real is not None:
+        return real
     wf = _workflow()
     manifest = wf.status(run_id)
     job_id = (manifest.get("details") or {}).get("job_id")
@@ -554,6 +693,12 @@ class Handler(BaseHTTPRequestHandler):
                 "last_run_id": last.get("run_id"),
                 "note": "project / unsaved_changes 还要读 DIALux 窗口，只读端点不做；当前返回 null",
             })
+        if self.path.startswith("/api/real/job/"):         # 真机动作进度（也可走 /api/job/<run_id>）
+            rid = self.path[len("/api/real/job/"):].split("?")[0]
+            snap = _real_job_snapshot(rid)
+            if snap is None:
+                return self._json({"ok": False, "error": f"未知真机任务 {rid}"}, 404)
+            return self._json({"ok": True, **snap})
         if self.path.split("?", 1)[0] in ("/", "/index.html"):   # 带 ?t=token 调试时也算首页
             page = (HERE / "ui.html").read_bytes()
             self.send_response(200)
@@ -738,6 +883,23 @@ class Handler(BaseHTTPRequestHandler):
                 rep["manifest_stage"] = snap["stage"]
                 return self._json(rep)
 
+            if self.path.startswith("/api/real/"):            # 真机动作：异步起，轮询 /api/job/<run_id>
+                raw = self.path.split("?", 1)[0]
+                name = raw[len("/api/real/"):]
+                if not name or "/" in name:
+                    self.send_error(404)
+                    return
+                try:
+                    run_id = _start_real_job(name, b)
+                except KeyError as e:
+                    return self._json({"ok": False, "error": str(e)}, 404)
+                except RuntimeError as e:
+                    return self._json({"ok": False, "error": str(e)}, 409)
+                except ValueError as e:
+                    return self._json({"ok": False, "error": str(e)}, 400)
+                return self._json({"ok": True, "run_id": run_id, "job_id": run_id,
+                                   "status": "running"})
+
             if self.path == "/api/all":
                 if not b.get("dxf"):
                     return self._json({"ok": False, "error": "缺少 dxf 路径"}, 400)
@@ -805,6 +967,14 @@ class Handler(BaseHTTPRequestHandler):
 
             if self.path == "/api/job/cancel":                 # 停止按钮走这里
                 job_id = str(b.get("job_id") or "")
+                real = _REAL_JOBS.get(job_id)
+                if real is not None and real.get("status") == "running":
+                    import app_real
+                    with _REAL_LOCK:
+                        real["cancel_requested"] = True
+                        real["message"] = "取消中：已请求，等当前步骤收尾"
+                    app_real.cancel_active()
+                    return self._json({"ok": True, **_real_job_snapshot(job_id)})
                 if job_id.startswith("run-"):
                     try:
                         snap = _workflow().status(job_id)
