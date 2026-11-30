@@ -215,6 +215,49 @@ def _resolve_ceil(b: dict) -> float | None:
 MISSING_CEIL_ERROR = "缺少净高：该图纸没有样本元数据，请在界面填写净高后再跑"
 
 
+# ── 结构化错误：一个失败回执必须同时说清「哪种失败 / 人话 / 下一步」─────────
+# 界面层提过一条真事：指标页曾把「动作 package 参数类型不对（期望 json，拿到 xxx.pdf）」
+# 直接甩给用户。那种句子是**实现术语**，用户拿到只会更糊涂。所以这里定死三件套：
+#   error_code  给程序判分支（不改文案也能稳定匹配）
+#   error       给人看的句子（保持字符串，旧界面拿它拼提示，不能变对象）
+#   hint        下一步点哪里（没想清楚就别写，宁可空）
+ERROR_HINTS: dict[str, str] = {
+    "missing_dxf": "先选一张布局图（.dxf）",
+    "missing_ceiling_height": "在「净高」里填实际净高（208 是 3.98 m），再点一次",
+    "missing_pdf": "先把 DIALux 导出的报告 PDF 选上",
+    "missing_param": "把必填项补全再试",
+    "unknown_action": "这个动作后端没有登记，先确认界面上这个按钮该不该存在",
+    "busy": "真机同一时刻只跑一个动作：等这次结束，或先点停止",
+    "no_run": "这个任务找不到现场（多半是服务重启过），重新跑一次",
+    "parse_failed": "解析没过：展开「检查项」看哪一条红的，常见是墙线没闭合或图层名不对",
+    "deliver_incomplete": "交付包已经打出来了，但缺件清单里的东西还得补",
+}
+
+
+def _fail(code: str, message: str, hint: str | None = None, **extra) -> dict:
+    """统一失败回执。``error`` 保持字符串（向后兼容），另给 ``error_code`` 与 ``hint``。"""
+    out = {
+        "ok": False,
+        "error": message,
+        "error_code": code,
+        "hint": hint if hint is not None else ERROR_HINTS.get(code, ""),
+    }
+    out.update(extra)
+    return out
+
+
+def _fail_from_exception(exc: Exception) -> dict:
+    """异常兜底：只在入口层用。能写死 code 的地方不要走这里（异常文本会漂）。"""
+    text = str(exc)
+    if isinstance(exc, KeyError):
+        return _fail("unknown_action", text.strip("'\""))
+    if isinstance(exc, RuntimeError):
+        return _fail("busy", text)
+    if isinstance(exc, FileNotFoundError):
+        return _fail("missing_param", text[-300:])
+    return _fail("bad_request", text[-300:] or type(exc).__name__)
+
+
 # ── 解析缓存与动作落账（P0：同一张图只解析一次，每个动作都有 run_id）────────
 _IR_CACHE: dict[tuple, dict] = {}
 _IR_CACHE_LOCK = threading.Lock()
@@ -627,6 +670,216 @@ def _registry_steps() -> dict:
     }
 
 
+# ── 六项指标：每个数说清「从哪来 / 判据 / 没取到为什么」───────────────────
+# 用户最容易被糊弄的地方就是「报告里有一排数字，但不知道哪个是算的、哪个是测的」。
+# 这里按固定表映射，缺的进 missing 并写明原因，不拿预估去补实测的空位。
+METRIC_MAP: tuple[tuple[str, str, str, str | None, str], ...] = (
+    ("e_avg", "平均照度 Ē", "lx", "avg_lx", "≥ 目标照度（GB/T 50034-2024 表 5.3.2）"),
+    ("e_min", "最小照度 E_min", "lx", "min_lx", "—"),
+    ("e_max", "最大照度 E_max", "lx", "max_lx", "—"),
+    ("u0", "均匀度 U₀", "", "u0", "≥ 0.60（作业面）"),
+    ("ugr", "眩光 UGR", "", None, "≤ 19"),
+    ("ra", "显色指数 Ra", "", "cri", "≥ 80"),
+    ("cct", "相关色温 CCT", "K", "cct_k", "3300–5300 K"),
+    ("lpd", "功率密度 LPD", "W/m²", "lpd_w_m2", "GB 55015 限值"),
+)
+
+
+def _report_split(values: dict, manifest: dict | None) -> tuple[dict, dict]:
+    """把一次抽数分成「预估」与「实测」两轨，每个数带 source。
+
+    实测来自 DIALux 报告 PDF 的文本层（source=dialux_report）。
+    预估只认清单里登记过的 ``details.estimate``（由设计步写入）；没有就明说没有，
+    不用报告里的数反推一个「预估值」——那等于自己给自己出题自己答。
+    """
+    metrics: dict[str, dict] = {}
+    missing: list[dict] = []
+    for key, label, unit, field, clause in METRIC_MAP:
+        if field is None:
+            missing.append({"key": key, "label": label,
+                            "why": "报告里没有带标签的值（DIALux 算了，但没写成可读文本）"})
+            continue
+        v = values.get(field)
+        if v is None:
+            missing.append({"key": key, "label": label, "why": f"报告文本里没读到 `{field}`"})
+            continue
+        metrics[key] = {"label": label, "value": v, "unit": unit,
+                        "source": "dialux_report", "clause": clause}
+
+    est = ((manifest or {}).get("details") or {}).get("estimate") or {}
+    if est:
+        estimate = {"available": True, "source": est.get("source") or "lumen_method", **est}
+    else:
+        estimate = {"available": False, "source": "missing",
+                    "reason": "这次运行没有算法预估：预估来自运行区 plan 步的 metrics，"
+                              "单独抽数不产生预估"}
+    return estimate, {"available": bool(metrics), "source": "dialux_report",
+                      "metrics": metrics, "missing": missing}
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _delivery_note(manifest: dict | None, entries: list, missing: list, note: str) -> str:
+    """方案说明.md：一页纸说清「这是什么、数从哪来、还缺什么」。"""
+    d = (manifest or {}).get("details") or {}
+    real = d.get("real_results") or {}
+    metrics = real.get("metrics") or {}
+    run_id = (manifest or {}).get("run_id") or "（未绑定运行）"
+    lines = [
+        "# 光枢交付包",
+        "",
+        f"- 生成时间：{time.strftime('%Y-%m-%d %H:%M')}",
+        f"- 运行编号：`{run_id}`",
+        f"- 运行阶段：{(manifest or {}).get('stage') or '—'}",
+    ]
+    if note.strip():
+        lines += ["", "## 说明", "", note.strip()]
+    lines += ["", "## 六项指标（只列真有的）", ""]
+    if metrics:
+        lines += ["| 指标 | 值 | 来源 |", "|---|---|---|"]
+        src = real.get("source") or "dialux"
+        for k, v in metrics.items():
+            lines.append(f"| {k} | {v} | {src} |")
+    else:
+        lines.append("本次没有实算记录：报告里的数字来自 DIALux 导出的 PDF，见 `报告/`。")
+    lines += ["", "## 包内容", ""]
+    if entries:
+        lines += ["| 路径 | 字节 | sha256 |", "|---|---|---|"]
+        for e in entries:
+            lines.append(f"| `{e['path']}` | {e['bytes']} | `{e['sha256'][:16]}…` |")
+    else:
+        lines.append("（空包）")
+    lines += ["", "## 缺件", ""]
+    if missing:
+        lines += ["| 缺什么 | 为什么 | 怎么补 |", "|---|---|---|"]
+        for m in missing:
+            lines.append(f"| {m['what']} | {m['why']} | {m['how']} |")
+    else:
+        lines.append("齐了。")
+    lines += [
+        "",
+        "---",
+        "",
+        "数字纪律：标 `measured` / `dialux` 的是软件算出来或报告里读出来的；",
+        "标 `estimated` 的是算法预估；没跑的写「缺」，不拿预估去补实测的空位。",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def _build_delivery(run_id: str, evo: str | None, pdf: str | None, note: str = "") -> dict:
+    """把一次运行的产物打成一个 zip，并列出缺件。
+
+    为什么不只用 ``workflow.deliver``：那一步只推进阶段、登记产物，交到用户手上
+    仍是一堆散落的文件夹。用户要的是「一个包，能直接发给别人」。
+    缺件不补假：缺就写缺，写清怎么补。
+    """
+    import zipfile
+
+    manifest = None
+    if run_id:
+        try:
+            manifest = _workflow().status(run_id)
+        except KeyError:
+            return _fail("no_run", f"找不到任务 {run_id}")
+
+    stamp = time.strftime("%Y%m%d-%H%M")
+    root = WORK / "deliver" / (run_id or f"manual-{stamp}")
+    root.mkdir(parents=True, exist_ok=True)
+    files: list[tuple[str, Path]] = []
+    missing: list[dict] = []
+
+    if evo:
+        p = Path(evo).expanduser()
+        if p.is_file():
+            files.append((f"工程/{p.name}", p))
+        else:
+            missing.append({"what": "DIALux 工程（.evo）", "why": f"给的路径不存在：{evo}",
+                            "how": "在 DIALux 里另存一份，再把路径填进来"})
+    else:
+        missing.append({"what": "DIALux 工程（.evo）", "why": "没有传工程文件",
+                        "how": "DIALux → 另存为 → 选到界面的「工程文件」"})
+
+    if pdf:
+        p = Path(pdf).expanduser()
+        if p.is_file():
+            files.append((f"报告/{p.name}", p))
+        else:
+            missing.append({"what": "仿真报告（PDF）", "why": f"给的路径不存在：{pdf}",
+                            "how": "DIALux 报告页导出 PDF 后重新打包"})
+    else:
+        missing.append({"what": "仿真报告（PDF）", "why": "没有传报告文件",
+                        "how": "DIALux 报告页 → 导出 PDF → 选到「报告 PDF」"})
+
+    for arc, rel in (("数据/report.json", "report.json"), ("数据/ir.json", "ir.json"),
+                     ("数据/overlay.svg", "overlay.svg")):
+        p = WORK / rel
+        if p.is_file():
+            files.append((arc, p))
+
+    if not ((manifest or {}).get("details") or {}).get("real_results"):
+        missing.append({"what": "实算记录", "why": "这次运行没有落过真机结果",
+                        "how": "先送进 DIALux 算一遍，再打包（包里的数字才有出处）"})
+    if not (WORK / "report.json").is_file():
+        missing.append({"what": "抽数结果（report.json）", "why": "没跑过报告抽数",
+                        "how": "点「抽数报告」跑一次"})
+
+    entries: list[dict] = []
+    for arc, src in files:
+        entries.append({"path": arc, "bytes": src.stat().st_size, "sha256": _sha256_file(src)})
+
+    note_md = _delivery_note(manifest, entries, missing, note)
+    zip_path = root / f"光枢交付_{stamp}.zip"
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for arc, src in files:
+            zf.write(src, arc)
+        zf.writestr("方案说明.md", note_md)
+        if manifest:
+            zf.writestr("证据/manifest.json",
+                        json.dumps(manifest, ensure_ascii=False, indent=2))
+        zf.writestr("证据/artifacts.json",
+                    json.dumps(entries, ensure_ascii=False, indent=2))
+        zf.writestr("缺失清单.md", "\n".join(
+            ["# 缺件清单", ""] + ([f"- **{m['what']}**：{m['why']}。补法：{m['how']}" for m in missing]
+                                  or ["齐了。"])) + "\n")
+
+    if run_id:
+        try:
+            # delivered 只认「有非 stale 的 DIALux 实算产物」这一条。
+            # 交付包本身是 delivery 产物，不能拿它把阶段推上去——否则等于自己给自己发证。
+            has_real = any((a or {}).get("source") == "dialux_report"
+                           for a in ((manifest or {}).get("artifacts") or []))
+            params = {
+                "artifacts": [{"key": "delivery_zip", "path": str(zip_path),
+                               "source": "delivery", "step": "deliver"}],
+                "details": {"delivery": {"zip": str(zip_path), "missing": len(missing)}},
+                "receipt": {"action": "deliver", "ok": True,
+                            "detail": f"{len(entries)} 个文件 / 缺 {len(missing)} 件"},
+            }
+            if has_real:
+                params["stage"] = "delivered"
+            _note_action(run_id, **params)
+        except Exception as exc:  # noqa: BLE001 - 包已经打出来了，清单失败不能反手判死
+            print(f"[deliver] manifest update failed: {exc}", flush=True)
+
+    return {
+        "ok": True,
+        "run_id": run_id or None,
+        "zip": str(zip_path),
+        "bytes": zip_path.stat().st_size,
+        "entries": entries,
+        "missing": missing,
+        "complete": not missing,
+        "hint": "" if not missing else ERROR_HINTS["deliver_incomplete"],
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "guangshu/0.1"
     def log_message(self, fmt, *args):     # 安静点
@@ -779,7 +1032,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/parse":
                 ceil_h = _resolve_ceil(b)
                 if ceil_h is None:
-                    return self._json({"ok": False, "error": MISSING_CEIL_ERROR}, 400)
+                    return self._json(_fail("missing_ceiling_height", MISSING_CEIL_ERROR), 400)
                 try:
                     p = _parse_cached(b.get("dxf", ""), b.get("dxf_lum"), ceil_h)
                 except Exception as e:
@@ -806,7 +1059,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/overlay":
                 ceil_h = _resolve_ceil(b)
                 if ceil_h is None:
-                    return self._json({"ok": False, "error": MISSING_CEIL_ERROR}, 400)
+                    return self._json(_fail("missing_ceiling_height", MISSING_CEIL_ERROR), 400)
                 try:
                     ir_path = str(b.get("ir_path") or "").strip()
                     if not ir_path or not Path(ir_path).is_file():
@@ -835,7 +1088,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/inputs":
                 ceil_h = _resolve_ceil(b)
                 if ceil_h is None:
-                    return self._json({"ok": False, "error": MISSING_CEIL_ERROR}, 400)
+                    return self._json(_fail("missing_ceiling_height", MISSING_CEIL_ERROR), 400)
                 try:
                     ir_path = str(b.get("ir_path") or "").strip()
                     if not ir_path or not Path(ir_path).is_file():
@@ -860,14 +1113,21 @@ class Handler(BaseHTTPRequestHandler):
 
             if self.path == "/api/report":
                 if not b.get("pdf"):
-                    return self._json({"ok": False, "error": "缺少 pdf 路径"}, 400)
+                    return self._json(_fail("missing_pdf", "缺少 pdf 路径"), 400)
                 rep = core.extract_report(b["pdf"], WORK / "report.html", WORK / "report.json")
+                run_id = _ensure_run(b, kind="report")
                 if rep.get("ok"):                             # 表无同形动作（抽数 ≠ 组装报告）：回执在端点层补
                     rep["state"] = {"fields": len(rep.get("values") or {})}
                     rep["evidence"] = {"inputs": {"pdf": b["pdf"]},
                                        "artifacts": {"html": rep.get("html"),
                                                      "json": str(WORK / "report.json")}}
-                run_id = _ensure_run(b, kind="report")
+                    try:
+                        manifest = _workflow().status(run_id)
+                    except (KeyError, ValueError):
+                        manifest = None
+                    rep["estimate"], rep["actual"] = _report_split(
+                        rep.get("values") or {}, manifest)
+                    # values 原样保留：旧界面直接读 avg_lx，不许因为分轨就把它搬走
                 artifacts = []
                 report_json = WORK / "report.json"
                 if rep.get("ok") and report_json.is_file():
@@ -883,6 +1143,14 @@ class Handler(BaseHTTPRequestHandler):
                 rep["manifest_stage"] = snap["stage"]
                 return self._json(rep)
 
+            if self.path == "/api/deliver":                    # 交付包：一个 zip + 缺件清单
+                try:
+                    return self._json(_build_delivery(
+                        str(b.get("run_id") or ""), b.get("evo"), b.get("pdf"),
+                        str(b.get("note") or "")))
+                except Exception as e:  # noqa: BLE001 - 打包失败要落到回执，不甩堆栈给界面
+                    return self._json(_fail("bad_request", f"打包失败：{e}"[-300:]), 500)
+
             if self.path.startswith("/api/real/"):            # 真机动作：异步起，轮询 /api/job/<run_id>
                 raw = self.path.split("?", 1)[0]
                 name = raw[len("/api/real/"):]
@@ -892,30 +1160,66 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     run_id = _start_real_job(name, b)
                 except KeyError as e:
-                    return self._json({"ok": False, "error": str(e)}, 404)
+                    return self._json(_fail("unknown_action", str(e).strip("'\"")), 404)
                 except RuntimeError as e:
-                    return self._json({"ok": False, "error": str(e)}, 409)
+                    return self._json(_fail("busy", str(e)), 409)
                 except ValueError as e:
-                    return self._json({"ok": False, "error": str(e)}, 400)
+                    return self._json(_fail("missing_param", str(e)), 400)
                 return self._json({"ok": True, "run_id": run_id, "job_id": run_id,
                                    "status": "running"})
 
             if self.path == "/api/all":
                 if not b.get("dxf"):
-                    return self._json({"ok": False, "error": "缺少 dxf 路径"}, 400)
+                    return self._json(_fail("missing_dxf", "缺少 dxf 路径"), 400)
                 ceil_h = _resolve_ceil(b)
                 if ceil_h is None:
-                    return self._json({"ok": False, "error": MISSING_CEIL_ERROR}, 400)
-                return self._json(core.run_all(b["dxf"], b.get("dxf_lum"), b.get("pdf"), WORK,
-                                               ceil_h, steps=_registry_steps()))
+                    return self._json(_fail("missing_ceiling_height", MISSING_CEIL_ERROR), 400)
+                # 和分步动作走同一条链：解析走缓存（同一张图不解析第二遍），
+                # 产物落清单，回执带 run_id / manifest_stage。以前这里是第四条并行链。
+                steps = _registry_steps()
+                seen: dict = {}
+
+                def _parse_for_all(*, dxf, dxf_lum, out, ceil_h):  # noqa: ARG001
+                    got = _parse_cached(str(dxf), dxf_lum, ceil_h)
+                    seen["ir"] = got.get("ir_path")
+                    return got
+
+                steps["parse"] = _parse_for_all
+                res = core.run_all(b["dxf"], b.get("dxf_lum"), b.get("pdf"), WORK,
+                                   ceil_h, steps=steps)
+                try:
+                    run_id = _ensure_run(b, kind="all")
+                    arts = []
+                    if seen.get("ir"):
+                        arts.append({"key": "ir", "path": str(seen["ir"]),
+                                     "source": "input", "step": "parse"})
+                    for key, rel, step, src_kind in (
+                            ("overlay_svg", "overlay.svg", "overlay", "other"),
+                            ("report_json", "report.json", "report", "report")):
+                        if (WORK / rel).is_file():
+                            arts.append({"key": key, "path": str(WORK / rel),
+                                         "source": src_kind, "step": step})
+                    snap = _note_action(
+                        run_id,
+                        stage="inputs_ready" if res.get("ok") else None,
+                        artifacts=arts,
+                        details={"all": {"ok": bool(res.get("ok"))}},
+                        receipt={"action": "all", "ok": bool(res.get("ok")),
+                                 "detail": "一条龙完成" if res.get("ok")
+                                 else str(res.get("error") or "")[:200]})
+                    res["run_id"] = run_id
+                    res["manifest_stage"] = snap["stage"]
+                except Exception as exc:  # noqa: BLE001 - 一条龙已经跑完，落账失败不能反手判死
+                    print(f"[all] manifest update failed: {exc}", flush=True)
+                return self._json(res)
 
             if self.path == "/api/run":                         # 起一条真流水线：解析先异步跑，立刻返回 run_id
                 if not b.get("dxf"):
-                    return self._json({"ok": False, "error": "缺少 dxf 路径"}, 400)
+                    return self._json(_fail("missing_dxf", "缺少 dxf 路径"), 400)
                 try:
                     ceil_h = _resolve_ceil(b)
                     if ceil_h is None:
-                        return self._json({"ok": False, "error": MISSING_CEIL_ERROR}, 400)
+                        return self._json(_fail("missing_ceiling_height", MISSING_CEIL_ERROR), 400)
                     cfg = _run_parse_config(ceil_h)
                     run_id = _workflow().start_parse("default", b["dxf"], config=cfg)
                 except Exception as e:                      # 入口校验失败当场说清楚

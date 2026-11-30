@@ -283,3 +283,81 @@ def test_real_job_is_single_flight(monkeypatch) -> None:
             app._start_real_job("import_luminaire", {"ies": "x.ies"})
     finally:
         app._REAL_ACTIVE = None
+
+
+# ---------------------------------------------------------------- 结构化错误
+def test_fail_carries_code_and_human_hint() -> None:
+    r = app._fail("missing_ceiling_height", "缺少净高")
+    assert r["ok"] is False
+    assert r["error"] == "缺少净高", "旧界面拿 error 拼提示，必须仍是字符串"
+    assert r["error_code"] == "missing_ceiling_height"
+    assert "净高" in r["hint"], "hint 要说下一步点哪里"
+
+
+def test_fail_from_exception_keeps_error_string() -> None:
+    r = app._fail_from_exception(RuntimeError("真机忙：同一时刻只允许一个真机动作"))
+    assert isinstance(r["error"], str)
+    assert r["error_code"] == "busy"
+
+    missing = app._fail_from_exception(KeyError("unknown_action"))
+    assert missing["error_code"] == "unknown_action"
+    assert missing["error"] == "unknown_action", "KeyError 的引号要剥掉"
+
+
+# ---------------------------------------------------------------- 报告分轨
+def test_report_split_marks_ugr_missing() -> None:
+    values = {"avg_lx": 825, "u0": 0.62, "cri": 82, "cct_k": 4000, "lpd_w_m2": 6.1}
+    est, act = app._report_split(values, None)
+
+    assert act["metrics"]["e_avg"]["value"] == 825
+    assert act["metrics"]["e_avg"]["source"] == "dialux_report"
+    assert act["metrics"]["e_avg"]["clause"], "每个数要带判据"
+    assert "ugr" in {m["key"] for m in act["missing"]}, "UGR 取不到就必须进 missing"
+    assert est["available"] is False and "plan" in est["reason"]
+
+
+def test_report_split_never_overwrites_actual_with_estimate() -> None:
+    manifest = {"details": {"estimate": {"e_avg_lx": 900, "source": "lumen_method"}}}
+    est, act = app._report_split({"avg_lx": 825}, manifest)
+
+    assert est["available"] is True and est["e_avg_lx"] == 900
+    assert act["metrics"]["e_avg"]["value"] == 825, "实测不许被预估覆盖"
+
+
+# ---------------------------------------------------------------- 交付包
+def test_delivery_zip_contains_note_and_missing_list(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(app, "WORK", tmp_path)
+    (tmp_path / "report.json").write_text("{}", encoding="utf-8")
+    evo = tmp_path / "a.evo"
+    evo.write_bytes(b"x" * 32)
+
+    out = app._build_delivery("", str(evo), None, "验收用")
+
+    assert out["ok"] is True and Path(out["zip"]).is_file()
+    import zipfile
+    names = zipfile.ZipFile(out["zip"]).namelist()
+    assert "方案说明.md" in names and "缺失清单.md" in names
+    assert any(n.startswith("工程/") for n in names)
+    assert "数据/report.json" in names
+    assert {m["what"] for m in out["missing"]} >= {"仿真报告（PDF）", "实算记录"}
+    assert out["complete"] is False
+    assert out["hint"], "不完整时要给一句下一步"
+
+
+def test_delivery_unknown_run_says_so(monkeypatch) -> None:
+    class _WF:
+        def status(self, run_id):
+            raise KeyError(run_id)
+
+    monkeypatch.setattr(app, "_workflow", lambda: _WF())
+    r = app._build_delivery("run-nope", None, None)
+    assert r["ok"] is False
+    assert r["error_code"] == "no_run"
+
+
+# ---------------------------------------------------------------- 一条链
+def test_all_joins_the_same_chain() -> None:
+    src = (STANDALONE / "app.py").read_text(encoding="utf-8")
+    assert 'steps["parse"] = _parse_for_all' in src, "/api/all 必须复用解析缓存"
+    assert 'res["manifest_stage"] = snap["stage"]' in src, "一条龙也要带阶段"
+    assert "/api/deliver" in src
