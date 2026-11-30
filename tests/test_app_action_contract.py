@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -21,6 +22,9 @@ STANDALONE = HERE / "standalone"
 sys.path.insert(0, str(STANDALONE))
 
 import app  # noqa: E402
+
+app.core._ensure_optiflow_summary()   # app_real 依赖 optiflow.commands；与真实启动同一条前置
+import app_real  # noqa: E402
 
 
 # ---------------------------------------------------------------- IR 缓存
@@ -192,3 +196,90 @@ def test_overlay_and_inputs_use_parse_cache() -> None:
     assert "_parse_cached(" in src
     assert src.count("core.run_parser(") <= 1, \
         "overlay/inputs 仍在各自调用 run_parser；只允许 run_all 里的那一处"
+
+
+# ---------------------------------------------------------------- 真机 HTTP
+
+def _wait_real(run_id: str, timeout: float = 5.0) -> dict:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        snap = app._real_job_snapshot(run_id)
+        if snap and snap.get("status") != "running":
+            return snap
+        time.sleep(0.02)
+    raise AssertionError(f"真机任务 {run_id} 没有在 {timeout}s 内结束")
+
+
+class _WF:
+    def status(self, run_id):
+        return {"stage": "inputs_ready"}
+
+
+def test_real_job_unknown_action_and_missing_param() -> None:
+    with pytest.raises(KeyError):
+        app._start_real_job("nope", {})
+    with pytest.raises(ValueError):
+        app._start_real_job("import_luminaire", {"ies": ""})
+
+
+def test_real_job_collects_steps_and_marks_done(monkeypatch) -> None:
+    app._REAL_JOBS.clear()
+    app._REAL_ACTIVE = None
+    notes: list[tuple[str, dict]] = []
+
+    monkeypatch.setattr(app, "_ensure_run", lambda body, kind="dxf": "run-real")
+    monkeypatch.setattr(app, "_workflow", lambda: _WF())
+    monkeypatch.setattr(app, "_note_action",
+                        lambda run_id, **kw: notes.append((run_id, kw)) or {"stage": "inputs_ready"})
+
+    def fake_registry(command_id: str, params: dict):
+        sink = app_real._STEP_SINK
+        assert sink is not None, "真机动作没有安装 step sink"
+        sink({"type": "step", "name": "lum-start", "title": "启动",
+              "ok": True, "detail": "mode=import", "progress": 10})
+        sink({"type": "step", "name": "lum-pick", "title": "选中行",
+              "ok": True, "detail": "row=x.ies", "progress": 80})
+        return {"ok": True, "data": {"steps": 2}}
+
+    monkeypatch.setattr(app, "_registry_call", fake_registry)
+
+    run_id = app._start_real_job("import_luminaire", {"ies": "x.ies"})
+    snap = _wait_real(run_id)
+
+    assert snap["status"] == "done"
+    assert [s["name"] for s in snap["steps"]] == ["lum-start", "lum-pick"]
+    assert snap["percent"] == 100.0
+    assert snap["receipt"] == {"ok": True, "data": {"steps": 2}}
+    assert snap["manifest_stage"] == "inputs_ready"
+    assert app._REAL_ACTIVE is None
+    assert notes and notes[0][0] == run_id
+
+
+def test_real_job_failure_is_reported_not_raised(monkeypatch) -> None:
+    app._REAL_JOBS.clear()
+    app._REAL_ACTIVE = None
+    monkeypatch.setattr(app, "_ensure_run", lambda body, kind="dxf": "run-bad")
+    monkeypatch.setattr(app, "_workflow", lambda: _WF())
+    monkeypatch.setattr(app, "_note_action", lambda run_id, **kw: {"stage": "inputs_ready"})
+
+    def boom(command_id: str, params: dict):
+        raise RuntimeError("DIALux 没开")
+
+    monkeypatch.setattr(app, "_registry_call", boom)
+
+    run_id = app._start_real_job("import_luminaire", {"ies": "x.ies"})
+    snap = _wait_real(run_id)
+
+    assert snap["status"] == "failed"
+    assert "DIALux 没开" in snap["error"]
+    assert app._REAL_ACTIVE is None
+
+
+def test_real_job_is_single_flight(monkeypatch) -> None:
+    app._REAL_JOBS.clear()
+    app._REAL_ACTIVE = "run-busy"
+    try:
+        with pytest.raises(RuntimeError):
+            app._start_real_job("import_luminaire", {"ies": "x.ies"})
+    finally:
+        app._REAL_ACTIVE = None
