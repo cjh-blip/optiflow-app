@@ -32,13 +32,35 @@ def _writable_base(name: str = "Guangshu") -> Path:
 
     为什么不能写死 %LOCALAPPDATA%：真机实测踩到过——那个目录一旦被别的身份
     创建过（带着别人的 ACL），正常用户反而写不进去，程序第一步建目录就崩。
-    所以逐个候选试写，谁都写不了就退到系统临时目录。"""
+    所以逐个候选试写。
+
+    2026-11-30 补一条真事：某些受限身份下 ``tempfile.gettempdir()`` 自己就会抛
+    ``FileNotFoundError``（所有候选都写不进去）。以前它被放在候选列表**构造**里，
+    等于在挑目录之前就崩了——冻结包 import 阶段直接死，连一句人话都没有。
+    现在候选逐个 try，谁抛就跳过；全都不行也要返回一个路径，让程序能起来再报错。
+    """
     if not FROZEN:
         return HERE                                   # 开发态：维持原样，产物落本目录/work
-    import tempfile
-    cands = [Path(os.environ.get("LOCALAPPDATA") or Path.home()),
-             Path(os.environ.get("APPDATA") or Path.home()),
-             Path(tempfile.gettempdir())]
+    cands: list[Path] = []
+    for key in ("LOCALAPPDATA", "APPDATA"):
+        value = os.environ.get(key)
+        if value:
+            cands.append(Path(value))
+    try:
+        cands.append(Path.home())
+    except (OSError, RuntimeError):
+        pass
+    try:
+        import tempfile
+        cands.append(Path(tempfile.gettempdir()))
+    except Exception:                                 # noqa: BLE001 - 取不到临时目录不是致命错
+        pass
+    try:
+        cands.append(Path.cwd())
+    except OSError:
+        pass
+    cands.append(HERE)
+
     for base in cands:
         d = base / name
         try:
@@ -49,12 +71,19 @@ def _writable_base(name: str = "Guangshu") -> Path:
             return d
         except OSError:
             continue
-    import tempfile as _t
-    return Path(_t.gettempdir()) / name
+    print("[光枢] 警告：找不到可写目录，产物将写到程序目录；请检查 TEMP / LOCALAPPDATA 权限",
+          file=sys.stderr, flush=True)
+    return HERE / name
 
 
 BASE = _writable_base()
 WORK = BASE / "work"                              # 两种壳（网页版 / 原生窗口版）共用同一个产物目录
+
+if FROZEN:
+    # 执行器（dialux-compiler）在包里的布局是 parser/src，而它自己的 resource_path()
+    # 默认按 _MEIPASS/src 拼。这里把根显式告诉它——不告诉就会报
+    # 「脚本缺失：_internal\src\executor\uia\luminaire.ps1」，文件其实在 parser/src 下。
+    os.environ.setdefault("DIALUX_RESOURCE_ROOT", str(BUNDLE / "parser"))
 
 
 #: 随包示例。两套样本各有名字与自己的目录，不靠同一份 DXF 改参数区分。
