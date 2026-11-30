@@ -10,6 +10,9 @@ standalone/work/
 /standalone/jobs/
 # 工作流 manifest 里含本机绝对路径（D:\homework\...），不能进仓库
 /standalone/runs/
+# 生成物：plan.json 与 STF 都是每次跑出来的，带哈希文件名，不该进仓库
+/standalone/plans/
+/standalone/stf/
 /runs/
 # 验收脚本的产物（证据留本地，不入库；build/verify 下的验证脚本仍在库里）
 /build/persist_verify/
