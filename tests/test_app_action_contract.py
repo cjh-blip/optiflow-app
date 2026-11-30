@@ -1,0 +1,194 @@
+# -*- coding: utf-8 -*-
+"""P0 契约：同一张图只解析一次，每个动作都有 run_id 与 manifest_stage。
+
+不启动 HTTP 服务，直接钉住三个纯逻辑：
+1. `_parse_cached` 同键只调一次解析；层高或图纸 mtime 变了要重解析；
+2. `_ensure_run` 复用未终态的运行；终态运行必须新开；
+3. `/api/parse`、`/api/overlay`、`/api/inputs`、`/api/report` 的源码确实带
+   `manifest_stage`，且 overlay/inputs 不再各自 `core.run_parser`。
+"""
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+HERE = Path(__file__).resolve().parent.parent
+STANDALONE = HERE / "standalone"
+sys.path.insert(0, str(STANDALONE))
+
+import app  # noqa: E402
+
+
+# ---------------------------------------------------------------- IR 缓存
+
+def test_parse_cached_only_parses_once(tmp_path, monkeypatch) -> None:
+    ir = tmp_path / "ir.json"
+    ir.write_text("{}", encoding="utf-8")
+    dxf = tmp_path / "a.dxf"
+    dxf.write_text("x", encoding="utf-8")
+    calls: list[dict] = []
+
+    def fake_registry(command_id: str, params: dict):
+        calls.append(params)
+        return {"ir_path": str(ir), "summary": {"room": {}, "checks": []},
+                "state": {}, "evidence": {}}
+
+    monkeypatch.setattr(app, "_registry_call", fake_registry)
+    app._IR_CACHE.clear()
+
+    first = app._parse_cached(str(dxf), None, 4.0)
+    second = app._parse_cached(str(dxf), None, 4.0)
+
+    assert first is second
+    assert len(calls) == 1, "同一张图被解析了两次"
+
+
+def test_parse_cached_invalidates_on_ceiling_and_mtime(tmp_path, monkeypatch) -> None:
+    ir = tmp_path / "ir.json"
+    ir.write_text("{}", encoding="utf-8")
+    dxf = tmp_path / "a.dxf"
+    dxf.write_text("x", encoding="utf-8")
+    calls: list[dict] = []
+
+    def fake_registry(command_id: str, params: dict):
+        calls.append(params)
+        return {"ir_path": str(ir), "summary": {"room": {}, "checks": []},
+                "state": {}, "evidence": {}}
+
+    monkeypatch.setattr(app, "_registry_call", fake_registry)
+    app._IR_CACHE.clear()
+
+    app._parse_cached(str(dxf), None, 4.0)
+    app._parse_cached(str(dxf), None, 4.1)
+    assert len(calls) == 2, "层高变了没有重解析"
+
+    # 强制改 mtime（内容不变，模拟图纸被重新导出）
+    stat = dxf.stat()
+    os.utime(dxf, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
+    app._parse_cached(str(dxf), None, 4.1)
+    assert len(calls) == 3, "图纸 mtime 变了没有重解析"
+
+
+# ---------------------------------------------------------------- run_id
+
+class _Manifest:
+    def __init__(self, terminal: bool = False) -> None:
+        self.terminal = terminal
+
+
+class _Workflow:
+    def __init__(self) -> None:
+        self.manifests: dict[str, _Manifest] = {}
+        self.created = 0
+        self.records: list[tuple[str, dict]] = []
+
+    def get(self, run_id: str):
+        if run_id not in self.manifests:
+            raise KeyError(run_id)
+        return self.manifests[run_id]
+
+    def create_run(self, project_id: str, payload: dict):
+        self.created += 1
+        run_id = f"run-{self.created}"
+        self.manifests[run_id] = _Manifest()
+        return SimpleNamespace(run_id=run_id)
+
+    def record_action(self, run_id: str, **kwargs):
+        self.records.append((run_id, kwargs))
+        return {"stage": kwargs.get("stage") or "queued"}
+
+
+def test_ensure_run_reuses_live_run(monkeypatch) -> None:
+    wf = _Workflow()
+    wf.manifests["run-live"] = _Manifest(terminal=False)
+    monkeypatch.setattr(app, "_workflow", lambda: wf)
+
+    assert app._ensure_run({"run_id": "run-live", "dxf": "x.dxf"}) == "run-live"
+    assert wf.created == 0
+
+
+def test_ensure_run_replaces_terminal_run(monkeypatch) -> None:
+    wf = _Workflow()
+    wf.manifests["run-dead"] = _Manifest(terminal=True)
+    monkeypatch.setattr(app, "_workflow", lambda: wf)
+
+    run_id = app._ensure_run({"run_id": "run-dead", "dxf": "x.dxf"})
+    assert run_id != "run-dead"
+    assert wf.created == 1
+
+
+def test_ensure_run_creates_when_missing(monkeypatch) -> None:
+    wf = _Workflow()
+    monkeypatch.setattr(app, "_workflow", lambda: wf)
+
+    run_id = app._ensure_run({"dxf": "x.dxf"})
+    assert run_id == "run-1"
+    assert wf.created == 1
+
+
+# ---------------------------------------------------------------- 真机状态
+
+def test_dialux_pids_parses_tasklist(monkeypatch) -> None:
+    class _Result:
+        stdout = b'"DIALux_x64.exe","1234","Console","1","100,000 K"\r\n'
+
+    monkeypatch.setattr(app.subprocess, "run", lambda *a, **k: _Result())
+    assert app._dialux_pids() == [1234]
+
+
+def test_last_real_result_reads_latest_manifest(monkeypatch) -> None:
+    class _WF(_Workflow):
+        def list_runs(self, project_id=None):
+            return [
+                {"run_id": "run-new", "updated_at": "2026-11-30T14:00:00",
+                 "details": {"real_results": {"metrics": {"E_avg": 825}, "note": "x"}}},
+                {"run_id": "run-old", "updated_at": "2026-11-29T10:00:00",
+                 "details": {"real_results": {"metrics": {"E_avg": 700}}}},
+            ]
+
+    monkeypatch.setattr(app, "_workflow", lambda: _WF())
+    last = app._last_real_result()
+    assert last["run_id"] == "run-new"
+    assert last["lux"] == 825
+
+
+def test_run_snapshot_percent_follows_manifest_stage(monkeypatch) -> None:
+    class _WF:
+        def status(self, run_id):
+            return {"run_id": run_id, "status": "running", "stage": "inputs_ready",
+                    "message": "输入已生成", "confirmation_mode": None,
+                    "error": None, "artifacts": [], "details": {}}
+
+    class _Platform:
+        def status(self, run_id):
+            raise KeyError(run_id)
+
+    monkeypatch.setattr(app, "_workflow", lambda: _WF())
+    monkeypatch.setattr(app, "_platform", lambda: _Platform())
+
+    snap = app._run_snapshot("run-x")
+    assert snap["manifest_stage"] == "inputs_ready"
+    assert snap["percent"] == 65.0
+
+
+# ---------------------------------------------------------------- 源码契约
+
+def test_action_endpoints_expose_manifest_stage() -> None:
+    src = (STANDALONE / "app.py").read_text(encoding="utf-8")
+    for marker in ('"/api/parse"', '"/api/overlay"', '"/api/inputs"', '"/api/report"'):
+        start = src.index(marker)
+        # 每个分支到下一个 if 之前
+        end = src.find('\n            if self.path ==', start + 1)
+        block = src[start:end if end > 0 else None]
+        assert "manifest_stage" in block, f"{marker} 没有返回 manifest_stage"
+
+
+def test_overlay_and_inputs_use_parse_cache() -> None:
+    src = (STANDALONE / "app.py").read_text(encoding="utf-8")
+    assert "_parse_cached(" in src
+    assert src.count("core.run_parser(") <= 1, \
+        "overlay/inputs 仍在各自调用 run_parser；只允许 run_all 里的那一处"

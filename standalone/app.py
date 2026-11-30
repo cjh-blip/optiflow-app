@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import mimetypes
 import os
@@ -214,6 +215,119 @@ def _resolve_ceil(b: dict) -> float | None:
 MISSING_CEIL_ERROR = "缺少净高：该图纸没有样本元数据，请在界面填写净高后再跑"
 
 
+# ── 解析缓存与动作落账（P0：同一张图只解析一次，每个动作都有 run_id）────────
+_IR_CACHE: dict[tuple, dict] = {}
+_IR_CACHE_LOCK = threading.Lock()
+
+
+def _file_stamp(path: str | None) -> tuple[str, int, int]:
+    """(绝对路径, mtime_ns, 字节数)。文件不在时返回 0，让解析去报人话。"""
+    if not path:
+        return ("", 0, 0)
+    p = Path(path).expanduser()
+    try:
+        st = p.stat()
+        return (str(p.resolve()).lower(), int(st.st_mtime_ns), int(st.st_size))
+    except OSError:
+        return (str(p), 0, 0)
+
+
+def _ir_cache_key(dxf: str, dxf_lum: str | None, ceil_h: float) -> tuple:
+    """缓存键：两张图的路径/修改时间/大小 + 层高。任一变了就重解析。"""
+    return (_file_stamp(dxf), _file_stamp(dxf_lum),
+            round(float(ceil_h or core.DEFAULT_CEIL_H), 3))
+
+
+def _parse_cached(dxf: str, dxf_lum: str | None, ceil_h: float) -> dict:
+    """同一张图 + 同一层高只解析一次；IR 落盘到 ``work/ir_cache/``。
+
+    之前 ``/api/parse``、``/api/overlay``、``/api/inputs`` 各解析一遍，同一张图
+    点三次就解析三次（实测 1.48 s/次）。现在只认这个入口，键里带 mtime，
+    图纸改过会自动失效。
+    """
+    key = _ir_cache_key(dxf, dxf_lum, ceil_h)
+    with _IR_CACHE_LOCK:
+        hit = _IR_CACHE.get(key)
+        if hit and Path(hit["ir_path"]).is_file():
+            return hit
+
+    digest = hashlib.sha1(repr(key).encode("utf-8")).hexdigest()[:12]
+    out = WORK / "ir_cache" / f"ir_{digest}.json"
+    parsed = _registry_call("dialux.parse", {
+        "dxf": dxf, "out": str(out), "dxf_lum": dxf_lum, "ceil_h": key[2]})
+    if not parsed.get("ir_path") or not Path(parsed["ir_path"]).is_file():
+        raise RuntimeError("解析没有产出 IR 文件")
+
+    with _IR_CACHE_LOCK:
+        _IR_CACHE[key] = parsed
+    return parsed
+
+
+def _ensure_run(b: dict, *, kind: str = "dxf") -> str:
+    """沿用请求里的 run_id（未终态），否则新开一次运行。
+
+    终态运行不再接新证据：解析失败后重试应当是新的一次运行，不是往失败单里
+    继续塞产物。
+    """
+    wf = _workflow()
+    rid = str(b.get("run_id") or "").strip()
+    if rid:
+        try:
+            if not wf.get(rid).terminal:
+                return rid
+        except (KeyError, ValueError):
+            pass
+    dxf = str(b.get("dxf") or "")
+    return wf.create_run("default", {
+        "kind": kind,
+        "path": dxf,
+        "filename": Path(dxf).name if dxf else "",
+        "config": {"ceil_h": b.get("ceil_h")},
+    }).run_id
+
+
+def _note_action(run_id: str, **kwargs) -> dict:
+    """动作回执落账：阶段、产物、回执都走清单，不在 HTTP 层拼状态。"""
+    return _workflow().record_action(run_id, **kwargs)
+
+
+def _dialux_pids() -> list[int]:
+    """当前在跑的 DIALux 进程。只读 tasklist，不碰窗口。"""
+    try:
+        r = subprocess.run(
+            ["tasklist", "/FI", "IMAGENAME eq DIALux_x64.exe",
+             "/NH", "/FO", "CSV"],
+            capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    text = (r.stdout or b"").decode("mbcs", "replace")
+    pids: list[int] = []
+    for line in text.splitlines():
+        cols = [c.strip('" ') for c in line.split('","')]
+        if len(cols) >= 2 and cols[1].isdigit():
+            pids.append(int(cols[1]))
+    return pids
+
+
+def _last_real_result() -> dict:
+    """最近一次登记过实算结果的运行；没有就返回空字典，不编。"""
+    try:
+        runs = _workflow().list_runs()
+    except Exception:
+        return {}
+    for run in runs:
+        detail = (run.get("details") or {}).get("real_results") or {}
+        if not detail:
+            continue
+        return {
+            "run_id": run.get("run_id"),
+            "at": run.get("updated_at"),
+            "lux": (detail.get("metrics") or {}).get("E_avg"),
+            "note": detail.get("note") or "",
+        }
+    return {}
+
+
 def _run_pipeline_after_parse(run_id: str, *, flux: float, target_lux: float,
                               room_type: str | None) -> None:
     """解析完成后自动确认并提交流水线；终态同步回 manifest。
@@ -338,7 +452,12 @@ def _run_snapshot(run_id: str) -> dict:
         "run_id": run_id,
         "status": status,
         "stage": stage,
-        "percent": 5.0 if stage in ("parsed", "confirmed") else 0.0,
+        "manifest_stage": stage,
+        "percent": {
+            "queued": 0.0, "parsed": 20.0, "confirmed": 30.0,
+            "selected": 45.0, "inputs_ready": 65.0,
+            "real_results": 85.0, "delivered": 100.0,
+        }.get(stage, 0.0),
         "message": message,
         "confirmation_mode": confirmation_mode,
         "error": manifest.get("error"),
@@ -421,6 +540,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "app": APP_ID, "version": "0.1.0"})
         if self.path == "/api/samples":                    # 示例图纸（随包携带，到别人机器上也存在）
             return self._json(core.sample_paths())
+        if self.path == "/api/real/status":                # 只读：六步轨道第 4 格先有东西可画
+            pids = _dialux_pids()
+            last = _last_real_result()
+            return self._json({
+                "ok": True,
+                "dialux_running": bool(pids),
+                "pid": pids[0] if pids else None,
+                "project": None,
+                "unsaved_changes": None,
+                "last_calc_at": last.get("at"),
+                "last_calc_lux": last.get("lux"),
+                "last_run_id": last.get("run_id"),
+                "note": "project / unsaved_changes 还要读 DIALux 窗口，只读端点不做；当前返回 null",
+            })
         if self.path.split("?", 1)[0] in ("/", "/index.html"):   # 带 ?t=token 调试时也算首页
             page = (HERE / "ui.html").read_bytes()
             self.send_response(200)
@@ -503,31 +636,55 @@ class Handler(BaseHTTPRequestHandler):
                 if ceil_h is None:
                     return self._json({"ok": False, "error": MISSING_CEIL_ERROR}, 400)
                 try:
-                    p = _registry_call("dialux.parse", {
-                        "dxf": b.get("dxf", ""), "out": str(WORK / "ir.json"),
-                        "dxf_lum": b.get("dxf_lum"), "ceil_h": ceil_h})
+                    p = _parse_cached(b.get("dxf", ""), b.get("dxf_lum"), ceil_h)
                 except Exception as e:
                     return self._json({"ok": False, "error": str(e)[-500:]})
                 s = dict(p["summary"])                       # 摘要平铺回顶层（ui 读法不变），回执随行
                 s["ir_path"] = p["ir_path"]
                 s["state"] = p["state"]
                 s["evidence"] = {**p["evidence"], "artifacts": {"ir": p["ir_path"]}}
+                run_id = _ensure_run(b)
+                snap = _note_action(
+                    run_id,
+                    stage="parsed",
+                    artifacts=[{"key": "ir", "path": p["ir_path"],
+                                "source": "input", "step": "parse"}],
+                    details={"parse": {"summary": p["summary"],
+                                       "checks": p["summary"].get("checks") or []}},
+                    receipt={"action": "parse", "ok": True,
+                             "detail": f"{p['summary'].get('room', {}).get('points', 0)} 点 / "
+                                       f"{p['summary'].get('luminaires', {}).get('total', 0)} 灯"})
+                s["run_id"] = run_id
+                s["manifest_stage"] = snap["stage"]
                 return self._json(s)
 
             if self.path == "/api/overlay":
                 ceil_h = _resolve_ceil(b)
                 if ceil_h is None:
                     return self._json({"ok": False, "error": MISSING_CEIL_ERROR}, 400)
-                p = core.run_parser(b.get("dxf", ""), b.get("dxf_lum"), WORK / "ir.json", ceil_h)
-                if not p["ok"]:
-                    return self._json({"ok": False, "error": p["error"]})
-                ov = core.make_overlay(b.get("dxf", ""), p["ir_path"], WORK / "overlay.svg", b.get("dxf_lum"))
+                try:
+                    ir_path = str(b.get("ir_path") or "").strip()
+                    if not ir_path or not Path(ir_path).is_file():
+                        ir_path = _parse_cached(
+                            b.get("dxf", ""), b.get("dxf_lum"), ceil_h)["ir_path"]
+                except Exception as e:
+                    return self._json({"ok": False, "error": str(e)[-500:]})
+                ov = core.make_overlay(b.get("dxf", ""), ir_path,
+                                       WORK / "overlay.svg", b.get("dxf_lum"))
                 if ov.get("ok"):                              # 表无同形动作（要 SVG+stats，表里是 PNG）：回执在端点层补
                     st = ov.get("stats") or {}
                     ov["state"] = {"svg_chars": len(ov.get("svg") or ""),
                                    "lines": st.get("lines"), "furniture": st.get("furniture")}
                     ov["evidence"] = {"inputs": {"dxf": b.get("dxf", ""), "dxf_lum": b.get("dxf_lum")},
-                                      "artifacts": {"svg": ov.get("path"), "ir": p["ir_path"]}}
+                                      "artifacts": {"svg": ov.get("path"), "ir": ir_path}}
+                run_id = _ensure_run(b)
+                snap = _note_action(
+                    run_id,
+                    details={"overlay": ov.get("stats") or {}},
+                    receipt={"action": "overlay", "ok": bool(ov.get("ok")),
+                             "detail": f"{len(ov.get('svg') or '')} 字符"})
+                ov["run_id"] = run_id
+                ov["manifest_stage"] = snap["stage"]
                 return self._json(ov)
 
             if self.path == "/api/inputs":
@@ -535,13 +692,26 @@ class Handler(BaseHTTPRequestHandler):
                 if ceil_h is None:
                     return self._json({"ok": False, "error": MISSING_CEIL_ERROR}, 400)
                 try:
-                    p = _registry_call("dialux.parse", {
-                        "dxf": b.get("dxf", ""), "out": str(WORK / "ir.json"),
-                        "dxf_lum": b.get("dxf_lum"), "ceil_h": ceil_h})
-                    r = _registry_call("dialux.inputs", {"ir": p["ir_path"], "out_dir": str(WORK)})
+                    ir_path = str(b.get("ir_path") or "").strip()
+                    if not ir_path or not Path(ir_path).is_file():
+                        ir_path = _parse_cached(
+                            b.get("dxf", ""), b.get("dxf_lum"), ceil_h)["ir_path"]
+                    r = _registry_call("dialux.inputs", {"ir": ir_path, "out_dir": str(WORK)})
                 except Exception as e:
                     return self._json({"ok": False, "error": str(e)[-500:]})
-                return self._json({**r, "ok": True})
+                run_id = _ensure_run(b)
+                artifacts = [{"key": "stf", "path": r["stf"],
+                              "source": "input", "step": "inputs"}] if r.get("stf") else []
+                snap = _note_action(
+                    run_id,
+                    stage="inputs_ready",
+                    artifacts=artifacts,
+                    details={"inputs": {"stf": r.get("stf"), "models": r.get("models"),
+                                        "furniture_dir": r.get("furniture_dir")}},
+                    receipt={"action": "inputs", "ok": True,
+                             "detail": f"STF + {r.get('models', 0)} 个模型"})
+                return self._json({**r, "ok": True, "run_id": run_id,
+                                   "manifest_stage": snap["stage"]})
 
             if self.path == "/api/report":
                 if not b.get("pdf"):
@@ -552,6 +722,20 @@ class Handler(BaseHTTPRequestHandler):
                     rep["evidence"] = {"inputs": {"pdf": b["pdf"]},
                                        "artifacts": {"html": rep.get("html"),
                                                      "json": str(WORK / "report.json")}}
+                run_id = _ensure_run(b, kind="report")
+                artifacts = []
+                report_json = WORK / "report.json"
+                if rep.get("ok") and report_json.is_file():
+                    artifacts.append({"key": "report_json", "path": str(report_json),
+                                      "source": "report", "step": "report"})
+                snap = _note_action(
+                    run_id,
+                    artifacts=artifacts,
+                    details={"report": {"fields": len(rep.get("values") or {})}},
+                    receipt={"action": "report", "ok": bool(rep.get("ok")),
+                             "detail": f"{len(rep.get('values') or {})} 个字段"})
+                rep["run_id"] = run_id
+                rep["manifest_stage"] = snap["stage"]
                 return self._json(rep)
 
             if self.path == "/api/all":
