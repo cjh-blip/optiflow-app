@@ -78,3 +78,93 @@ def test_frozen_no_longer_refuses_before_spawning(monkeypatch) -> None:
     assert "不带真机链" not in (out.get("err") or "")
     # 没有 receipt 就是失败（如实），但不能是因为"冻结"这个理由
     assert out["ok"] is False and "回执" in out["err"]
+
+
+# ---------------------------------------------------------------- 可写根
+def test_writable_base_survives_broken_tempdir(tmp_path, monkeypatch) -> None:
+    """临时目录整体不可用时，不能在建目录之前就崩。
+
+    2026-11-30 真事：受限身份下 ``tempfile.gettempdir()`` 抛 FileNotFoundError，
+    冻结包在 import 阶段直接死（core.py:41），连一句人话都没有。
+    """
+    import tempfile
+
+    def boom():
+        raise FileNotFoundError("No usable temporary directory found")
+
+    monkeypatch.setattr(core, "FROZEN", True)
+    monkeypatch.setattr(core, "HERE", tmp_path / "meipass")
+    monkeypatch.setattr(tempfile, "gettempdir", boom)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.delenv("APPDATA", raising=False)
+
+    base = core._writable_base("光枢测试")
+
+    assert base.is_dir(), "应当退到可写的 LOCALAPPDATA"
+    assert str(tmp_path) in str(base)
+
+
+def test_writable_base_never_raises_when_nothing_writable(tmp_path, monkeypatch) -> None:
+    import tempfile
+
+    def boom():
+        raise FileNotFoundError("nope")
+
+    def deny(*a, **kw):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(core, "FROZEN", True)
+    monkeypatch.setattr(core, "HERE", tmp_path / "meipass")
+    monkeypatch.setattr(tempfile, "gettempdir", boom)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    monkeypatch.setattr(core.Path, "mkdir", deny)     # 所有候选都写不进去
+
+    base = core._writable_base("光枢测试")
+
+    assert isinstance(base, Path), "全都不行也要给个路径，让程序能起来再报错"
+
+
+# ---------------------------------------------------------------- 可写根
+def test_writable_base_survives_broken_tempdir(tmp_path, monkeypatch) -> None:
+    """临时目录整体不可用时，不能在建目录之前就崩。
+
+    2026-11-30 真事：受限身份下 ``tempfile.gettempdir()`` 抛 FileNotFoundError，
+    冻结包在 import 阶段直接死（core.py:41），连一句人话都没有。
+    """
+    import tempfile
+
+    def boom():
+        raise FileNotFoundError("No usable temporary directory found")
+
+    monkeypatch.setattr(core, "FROZEN", True)
+    monkeypatch.setattr(core, "HERE", tmp_path / "meipass")
+    monkeypatch.setattr(tempfile, "gettempdir", boom)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.delenv("APPDATA", raising=False)
+
+    base = core._writable_base("光枢测试")
+
+    assert base.is_dir(), "应当退到可写的 LOCALAPPDATA"
+    assert str(tmp_path) in str(base)
+
+
+def test_writable_base_never_raises_when_nothing_writable(tmp_path, monkeypatch) -> None:
+    import tempfile
+
+    def boom():
+        raise FileNotFoundError("nope")
+
+    def deny(*a, **kw):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(core, "FROZEN", True)
+    monkeypatch.setattr(core, "HERE", tmp_path / "meipass")
+    monkeypatch.setattr(tempfile, "gettempdir", boom)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    monkeypatch.setattr(core.Path, "mkdir", deny)     # 所有候选都写不进去
+
+    base = core._writable_base("光枢测试")
+
+    assert isinstance(base, Path), "全都不行也要给个路径，让程序能起来再报错"
