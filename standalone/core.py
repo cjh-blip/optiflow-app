@@ -478,6 +478,19 @@ def kill_tree(proc: subprocess.Popen) -> None:
         pass                                        # 杀不掉也要把原结果走完，不抛
 
 
+def real_cmd(action: str, params: dict | None = None) -> list:
+    """真机 runner 的启动命令。
+
+    开发态：``python <dc>/scripts/real_action.py …``。
+    打包态：runner 跟着包走（``--add-data parser/src;parser/scripts``），用 exe 自己的
+    ``--tool`` 自派发，不再依赖机器上有第二个 Python，也不依赖 DIALux 仓库检出。
+    """
+    args = [action, "--params-json", json.dumps(params or {}, ensure_ascii=False)]
+    if FROZEN:
+        return [PY, "--tool", "parser/scripts/real_action.py", *args]
+    return [PY, str(REPO / "scripts" / "real_action.py"), *args]
+
+
 def run_real(action: str, params=None, on_step=None, timeout: int = 600, proc_cb=None) -> dict:
     """真机动作执行通道（dialux.real.* 的壳侧底座）：子进程跑 dialux-compiler 的
     ``scripts/real_action.py``，stdout 按 runner 契约逐行 JSON——
@@ -490,17 +503,15 @@ def run_real(action: str, params=None, on_step=None, timeout: int = 600, proc_cb
     ensure_python()
     if _PY_ERROR:
         return {"ok": False, "err": _PY_ERROR}
-    if FROZEN:
-        return {"ok": False,
-                "err": "冻结包不带真机链（v1 真跑＝源码机形态："
-                       "用 --repo 或 GUANGSHU_REPO 指向 dialux-compiler 检出）"}
-    runner = REPO / "scripts" / "real_action.py"
-    if not runner.exists():
-        return {"ok": False,
-                "err": f"找不到真机 runner：{runner}。\n"
-                       "请用 --repo 或环境变量 GUANGSHU_REPO 指向 dialux-compiler 仓库根（含 scripts/）"}
-    cmd = [PY, str(runner), action, "--params-json",
-           json.dumps(params or {}, ensure_ascii=False)]
+    if not FROZEN:
+        # 开发态仍要仓库检出：runner 在仓库里，找不到就明说去哪配。
+        # 打包态不查这个路径——包里自带，机器上没有 D:\dev\dialux-compiler 是正常的。
+        runner = REPO / "scripts" / "real_action.py"
+        if not runner.exists():
+            return {"ok": False,
+                    "err": f"找不到真机 runner：{runner}。\n"
+                           "请用 --repo 或环境变量 GUANGSHU_REPO 指向 dialux-compiler 仓库根（含 scripts/）"}
+    cmd = real_cmd(action, params)
     kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
