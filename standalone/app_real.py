@@ -106,7 +106,10 @@ def _cancel_leftover_dialogs() -> tuple[int, str]:
     if sys.platform != "win32":
         return 0, "non-win32"
     try:
-        repo = str(core.REPO)
+        # 开发态用仓库检出；打包态用包里那份（parser/src 随包带）。
+        # 以前只认 core.REPO，冻结时机器上没有 D:\dev\dialux-compiler，
+        # 取消链就静默退化成「清理不了遗留文件对话框」。
+        repo = str(core.BUNDLE / "parser") if core.FROZEN else str(core.REPO)
         if repo and repo not in sys.path:
             sys.path.insert(0, repo)
         try:
