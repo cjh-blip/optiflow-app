@@ -361,3 +361,54 @@ def test_all_joins_the_same_chain() -> None:
     assert 'steps["parse"] = _parse_for_all' in src, "/api/all 必须复用解析缓存"
     assert 'res["manifest_stage"] = snap["stage"]' in src, "一条龙也要带阶段"
     assert "/api/deliver" in src
+
+
+def test_launch_dialux_is_exposed_over_http() -> None:
+    """界面要能点「启动 DIALux」：白名单里必须有它，参数是 evo。
+
+    为什么这条重要：真机三个按钮（导入/落灯/计算）都以「DIALux 已开着工程」为前提。
+    没有这个动作，用户得先手工双击 DIALux 再打开 .evo，动线就断了。
+    """
+    assert "launch_dialux" in app._REAL_ACTIONS
+    command, required = app._REAL_ACTIONS["launch_dialux"]
+    assert command == "dialux.real.launch_dialux"
+    assert required == ("evo",)
+
+
+# ---------------------------------------------------------------- 算完读数
+def test_readout_runs_three_phases_in_order(tmp_path, monkeypatch) -> None:
+    """计算 → 导出 PDF → 抽数，顺序不能换：先导出的报告会是上一轮的数。"""
+    seen: list[str] = []
+
+    def fake_registry(command_id: str, params: dict) -> dict:
+        seen.append(command_id)
+        if command_id == "dialux.real.export_report":
+            assert params["pdf"].endswith(".pdf")
+        return {"ok": True}
+
+    monkeypatch.setattr(app, "_registry_call", fake_registry)
+    monkeypatch.setattr(app.core, "extract_report",
+                        lambda pdf, html, js: {"ok": True, "values": {"avg_lx": 720, "u0": 0.6}})
+    monkeypatch.setattr(app, "WORK", tmp_path)
+
+    values = app._readout_once(str(tmp_path / "report.pdf"))
+
+    assert seen == ["dialux.real.calculate", "dialux.real.export_report"]
+    assert values["avg_lx"] == 720
+
+
+def test_readout_surfaces_extract_failure(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(app, "_registry_call", lambda *a, **kw: {"ok": True})
+    monkeypatch.setattr(app.core, "extract_report",
+                        lambda *a, **kw: {"ok": False, "error": "PDF 没有文本层"})
+    monkeypatch.setattr(app, "WORK", tmp_path)
+
+    with pytest.raises(RuntimeError, match="文本层"):
+        app._readout_once(str(tmp_path / "report.pdf"))
+
+
+def test_readout_rejects_non_pdf_path() -> None:
+    with pytest.raises(ValueError, match="pdf"):
+        app._start_readout_job({"pdf": r"D:\tmp\一个目录"})
+
+

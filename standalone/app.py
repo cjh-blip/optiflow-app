@@ -378,6 +378,8 @@ _REAL_ACTIVE: str | None = None
 
 #: 允许从 HTTP 触发的动作。只开主航道需要的，不把 9 个真机动作全暴露。
 _REAL_ACTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "launch_dialux": ("dialux.real.launch_dialux", ("evo",)),
+    "calculate": ("dialux.real.calculate", ()),
     "import_stf": ("dialux.real.import_stf", ("stf",)),
     "import_luminaire": ("dialux.real.import_luminaire", ("ies",)),
     "place_luminaire_at": ("dialux.real.place_luminaire_at", ("placements",)),
@@ -408,43 +410,64 @@ def _real_job_snapshot(run_id: str) -> dict | None:
     return out
 
 
+def _append_step(job: dict, ev: dict) -> None:
+    """runner 的 STEP 事件 → job 的步骤流（进度、消息一起更新）。"""
+    with _REAL_LOCK:
+        job["steps"].append({
+            "name": str(ev.get("name") or "step"),
+            "title": str(ev.get("title") or ev.get("name") or "step"),
+            "ok": bool(ev.get("ok")),
+            "detail": str(ev.get("detail") or ""),
+            "progress": ev.get("progress"),
+            "at": time.time(),
+        })
+        if ev.get("progress") is not None:
+            try:
+                job["percent"] = float(ev["progress"])
+            except (TypeError, ValueError):
+                pass
+        if ev.get("title") or ev.get("name"):
+            job["message"] = str(ev.get("title") or ev.get("name"))
+
+
+def _job_done(job: dict, receipt: dict) -> None:
+    with _REAL_LOCK:
+        job["status"] = "done"
+        job["receipt"] = receipt
+        job["percent"] = 100.0
+        job["message"] = "完成"
+        job["finished_at"] = time.time()
+
+
+def _job_failed(run_id: str, job: dict, exc: BaseException, short: str) -> None:
+    """失败落到 job 上，不甩给 HTTP 线程；清单登记失败也不反手改判。"""
+    with _REAL_LOCK:
+        cancelled = bool(job.get("cancel_requested"))
+        job["status"] = "cancelled" if cancelled else "failed"
+        job["error"] = str(exc)[-500:]
+        job["message"] = ("已取消" if cancelled else "失败：") + job["error"]
+        job["finished_at"] = time.time()
+    try:
+        _note_action(run_id, receipt={"action": short, "ok": False,
+                                      "detail": job["message"][:200]})
+    except Exception:  # noqa: BLE001 - 动作已失败，清单再失败也不能盖掉原文
+        pass
+
+
 def _run_real_job(run_id: str, command: str, params: dict) -> None:
     """后台跑一个真机动作，把每一步写进 job；终态才落 manifest。"""
     global _REAL_ACTIVE
     import app_real
 
     job = _REAL_JOBS[run_id]
-
-    def sink(ev: dict) -> None:
-        with _REAL_LOCK:
-            job["steps"].append({
-                "name": str(ev.get("name") or "step"),
-                "title": str(ev.get("title") or ev.get("name") or "step"),
-                "ok": bool(ev.get("ok")),
-                "detail": str(ev.get("detail") or ""),
-                "progress": ev.get("progress"),
-                "at": time.time(),
-            })
-            if ev.get("progress") is not None:
-                try:
-                    job["percent"] = float(ev["progress"])
-                except (TypeError, ValueError):
-                    pass
-            if ev.get("title") or ev.get("name"):
-                job["message"] = str(ev.get("title") or ev.get("name"))
-
-    app_real.set_step_sink(sink)
+    app_real.set_step_sink(lambda ev: _append_step(job, ev))
     short = command.rsplit(".", 1)[-1]
     try:
         receipt = _registry_call(command, params)
-        with _REAL_LOCK:
-            job["status"] = "done"
-            job["receipt"] = receipt
-            job["percent"] = 100.0
-            job["message"] = "完成"
-            job["finished_at"] = time.time()
+        _job_done(job, receipt)
         stage = "real_results" if command in (
-            "dialux.real.ugr", "dialux.real.export_report") else "inputs_ready"
+            "dialux.real.ugr", "dialux.real.export_report", "dialux.real.calculate") \
+            else "inputs_ready"
         try:
             _note_action(
                 run_id, stage=stage,
@@ -453,19 +476,7 @@ def _run_real_job(run_id: str, command: str, params: dict) -> None:
         except Exception as exc:  # noqa: BLE001 - 动作已成功，清单失败不能反手判死
             print(f"[real] manifest update failed: {exc}", flush=True)
     except Exception as exc:  # noqa: BLE001 - 真机失败要落到 job，不甩给 HTTP 线程
-        with _REAL_LOCK:
-            cancelled = bool(job.get("cancel_requested"))
-            job["status"] = "cancelled" if cancelled else "failed"
-            job["error"] = str(exc)[-500:]
-            job["message"] = ("已取消" if cancelled else "失败：") + job["error"]
-            job["finished_at"] = time.time()
-        try:
-            _note_action(
-                run_id,
-                receipt={"action": short, "ok": False,
-                         "detail": job["message"][:200]})
-        except Exception:
-            pass
+        _job_failed(run_id, job, exc, short)
     finally:
         app_real.set_step_sink(None)
         with _REAL_LOCK:
@@ -473,22 +484,69 @@ def _run_real_job(run_id: str, command: str, params: dict) -> None:
                 _REAL_ACTIVE = None
 
 
-def _start_real_job(name: str, body: dict) -> str:
-    """校验 → 占住真机 → 起线程。同一时刻只允许一个真机动作。"""
+def _readout_once(pdf: str) -> dict:
+    """计算 → 导出 PDF → 抽数，返回 values。三段缺一不可，顺序不能换。"""
+    _registry_call("dialux.real.calculate", {})
+    _registry_call("dialux.real.export_report", {"pdf": pdf})
+    rep = core.extract_report(pdf, WORK / "report.html", WORK / "report.json")
+    if not rep.get("ok"):
+        raise RuntimeError(rep.get("error") or "抽数失败")
+    return rep.get("values") or {}
+
+
+def _run_readout_job(run_id: str, pdf: str) -> None:
+    """算完读数：计算 → 导出 PDF → 抽数，三段串成一个 job。
+
+    为什么合成一个动作：分开点三次，用户会在第二次和第三次之间忘掉自己算的是哪一轮，
+    而报告只认「当前结果」。合并不改变任何一段的行为，只是把它们绑在同一次动作里，
+    并且最终回执直接带分轨结果，界面不用再补一次 /api/report。
+    """
     global _REAL_ACTIVE
-    spec = _REAL_ACTIONS.get(name)
-    if spec is None:
-        raise KeyError(f"未知真机动作：{name}")
-    command, required = spec
-    missing = [k for k in required if body.get(k) in (None, "", [])]
-    if missing:
-        raise ValueError("缺少参数：" + "、".join(missing))
+    import app_real
+
+    job = _REAL_JOBS[run_id]
+    app_real.set_step_sink(lambda ev: _append_step(job, ev))
+    try:
+        values = _readout_once(pdf)
+        try:
+            manifest = _workflow().status(run_id)
+        except (KeyError, ValueError):
+            manifest = None
+        estimate, actual = _report_split(values, manifest)
+        receipt = {"ok": True, "pdf": pdf, "values": values,
+                   "estimate": estimate, "actual": actual}
+        _job_done(job, receipt)
+        artifacts = [{"key": "dialux_report_pdf", "path": pdf,
+                      "source": "dialux_report", "step": "readout"},
+                     {"key": "report_json", "path": str(WORK / "report.json"),
+                      "source": "report", "step": "readout"}]
+        try:
+            _note_action(
+                run_id, stage="real_results", artifacts=artifacts,
+                details={"real": {"action": "readout", "ok": True},
+                         "report": {"fields": len(values)}},
+                receipt={"action": "readout", "ok": True,
+                         "detail": f"{len(actual.get('metrics') or {})} 项实测"})
+        except Exception as exc:  # noqa: BLE001 - 读数已成功，清单失败不能反手判死
+            print(f"[readout] manifest update failed: {exc}", flush=True)
+    except Exception as exc:  # noqa: BLE001
+        _job_failed(run_id, job, exc, "readout")
+    finally:
+        app_real.set_step_sink(None)
+        with _REAL_LOCK:
+            if _REAL_ACTIVE == run_id:
+                _REAL_ACTIVE = None
+
+
+def _reserve_real(kind: str, body: dict, action: str) -> str:
+    """占住真机 → 建 run → 建 job。任何一个真机动作都必须先过这一关。"""
+    global _REAL_ACTIVE
     with _REAL_LOCK:
         if _REAL_ACTIVE is not None:
             raise RuntimeError("真机忙：同一时刻只允许一个真机动作，等当前这次结束")
         _REAL_ACTIVE = "__pending__"
     try:
-        run_id = _ensure_run(body, kind=f"real:{name}")
+        run_id = _ensure_run(body, kind=kind)
     except Exception:
         with _REAL_LOCK:
             _REAL_ACTIVE = None
@@ -496,14 +554,41 @@ def _start_real_job(name: str, body: dict) -> str:
     with _REAL_LOCK:
         _REAL_ACTIVE = run_id
         _REAL_JOBS[run_id] = {
-            "run_id": run_id, "action": name, "params": dict(body),
+            "run_id": run_id, "action": action, "params": dict(body),
             "status": "running", "stage": "real", "percent": 0.0,
             "message": "已受理，等待真机…", "started_at": time.time(),
             "finished_at": None, "steps": [], "receipt": None,
             "error": None, "cancel_requested": False,
         }
+    return run_id
+
+
+def _start_real_job(name: str, body: dict) -> str:
+    """校验 → 占住真机 → 起线程。同一时刻只允许一个真机动作。"""
+    spec = _REAL_ACTIONS.get(name)
+    if spec is None:
+        raise KeyError(f"未知真机动作：{name}")
+    command, required = spec
+    missing = [k for k in required if body.get(k) in (None, "", [])]
+    if missing:
+        raise ValueError("缺少参数：" + "、".join(missing))
+    run_id = _reserve_real(f"real:{name}", body, name)
     threading.Thread(target=_run_real_job, args=(run_id, command, dict(body)),
                      daemon=True, name=f"real-{name}-{run_id}").start()
+    return run_id
+
+
+def _start_readout_job(body: dict) -> str:
+    """算完读数：pdf 落到 WORK/report.pdf（没给就用默认位置）。"""
+    pdf = str(body.get("pdf") or WORK / "report.pdf")
+    out = Path(pdf).expanduser()
+    if out.suffix.lower() != ".pdf":
+        raise ValueError("pdf 必须是 .pdf 文件路径（不是目录）")
+    if not out.parent.is_dir():
+        raise ValueError(f"pdf 所在目录不存在：{out.parent}")
+    run_id = _reserve_real("real:readout", body, "readout")
+    threading.Thread(target=_run_readout_job, args=(run_id, str(out)),
+                     daemon=True, name=f"readout-{run_id}").start()
     return run_id
 
 
@@ -1150,6 +1235,16 @@ class Handler(BaseHTTPRequestHandler):
                         str(b.get("note") or "")))
                 except Exception as e:  # noqa: BLE001 - 打包失败要落到回执，不甩堆栈给界面
                     return self._json(_fail("bad_request", f"打包失败：{e}"[-300:]), 500)
+
+            if self.path == "/api/real/readout":              # 算完读数：计算 → 导出 PDF → 抽数
+                try:
+                    run_id = _start_readout_job(b)
+                except RuntimeError as e:
+                    return self._json(_fail("busy", str(e)), 409)
+                except ValueError as e:
+                    return self._json(_fail("missing_param", str(e)), 400)
+                return self._json({"ok": True, "run_id": run_id, "job_id": run_id,
+                                   "status": "running"})
 
             if self.path.startswith("/api/real/"):            # 真机动作：异步起，轮询 /api/job/<run_id>
                 raw = self.path.split("?", 1)[0]
