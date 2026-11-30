@@ -50,9 +50,78 @@
   复制进去 → 按名选中。在此之前只用"工程目录已含该型号"的场景。
 - 六项指标只有平均照度能回读；UGR / Ra / CCT / 均匀度 / LPD 未定位控件。
 - PDF 导出未跑通；`delivery.py` 的 SHA-256 + complete 判定未落地。
-- `standalone/ui.html` 五步导航未做；`design.md` / `ui.html` 属他人未提交改动，勿碰。
+- `standalone/ui.html` **五步导航仍未做**（界面现归本会话维护，2026-11-26 起；`design.md` / `ui.html` 不再算"他人未提交改动"）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-11-30 界面接上三条新契约（小喵，壳仓 `feat/webview2-shell`，未提交）**：
+  - **背景**：功能层 11-28/29 落了 `3c8f8e8`（IR 缓存 + run_id/manifest_stage + real/status）、
+    `82a8a11`（真机动作进 HTTP）、`ae1c221`（结构化错误 + 报告分轨 + 交付包）。界面这轮把它们接上。
+  - **1｜三个新按钮**：`导入型号 → POST /api/real/import_luminaire {ies}`、
+    `按坐标落灯 → POST /api/real/place_luminaire_at {placements,save:true}`、
+    `打包交付 → POST /api/deliver {run_id,evo,pdf}`。前两个走 `startJob()`，与「开始跑流水线」
+    **共用同一条轮询**（`/api/job/<run_id>`），进度/步骤流/取消判据全部复用，没另起状态机。
+    落灯坐标从 `/file/ir.json` 取（x/y/z 都是解析时写的，不是界面猜的）；**prototype 故意不传**，
+    让 DIALux 用当前选中型号——拿图块名（`CIRCLE-r7.6`）冒充型号会落错灯。
+  - **2｜六步轨道**：页头右侧一行，名字与架构文档主航道一字不差；**只读 `manifest_stage`**，
+    不读 `stage`（后者跑动是步名、终态被覆写成 done/failed）。加了**单调保护**：真机动作会新建
+    run（manifest=queued），照单全收会把轨道从「选灯」打回「选图纸」——实测撞到后修的。
+    第 4 格挂「未运行」，依据 `/api/real/status` 的真实值，不猜。
+  - **3｜缺失写「缺」**：照度条改读 `estimate{available,reason}` / `actual{metrics,missing[]}`。
+    「—」=没跑，「缺」=跑了没拿到（灰字 + 虚下划线 + title 给 why），有数才写数字。
+    `estimate.available=false` 时显示「这次没有预估」并带原因，不拿报告的数反推预估。
+    另修 parse 的 `ok` 语义：`ok` 是"校验全绿"不是"动作成败"，样例 8×6 无家具时 ok=false，
+    旧代码一句「没做成」把摘要全吞了；现在照常显示，只把没过的那项标出来。
+  - **4｜删掉 ERR_HINTS**：改用后端的 `error_code` + `hint`，`why(r)` 只读 hint。
+    真机失败走的是 `job.error` 字符串（`app_real` 没走 `_fail`），所以只在**查过 real/status 为 false**
+    时才追加一句「（DIALux 没运行：先打开工程再试）」，不猜错误类型。
+  - **验证（真实交互，非静态）**：playwright-core + 系统 Edge，两条脚本点完 9 步。
+    轨道推进：空态全灰 → 解析后 ①②done/③now → 一条龙后 ③done/④blocked；
+    抽数→`actual.metrics` 出 5 项、`missing` 3 项、界面显示「UGR 缺 / 缺 3 项」；
+    打包→4 文件 + 缺 2 件（.evo、实算记录）当场列出；落灯（DIALux 不在场）→
+    `init：no-window-process` + 因果提示，**轨道未倒退**。布局：收起 427/427 一屏不滚，
+    展开高级输入 424/365 允许滚动（已写进 design.md 作为明写例外）。
+    `pytest tests standalone/tests` **79 passed / 21 skipped**。
+  - **未做**：选灯（STEP03）入口仍未接（`lamp_pick.py` 在，界面无入口）；交付包的 `.evo`/PDF
+    仍要手填路径；真机全链（导入型号 → 落灯 → 计算 → 回读）没有 DIALux 在场，**没跑过**。
+
+- **▶ 2026-11-30 补上「启动 DIALux」与「算完读数」（小喵，壳仓 `feat/webview2-shell`）**：
+  - **两条新通道**（dc `scripts/real_action.py`）：`launch_dialux`（WMI 拉起 → 等窗口 →
+    等 `Project: Loaded`）、`calculate`（点开始计算 → 等结果）。dc 动作数 8 → 10。
+  - **`/api/real/readout`**：把「计算 → 导 PDF → 抽数」串成一个 job，回执直接带
+    `estimate / actual` 分轨结果，界面 `finish()` 就地渲染，不再补打一次 `/report`。
+  - **界面**：真机分组加「启动 DIALux」（primary 跨列）与「算完读数」（primary 跨列）。
+  - **计算是三态，不是两态**（真机撞出来的）：按钮可用 → 点；按钮灰着但
+    `DiscardResultsButton` 可用 → **结果已是最新**（`calc-skip`），不是坏了；
+    两者都灰才判「场景可能没有计算对象」。
+  - **等待判据不能照抄 ugr**：ugr 靠「先看到面板清空」，而 208 工程重算期间 evo 一直显示
+    旧值，照抄会让等待空转（实测 901 s）。改成「`N lx` 值集合变化且稳定两拍」，实测 **14 s**。
+  - **验证**：真机 launch（pid 1936×1168 / Project: Loaded）、calculate 两分支
+    （skip / changed 14 s）、place 1 盏后再算。`ruff` 两仓 0 error；
+    `pytest` 壳 103 passed / 1 skipped、dc 432 passed / 3 skipped。
+
+
+- **▶ 2026-11-26 界面接手：照度结果条 + 文案一批（小喵，壳仓 `feat/webview2-shell`，未提交）**：
+  - **职责**：cjh 把界面这一摊交给本会话（原「他人未提交改动，勿碰」解除）。改的是 `standalone/ui.html`
+    + `design.md`，**没有碰** `app.py` / `core.py` / 平台仓 / 真机动作。
+  - **新增「照度结果」条**（核对图卡底部，两列）：左「算法预估」= plan 步 `illuminance_avg` /
+    `illuminance_min` / `uniformity_u0`（统一路径），右「DIALux 报告实测」= 报告 PDF 抽的
+    `avg_lx` / `u0` / `lpd_w_m2`，`Ra` / `CCT` 降为小字。两组不许合流，缺就 `—`；`UGR` 报告无标签，不填。
+    徽章三态：未跑 / 仅预估 / 含实测。数据接在 `renderRun`（认 `plan` 步 metrics 英文名）与 `/api/report` 回调。
+  - **为什么放这儿**：先试左列，实测左列 618/410 必滚，破「一屏不滚」；改到核对图卡底部后
+    左列 412/410、整页 808/808，仍一屏。这条代价已写进 `design.md` §7。
+  - **文案（ux-writer 口径）**：`抽数出报告`→`从 PDF 取指标`；`单灯 lm` / `目标 lx` → `单灯光通量` / `目标照度`；
+    placeholder 去掉与右上按钮重复的引导；`失败：` + 后端原文 → `没做成：` + 人话映射（`ERR_HINTS`，
+    把「期望 json，拿到 xxx.pdf」翻成「文件类型不对……」）；`暂停` 由「可点才解释」改为常驻 disabled + title。
+  - **验证**：`/api/run` 跑样例 `run-ad4746e60b` **done**，plan 步 metrics 实测
+    `illuminance_avg 319.9 / min 257.0 / u0 0.803`（与 dev-state 默认 8×6 基线一致）；静态走查截图三张；
+    内联 script `node --check` 通过；`pytest tests` **51 passed / 21 skipped**、`standalone/tests` 2 passed。
+  - **交接件**：**不在本仓**，已按 cjh 要求统一放进门户 →
+    `D:\光枢\04_文档与档案\界面层交接_20261126\`（00 索引 / 01 界面现状与数据契约 / 02 从界面看架构八条 /
+    03 本轮改动与验证 / 04 最小后端契约 + shots 三张截图）。给"功能层想整体架构"用的，别跟 `design.md` 混读：
+    **颜色字号只看 `design.md`，接口契约看那份**。02 里的 `文件:行号` 全部指本仓（`D:\homework\optiflow-app`）。
+  - **未做**：五阶段导航（`queued→parsed→confirmed→selected→inputs_ready→real_results→delivered` 的界面轨道）
+    仍未做；④ 真机计算在 HTTP 层没有端点，界面不造假入口。
 
 - **▶ 2026-11-24 照度 406.7 口径复测（Hanako，平台仓 `feat/v0.7-line-compose`；2.8 假设，后查实 208 工程层高 4.0，本节 2.8 数字已作废）**：
   - **结论：406.7 是历史值，不代表 208 当前默认结果。** 用 `standalone/samples/布局图.dxf`（208 会议室，17 点轮廓，97.66 m²，层高 2.8），room_type=会议室、目标 500 lx、flux 3000、MF 0.80 复跑 `plan_layout`：
