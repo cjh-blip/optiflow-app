@@ -54,6 +54,23 @@
 
 ## 五、最近记录（2026-11-24 起）
 
+- **▶ 2026-12-01 PDF 导出打通（小喵）**：
+  - **根因**：`report.ps1` 等 PDF 落盘的那个循环**不发心跳**。PDF 有 27 MB，烘干要 45 s 以上，
+    外层看门狗把「静默 45 s」当成挂死，每轮都在 `stage=gate-save-appear` 被杀，
+    报 `printer-step-hang-timeout heartbeat-age=45541`。**看起来像导出坏了，其实它在正常等。**
+    补一行 `WMark('gate-file-wait')` 后 4 步全过。
+  - **端到端实证**（命令行通道）：place 1 盏 → calculate（`via=changed sec=12`）→ export
+    （`bytes=27787264`）→ 抽数 **Ē 899 lx / U₀ 0.37 / LPD 14.15 / 灯具 29 件**。
+    对比重算前 856 lx / 13.53 / 28 件——数是新的，不是旧账。
+  - **第二个 bug**：`tools/report.py` 的平均照度只认括号版式（`856 lx (≥ 500 lx)`），
+    而 208 报告是**两格**（`856 lx` 换行 `≥ 500 lx`），所以 PDF 明明印着 856，`avg_lx` 却是 None。
+    补分格正则后抽到了；同时**旧账闸生效**：第一次跑就被判「抽到的是 09-10 旧账」，拒绝过关。
+  - **仍然不稳**：从服务里跑 `/api/real/readout` 时导出失败（`pdf-not-produced`），
+    原因是剪贴板填充降级成 `settext-fallback`——脚本注释早就写着「SetWindowText 读得回但不渲染，
+    BM_CLICK 就没反应」。命令行直接跑 2/2 成功，服务里 1/1 失败。
+    **下一步：填充改成 UIA ValuePattern 或给 settext 路径补一次校验重填。**
+  - 门禁：dc 432 passed / 3 skipped，ruff 0；壳 104 passed / 1 skipped。
+
 - **▶ 2026-12-01 真浏览器点一遍：启动通了，算完读数断在导出（小喵，壳仓 `feat/webview2-shell`）**：
   - **工具**：WorkBuddy Browser（真 Edge，654×804 视口），不是静态截图。
   - **第一次点「启动 DIALux」→ 失败**：提示「未知动作」并列出一屏平台命令名。
