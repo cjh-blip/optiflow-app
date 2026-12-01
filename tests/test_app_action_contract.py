@@ -412,3 +412,17 @@ def test_readout_rejects_non_pdf_path() -> None:
         app._start_readout_job({"pdf": r"D:\tmp\一个目录"})
 
 
+
+
+def test_every_http_real_action_is_registered() -> None:
+    """白名单里的每个动作都必须真的登记过平台命令。
+
+    2026-12-01 真机点出来的坑：只加了 runner 通道和 HTTP 白名单，漏了
+    `app_real` 的 `_reg(Command(...))`，于是按钮点下去报「未知动作」，
+    并列出一整屏平台命令名。这条测试钉住「三处必须同时存在」。
+    """
+    import app_real  # noqa: F401 - import 即登记
+    from optiflow.commands import COMMANDS
+
+    missing = [cmd for cmd, _ in app._REAL_ACTIONS.values() if cmd not in COMMANDS]
+    assert not missing, f"这些命令没登记：{missing}"

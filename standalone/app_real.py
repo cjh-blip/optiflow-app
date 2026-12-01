@@ -216,6 +216,40 @@ def _cmd_replace_luminaires(*, ies: str, source_prototype: str,
                                     "scope": scope}}}
 
 
+def _cmd_launch_dialux(*, evo: str) -> Dict[str, Any]:
+    """启动 DIALux 并打开工程，等到 `Project: Loaded` 才算成。
+
+    真机三个动作（导入型号 / 落灯 / 计算）都以「DIALux 开着工程」为前提；
+    没有这一步，用户得先手工双击 DIALux 再打开 .evo，动线就断了。
+    启动必须走 WMI（见 dc `clean_launch`）：子进程直启会被宿主沙箱注入 DLL。
+    """
+    rec = _run("launch_dialux", {"evo": evo})
+    d = rec.get("data") or {}
+    return {"pid": d.get("pid"), "frame": d.get("frame"), "evo": d.get("evo"),
+            "steps": d.get("steps"),
+            "state": {"pid": d.get("pid"), "frame": d.get("frame")},
+            "evidence": {"inputs": {"evo": evo}}}
+
+
+def _cmd_calculate(*, timeout_s: Any = None, process_name: Any = None) -> Dict[str, Any]:
+    """触发一次计算并等结果就绪。
+
+    三态由 dc 的 `calc.ps1` 判定（可用 / 结果已是最新 / 没有计算对象），
+    这里只把 `via` 原样带出去——是「真算完了」还是「本来就不用算」，
+    界面必须能分开说，不能都写"算完"。
+    """
+    params: Dict[str, Any] = {}
+    if timeout_s:
+        params["timeout_s"] = timeout_s
+    if process_name:
+        params["process_name"] = process_name
+    rec = _run("calculate", params)
+    d = rec.get("data") or {}
+    return {"via": d.get("via"), "steps": d.get("steps"),
+            "state": {"via": d.get("via")},
+            "evidence": {"inputs": params}}
+
+
 def _cmd_import_luminaire(*, ies: str) -> Dict[str, Any]:
     """只把型号导入工程灯具目录（不排布、不保存）——坐标落灯的前置步骤。
 
@@ -295,6 +329,21 @@ def _reg(cmd: Command) -> None:
         register(cmd)
 
 
+_reg(Command(
+    id="dialux.real.launch_dialux", handler=_cmd_launch_dialux, group="dialux.real",
+    description="真机：WMI 拉起 DIALux 并打开 .evo，等主窗口与工程都就绪（仅 Windows）",
+    returns="{pid, frame, evo, steps, state, evidence}",
+    params=(Param("evo", "path", help=".evo 工程绝对路径"),),
+))
+_reg(Command(
+    id="dialux.real.calculate", handler=_cmd_calculate, group="dialux.real",
+    description="真机：点「开始计算」并等结果就绪；结果已是最新时按 skip 返回，不算失败",
+    returns="{via, steps, state, evidence}",
+    params=(
+        Param("timeout_s", "int", required=False, help="等待上限（秒），默认 900"),
+        Param("process_name", "str", required=False, help="进程名，默认 DIALux_x64"),
+    ),
+))
 _reg(Command(
     id="dialux.real.import_stf", handler=_cmd_import_stf, group="dialux.real",
     description="真机：STF 导入正在运行的 DIALux 建壳并保存 .evo（UIA，仅 Windows；进度走 STEP 流）",

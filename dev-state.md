@@ -54,6 +54,25 @@
 
 ## 五、最近记录（2026-11-24 起）
 
+- **▶ 2026-12-01 真浏览器点一遍：启动通了，算完读数断在导出（小喵，壳仓 `feat/webview2-shell`）**：
+  - **工具**：WorkBuddy Browser（真 Edge，654×804 视口），不是静态截图。
+  - **第一次点「启动 DIALux」→ 失败**：提示「未知动作」并列出一屏平台命令名。
+    根因：只加了 runner 通道（dc）+ HTTP 白名单（`_REAL_ACTIONS`），**漏了 `app_real` 的
+    `_reg(Command(...))`**——三处缺一处，按钮就报错。已补 `dialux.real.launch_dialux` /
+    `dialux.real.calculate` 两条命令，并加结构性测试
+    `test_every_http_real_action_is_registered`：白名单里每个 command 都必须在 `COMMANDS` 里。
+  - **第二次点 → 成功**：真机 pid=30528、窗口 1936×1168、`Project: Loaded`，
+    界面「完成 / 100% / 用时 120.7 秒」，真机徽章从「没运行」变「在场，还没算过」。
+  - **再点「算完读数」→ 计算对、导出断**：`calc-win ✓`、`calc-start ✓ enabled=False`、
+    `calc-skip ✓ results-already-current`（三态判定正确），随后
+    `export_report` 报 `modebar-scan-miss ... print_btn=0 pick=resultmode-row`。
+    **结论：`report.ps1` 的 PDF 导出仍是骨架，没通**（与第 52 行旧记录一致，本轮拿到精确证据）。
+    已把这段失败改成人类语言 + 绕法（手工导 PDF 再点「从 PDF 取指标」）。
+  - **门禁**：`ruff standalone/ tests/` All checks passed；`pytest` 104 passed / 1 skipped。
+  - **未做**：导入型号 / 按坐标落灯 没在地面点（DIALux 在场时这两步已在命令行验过）。
+  - **教训（写给自己）**：`cat >> file <<'PY'` 在本机**会追加两遍**，两轮各中一次
+    （6 个重复测试函数）。以后追加测试一律用编辑工具，且追加后必须跑一次 ruff。
+
 - **▶ 2026-11-30 界面接上三条新契约（小喵，壳仓 `feat/webview2-shell`，未提交）**：
   - **背景**：功能层 11-28/29 落了 `3c8f8e8`（IR 缓存 + run_id/manifest_stage + real/status）、
     `82a8a11`（真机动作进 HTTP）、`ae1c221`（结构化错误 + 报告分轨 + 交付包）。界面这轮把它们接上。
