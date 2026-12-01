@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import ctypes
-import sys
 from ctypes import wintypes
 
 from PIL import Image

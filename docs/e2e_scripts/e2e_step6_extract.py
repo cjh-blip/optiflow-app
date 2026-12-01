@@ -1,6 +1,5 @@
 """真机端到端 step 6：刚从 DIALux 导出的报表 → 结果包（六项指标）。"""
 import json
-import os
 import sys
 
 sys.path.insert(0, r"D:\homework\optiflow-app\standalone\optiflow_repo\src")
