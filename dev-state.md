@@ -54,6 +54,25 @@
 
 ## 五、最近记录（2026-11-24 起）
 
+- **▶ 2026-12-01 配置组：行动表 + 前置体检 + 从第 N 步起跑（小喵）**：
+  - **口径来自 BetterGI 的对照**（见 `D:\光枢\BetterGI\BetterGI_调度与配置组_源码研究_20261201.md`）：
+    它用 `NextTaskId` + `SkipToStartTask` 做"从此执行"，本质是**切片**，不校验前半段；
+    它**没有前置体检**，环境靠人保证。光枢照抄切片，自己补体检。
+  - **新增 `standalone/group.py`**：七个行动 `parse / inputs / launch / import / place / readout / deliver`，
+    每项写 `need`（事实，不是"上一步"）与 `produces`。`planned(from)` 切片、`skipped(from)` 列跳过项。
+  - **三态体检**：`True` 验过 / `False` 确定没有（拦）/ `None` 验不了（warn，不拦也不冒充）。
+    `dialux_ready` 只要进程在就是 `None`——「进程在 ≠ 工程加载完」，这条是 11-30 那次 120 秒换来的。
+    `model` / `placed` 当前无法验证，固定 warn。
+  - **两个端点**：`GET /api/group`（表）、`POST /api/group/preflight`（按当前路径体检每一步）、
+    `POST /api/group/run {from}`（切片起跑，回执带 `done` 与 `skipped`）。
+  - **界面**：运行卡加一行「从哪步开始」下拉 + 「按行动表跑」；选项从 `/api/group` 取，不在页面抄第二份顺序。
+  - **实测**（无 DIALux 起服务）：
+    - 未知起点 → 400 `unknown_entry` + 列出可选项；
+    - `from=readout`（DIALux 没开）→ 5 步标「本次未做」，停在体检：
+      「算完读数」还缺：DIALux 已开着工程。DIALux 没开：先启动并打开工程；
+    - `from=deliver` → 6 步标未做，只跑交付，1.2 s 完成，回执 `done=['deliver']`。
+  - 门禁：壳 **118 passed / 1 skipped**（+14），ruff 全过。
+
 - **▶ 2026-12-01 PDF 导出打通（小喵）**：
   - **根因**：`report.ps1` 等 PDF 落盘的那个循环**不发心跳**。PDF 有 27 MB，烘干要 45 s 以上，
     外层看门狗把「静默 45 s」当成挂死，每轮都在 `stage=gate-save-appear` 被杀，
