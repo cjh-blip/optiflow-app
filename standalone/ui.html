@@ -53,6 +53,13 @@ h1{margin:0;font-size:16px;font-weight:650}
 .path,.num{min-width:0;padding:6px 9px;font:inherit;font-size:12px;color:var(--fg);
            background:var(--surface);border:1px solid var(--line-strong);border-radius:8px}
 .path{flex:1 1 auto}.num{flex:0 0 76px}
+/* 从哪步开始：一行三段，选择和按钮跟输入框同一套皮肤，别另起一套 */
+.entry{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--fg-dim)}
+.entry select{min-width:0;flex:1 1 auto;padding:6px 9px;font:inherit;font-size:12px;
+              color:var(--fg);background:var(--surface);border:1px solid var(--line-strong);
+              border-radius:8px}
+.entry select:focus{outline:2px solid var(--accent-deep);outline-offset:1px}
+.entry .btn{flex:0 0 auto}
 
 .btn{flex:none;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer;color:var(--fg);
      background:var(--bg-soft);border:1px solid var(--line-strong);border-radius:8px}
@@ -259,6 +266,15 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
       <div class="acts">
         <button id="btn-start" class="btn-run primary" type="button">开始跑流水线</button>
         <button id="btn-stop" class="btn-run" type="button" disabled>停止</button>
+      </div>
+      <!-- 从哪一步开始：前面已经做过的（比如 DIALux 已经开着、型号已经导过）不用重做。
+           切片不是恢复——跳过的步在步骤流里标「本次未做」，不会冒充做过。 -->
+      <div class="entry">
+        <label for="entry">从哪步开始</label>
+        <select id="entry">
+          <option value="">一条龙（从解析开始）</option>
+        </select>
+        <button id="btn-group" class="btn" type="button">按行动表跑</button>
       </div>
       <div class="realbox">
         <div class="realbox-h"><span>DIALux 真机</span><em id="real-state">检测中…</em></div>
@@ -1009,6 +1025,31 @@ $('btn-readout').onclick = async () => {
   const pdf = body().pdf;
   await startJob('/real/readout', pdf ? { pdf } : {},
                  '正在算（大工程要一两分钟），算完自动导报告并取数…');
+};
+
+// 行动表从后端取：顺序与前置只许有一份真相，页面里不再抄一遍。
+(async () => {
+  try {
+    const r = await (await fetch('/api/group')).json();
+    const sel = $('entry');
+    (r.actions || []).forEach((a) => {
+      const o = document.createElement('option');
+      o.value = a.id;
+      o.textContent = `从「${a.label}」开始`;
+      sel.appendChild(o);
+    });
+  } catch { /* 服务没起就只留「一条龙」这一项，不假装有表 */ }
+})();
+
+$('btn-group').onclick = async () => {
+  const from = ($('entry').value || '').trim();
+  const b = { ...body(),
+              evo: ($('evo')?.value || '').trim() || null,
+              ies: ($('ies')?.value || '').trim() || null,
+              from: from || null };
+  const pick = $('entry').selectedOptions[0];
+  await startJob('/group/run', b,
+                 from ? `按行动表跑：从「${pick.textContent}」开始…` : '按行动表跑：一条龙…');
 };
 
 $('deliver').onclick = async () => {
