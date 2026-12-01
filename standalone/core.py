@@ -977,10 +977,32 @@ def run_report(pdf: str, lum_drawing: str | None, out_dir: str) -> dict:
 
 def extract_report(pdf: str, out_html: Path, out_json: Path) -> dict:
     out_html.parent.mkdir(parents=True, exist_ok=True)
-    r = _run(_script_cmd("tools/report.py", ["--pdf", pdf,
-                                             "--out-html", str(out_html), "--out-json", str(out_json)]))
-    if not out_json.exists():
-        return {"ok": False, "error": (r["err"] or r["out"] or "抽数失败").strip()[-400:]}
+    # 先按人话挡一刀：把 .dxf 填进「报告 PDF」时，之前会抛
+    # `pymupdf.FileDataError: Failed to open file ... as type dxf` 甩给用户。
+    src = Path(pdf).expanduser()
+    if not src.is_file():
+        return {"ok": False, "error": f"文件不存在：{pdf}"}
+    if src.suffix.lower() != ".pdf":
+        return {"ok": False,
+                "error": f"这不是 PDF：{src.name}（这里要 DIALux 导出的报告 PDF）"}
+    # 旧产物必须先清掉。2026-12-01 走查实测：把 .dxf 填进「报告 PDF」再点抽数，
+    # 界面报「抽数完成」并端出上一轮的 Ē 899 lx——因为判据是「out_json 存在」，
+    # 而它上一轮就在那儿。清掉之后，"存在"才等于"这次跑出来的"。
+    for stale in (out_json, out_html):
+        try:
+            stale.unlink()
+        except FileNotFoundError:
+            pass
+    try:
+        r = _run(_script_cmd("tools/report.py", ["--pdf", pdf,
+                                                 "--out-html", str(out_html), "--out-json", str(out_json)]))
+    except Exception as exc:  # noqa: BLE001 - 起不来也要落成 ok=False，不甩栈
+        return {"ok": False, "error": f"抽数脚本起不来：{exc}"}
+    if r.get("code") != 0 or not out_json.exists():
+        raw = (r.get("err") or r.get("out") or "").strip()
+        # 栈里对人有用的是最后一行，不是整段 traceback
+        tail = [ln for ln in raw.splitlines() if ln.strip()]
+        return {"ok": False, "error": (tail[-1] if tail else "抽数失败")[-400:]}
     return {"ok": True, "html": str(out_html), "values": json.loads(out_json.read_text(encoding="utf-8"))}
 
 

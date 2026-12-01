@@ -1,0 +1,6 @@
+[tool.ruff]
+# standalone/work 是运行产物（每次跑都会往里写、里面有 e*_0/run_watch.py 这类
+# 拷贝件），不是源码。2026-12-01 走查时 `ruff check standalone/` 报的 23 条
+# 全部来自那里，源码一条没有——把产物排掉，门禁才只对源码说话。
+exclude = ["standalone/work", "dist", "dist_verify", ".pyi-build", ".pyi-build_verify"]
+line-length = 120
