@@ -487,7 +487,15 @@ def _run_real_job(run_id: str, command: str, params: dict) -> None:
 def _readout_once(pdf: str) -> dict:
     """计算 → 导出 PDF → 抽数，返回 values。三段缺一不可，顺序不能换。"""
     _registry_call("dialux.real.calculate", {})
-    _registry_call("dialux.real.export_report", {"pdf": pdf})
+    try:
+        _registry_call("dialux.real.export_report", {"pdf": pdf})
+    except Exception as exc:  # noqa: BLE001 - 导出是骨架，失败要给人话而不是 UIA 扫描日志
+        raise RuntimeError(
+            "计算完成了，但「导出报告」这一步没通：DIALux 的「输出」模式里没找到打印入口"
+            f"（report.ps1 报：{str(exc)[:160]}）。\n"
+            "这一条现在只验到「计算」，PDF 导出还是骨架。绕法：在 DIALux 里手工导出一次 PDF，"
+            "填进「报告 PDF」再点「从 PDF 取指标」，指标照样能出。"
+        ) from exc
     rep = core.extract_report(pdf, WORK / "report.html", WORK / "report.json")
     if not rep.get("ok"):
         raise RuntimeError(rep.get("error") or "抽数失败")
