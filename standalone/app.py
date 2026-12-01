@@ -489,11 +489,11 @@ def _readout_once(pdf: str) -> dict:
     _registry_call("dialux.real.calculate", {})
     try:
         _registry_call("dialux.real.export_report", {"pdf": pdf})
-    except Exception as exc:  # noqa: BLE001 - 导出是骨架，失败要给人话而不是 UIA 扫描日志
+    except Exception as exc:  # noqa: BLE001 - 导出失败要给人话，不甩 UIA 扫描日志
         raise RuntimeError(
-            "计算完成了，但「导出报告」这一步没通：DIALux 的「输出」模式里没找到打印入口"
-            f"（report.ps1 报：{str(exc)[:160]}）。\n"
-            "这一条现在只验到「计算」，PDF 导出还是骨架。绕法：在 DIALux 里手工导出一次 PDF，"
+            f"计算完成了，但「导出报告」没通过：{str(exc)[:200]}。\n"
+            "这一步依赖 DIALux 的打印对话框（选 Microsoft Print to PDF → 写文件名 → 保存），"
+            "偶发会因对话框不接键盘输入而失败。绕法：在 DIALux 里手工导出一次 PDF，"
             "填进「报告 PDF」再点「从 PDF 取指标」，指标照样能出。"
         ) from exc
     rep = core.extract_report(pdf, WORK / "report.html", WORK / "report.json")

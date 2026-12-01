@@ -63,7 +63,12 @@ def parse_numbers(text: str) -> dict:
         d["avg_lx"], d["min_lx"], d["max_lx"], d["u0"], d["g2"] = (
             float(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)), float(m.group(5)))
     else:                                                # 退路：单值抽
-        d["avg_lx"] = num(r"(\d[\d.,]*)\s*lx\s*\(≥", t)
+        # 2026-12-01 measured layout（208 报告）：值和目标是**两格**——
+        # "856 lx" 换行 "≥ 500 lx"，不像旧模板那样括号包在一起。
+        # 结果：PDF 明明印着 856，avg_lx 却是 None，界面显示「缺」。
+        # 先按分格版式抓，抓不到再退回括号版式。
+        d["avg_lx"] = (num(r"([\d.,]+)\s*lx\s+≥\s*[\d.,]+\s*lx", t)
+                       or num(r"(\d[\d.,]*)\s*lx\s*\(≥", t))
         d["u0"] = num(r"Uo?\s*\(\s*g1\s*\)\s*([\d.]+)", t)
 
     # ② 灯具清单：报告里是「每型一行」→ 各型件数相加才是总数
