@@ -600,6 +600,188 @@ def _start_readout_job(body: dict) -> str:
     return run_id
 
 
+# ── 配置组：一条有序的行动表（口径见 group.py 抬头）────────────────────
+def _group_facts(body: dict) -> tuple[dict, dict]:
+    """从请求 + 磁盘 + 真机状态算事实。每一项都带证据串，报错时直接给人看。
+
+    三态：True（验到了）/ False（确定没有）/ None（验不了，不拦也不冒充）。
+    """
+    import group as G
+
+    facts: dict = {}
+    details: dict = {}
+
+    def _path_fact(key: str, raw, what: str) -> None:
+        raw = str(raw or "").strip()
+        if not raw:
+            facts[key] = False
+            details[key] = f"没有填{what}"
+            return
+        p = Path(raw).expanduser()
+        facts[key] = p.is_file()
+        details[key] = str(p) if p.is_file() else f"{what}不存在：{raw}"
+
+    _path_fact("dxf", body.get("dxf"), "布局图")
+    _path_fact("evo", body.get("evo"), "DIALux 工程")
+    _path_fact("ies", body.get("ies"), "灯型号")
+
+    ir = WORK / "ir.json"
+    facts["ir"] = ir.is_file()
+    details["ir"] = str(ir) if ir.is_file() else "还没解析：没有 IR"
+
+    stf = WORK / "room.stf"
+    facts["stf"] = stf.is_file()
+    details["stf"] = str(stf) if stf.is_file() else "还没生成 STF"
+
+    pids = _dialux_pids()
+    if pids:
+        # 进程在 ≠ 工程加载完。2026-11-30 那次 120 秒就是这么被坑的，
+        # 所以这里只能给 warn：不拦，但也不写"验过"。
+        facts["dialux_ready"] = None
+        details["dialux_ready"] = f"pid={pids[0]}；工程是否加载完没验"
+    else:
+        facts["dialux_ready"] = False
+        details["dialux_ready"] = "DIALux 没在运行"
+
+    rep = WORK / "report.json"
+    avg = None
+    if rep.is_file():
+        try:
+            avg = (json.loads(rep.read_text(encoding="utf-8")) or {}).get("avg_lx")
+        except Exception:  # noqa: BLE001 - 坏文件按没有处理
+            avg = None
+    facts["metrics"] = avg is not None
+    details["metrics"] = f"Ē={avg} lx" if avg is not None else "还没有实测数据"
+
+    zips = list((WORK / "deliver").glob("*/**/*.zip")) if (WORK / "deliver").is_dir() else []
+    facts["zip"] = bool(zips)
+    details["zip"] = str(zips[-1]) if zips else "还没打过包"
+
+    for key in G.UNVERIFIABLE:
+        facts.setdefault(key, None)
+    return facts, details
+
+
+def _run_group_action(aid: str, body: dict) -> dict:
+    """跑一个行动。返回回执 dict；失败抛异常（runner 统一落 job）。"""
+    dxf = str(body.get("dxf") or "").strip()
+    dxf_lum = str(body.get("dxf_lum") or "").strip() or None
+    evo = str(body.get("evo") or "").strip()
+    ies = str(body.get("ies") or "").strip()
+    pdf = str(body.get("pdf") or WORK / "report.pdf")
+    ceil_h = float(body.get("ceil_h") or core.DEFAULT_CEIL_H)
+
+    if aid == "parse":
+        r = core.run_parser(dxf, dxf_lum, WORK / "ir.json", ceil_h)
+        if not r.get("ok"):
+            raise RuntimeError(r.get("error") or "解析失败")
+        return {"ir": r.get("ir_path")}
+
+    if aid == "inputs":
+        r = core.make_inputs(str(WORK / "ir.json"), WORK)
+        if not r.get("ok"):
+            raise RuntimeError("生成 DIALux 输入失败（STF 或家具模型没出来）")
+        return {"stf": r.get("stf")}
+
+    if aid == "launch":
+        return _registry_call("dialux.real.launch_dialux", {"evo": evo})
+
+    if aid == "import":
+        return _registry_call("dialux.real.import_luminaire", {"ies": ies})
+
+    if aid == "place":
+        ir = json.loads((WORK / "ir.json").read_text(encoding="utf-8"))
+        lum = [one for st in (ir.get("storeys") or []) for sp in (st.get("spaces") or [])
+               for one in (sp.get("luminaires") or [])]
+        if not lum:
+            raise RuntimeError("这张图没解析出灯位：换一张带灯位的布局图")
+        placements = [{"x": one["x"], "y": one["y"], "z": one.get("z", 0),
+                       "rot_z": one.get("rot_z", 0)} for one in lum]
+        return _registry_call("dialux.real.place_luminaire_at",
+                              {"placements": placements, "save": True})
+
+    if aid == "readout":
+        values = _readout_once(pdf)
+        return {"values": values}
+
+    if aid == "deliver":
+        out = _build_delivery(body.get("run_id") or "", evo or None, pdf or None)
+        if not out.get("ok"):
+            raise RuntimeError(out.get("error") or "打包失败")
+        return out
+
+    raise KeyError(f"未知行动：{aid}")
+
+
+def _run_group_job(run_id: str, body: dict, from_id: str | None) -> None:
+    """从 from_id 起跑完整组。跳过的不重放、不标 done；每步先体检。"""
+    global _REAL_ACTIVE
+    import app_real
+    import group as G
+
+    job = _REAL_JOBS[run_id]
+    app_real.set_step_sink(lambda ev: _append_step(job, ev))
+    short = "group"
+    try:
+        plan = G.planned(from_id)
+        skip = G.skipped(from_id)
+        base = G.summarize(plan, skip)
+
+        # 被切片跳过的行动先落一条"未做"，让人一眼看出本次从哪接入
+        for a in skip:
+            _append_step(job, {"name": f"skip-{a.id}", "title": f"{a.label}（本次未做）",
+                               "ok": True, "detail": "从中间接入，未执行", "progress": None})
+
+        done: list[str] = []
+        for a in plan:
+            facts, details = _group_facts(body)
+            pf = G.preflight(a, facts, details)
+            if not pf["ok"]:
+                raise RuntimeError(G.describe_missing(a, pf["missing"]))
+            for chk in pf["checks"]:
+                _append_step(job, {
+                    "name": f"pre-{a.id}-{chk['fact']}",
+                    "title": f"{chk['label']}：{'验过' if chk['level'] == 'ok' else ('没验' if chk['level'] == 'warn' else '缺')}",
+                    "ok": chk["level"] != "fail",
+                    "detail": chk["detail"], "progress": None,
+                })
+            t0 = time.time()
+            _run_group_action(a.id, body)
+            done.append(a.id)
+            _append_step(job, {"name": f"act-{a.id}", "title": a.label, "ok": True,
+                               "detail": f"{time.time() - t0:.1f}s", "progress": None})
+
+        receipt = {**base, "done": done, "ok": True}
+        _job_done(job, receipt)
+        try:
+            _note_action(run_id, stage="real_results" if "readout" in done else "inputs_ready",
+                         details={"group": {"entry": base["entry"], "done": done}},
+                         receipt={"action": "group", "ok": True,
+                                  "detail": f"跑了 {len(done)} 步，跳过 {len(skip)} 步"})
+        except Exception as exc:  # noqa: BLE001 - 组织层成功，清单失败不能反手判死
+            print(f"[group] manifest update failed: {exc}", flush=True)
+    except Exception as exc:  # noqa: BLE001
+        _job_failed(run_id, job, exc, short)
+    finally:
+        app_real.set_step_sink(None)
+        with _REAL_LOCK:
+            if _REAL_ACTIVE == run_id:
+                _REAL_ACTIVE = None
+
+
+def _start_group_job(body: dict) -> str:
+    """校验起点 → 占住真机 → 起线程。"""
+    import group as G
+
+    from_id = str(body.get("from") or "").strip() or None
+    if from_id is not None:
+        G.action(from_id)              # 未知起点当场报，别等跑起来
+    run_id = _reserve_real("group", body, "group")
+    threading.Thread(target=_run_group_job, args=(run_id, dict(body), from_id),
+                     daemon=True, name=f"group-{run_id}").start()
+    return run_id
+
+
 def _run_pipeline_after_parse(run_id: str, *, flux: float, target_lux: float,
                               room_type: str | None) -> None:
     """解析完成后自动确认并提交流水线；终态同步回 manifest。
@@ -1025,6 +1207,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "app": APP_ID, "version": "0.1.0"})
         if self.path == "/api/samples":                    # 示例图纸（随包携带，到别人机器上也存在）
             return self._json(core.sample_paths())
+        if self.path == "/api/group":                      # 行动表（只读；事实依赖路径，走 POST preflight）
+            import group as G
+            return self._json({
+                "ok": True,
+                "actions": [{"id": a.id, "label": a.label, "need": list(a.need),
+                             "produces": a.produces, "hint": a.hint} for a in G.ACTIONS],
+            })
         if self.path == "/api/real/status":                # 只读：六步轨道第 4 格先有东西可画
             pids = _dialux_pids()
             last = _last_real_result()
@@ -1243,6 +1432,33 @@ class Handler(BaseHTTPRequestHandler):
                         str(b.get("note") or "")))
                 except Exception as e:  # noqa: BLE001 - 打包失败要落到回执，不甩堆栈给界面
                     return self._json(_fail("bad_request", f"打包失败：{e}"[-300:]), 500)
+
+            if self.path == "/api/group/preflight":           # 按当前填的路径体检每一步（只读、不起任务）
+                import group as G
+                facts, details = _group_facts(b)
+                rows = []
+                for a in G.ACTIONS:
+                    pf = G.preflight(a, facts, details)
+                    rows.append({"id": a.id, "label": a.label, "ok": pf["ok"],
+                                 "checks": pf["checks"],
+                                 "hint": "" if pf["ok"] else G.describe_missing(a, pf["missing"])})
+                return self._json({
+                    "ok": True,
+                    "facts": [G.verdict(k, v, details.get(k, "")) for k, v in facts.items()],
+                    "actions": rows,
+                })
+
+            if self.path == "/api/group/run":                 # 从某一步起跑整组（切片，不是恢复）
+                try:
+                    run_id = _start_group_job(b)
+                except KeyError as e:
+                    return self._json(_fail("unknown_entry", str(e).strip("'\"")), 400)
+                except RuntimeError as e:
+                    return self._json(_fail("busy", str(e)), 409)
+                except ValueError as e:
+                    return self._json(_fail("missing_param", str(e)), 400)
+                return self._json({"ok": True, "run_id": run_id, "job_id": run_id,
+                                   "status": "running"})
 
             if self.path == "/api/real/readout":              # 算完读数：计算 → 导出 PDF → 抽数
                 try:
