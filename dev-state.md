@@ -69,6 +69,14 @@
     原因是剪贴板填充降级成 `settext-fallback`——脚本注释早就写着「SetWindowText 读得回但不渲染，
     BM_CLICK 就没反应」。命令行直接跑 2/2 成功，服务里 1/1 失败。
     **下一步：填充改成 UIA ValuePattern 或给 settext 路径补一次校验重填。**
+  - **2026-12-01 晚补**：填充改成三路择优（UIA ValuePattern → 剪贴板 → SetWindowText），
+    每路都先验读回；保存后再确认对话框关掉（10 s 内不关就报 `save-dialog-still-open`，
+    不再白等 60 s 报 `pdf-not-produced`）。
+    **服务路径重测 2/2 通过**：44 s（重算）/ 18 s（跳过计算），`Ē 899 / U₀ 0.37 / LPD 14.15`。
+    注意 `via=settext-fallback`——这个对话框不暴露 ValuePattern，服务里也没有剪贴板，
+    实际生效的仍是最后那条路；它这次连续成功，但**本质上是最弱的一路**，别再往上加依赖。
+  - 界面链路：按钮触发、步骤流、失败文案早前验过；**成功态这次没重拍**（浏览器工具返回空 DOM，
+    服务本身正常、62 KB 首页可取）。要拍得换一次干净的浏览器会话。
   - 门禁：dc 432 passed / 3 skipped，ruff 0；壳 104 passed / 1 skipped。
 
 - **▶ 2026-12-01 真浏览器点一遍：启动通了，算完读数断在导出（小喵，壳仓 `feat/webview2-shell`）**：
