@@ -20,6 +20,7 @@ from pathlib import Path
 CM = 100.0          # cm → m
 SCALE = 78.0        # px / m
 PAD = 56.0
+MARGIN_M = 0.4      # 房间外扩（米）：留一点墙厚/门洞的余地，又不会把整张图框拉进来
 GEO_CODES = (10, 20, 11, 21, 40, 50, 51)
 
 
@@ -97,6 +98,63 @@ def pick_room(ir):
     return max(spaces, key=lambda s: len(s.get("polygon") or []), default=None)
 
 
+def viewport(room_poly):
+    """画布范围（米）：房间包围盒 + MARGIN_M。
+
+    画布**只认房间**，不认图纸线条——一张图里常有图框、轴线、标注引线跑到几十米外，
+    按全图取范围会把房间压成一个点。范围外的线条由 clip_line 裁掉。
+    """
+    xs = [p[0] for p in room_poly] or [0.0, 10.0]
+    ys = [p[1] for p in room_poly] or [0.0, 10.0]
+    return (min(xs) - MARGIN_M, max(xs) + MARGIN_M,
+            min(ys) - MARGIN_M, max(ys) + MARGIN_M)
+
+
+def clip_line(ax, ay, bx, by, box):
+    """Liang–Barsky：把线段裁到 box=(x0,x1,y0,y1) 内，入参出参都是米。
+
+    完全在外返回 None。裁而不是整条丢——贴着画布边的墙线要延伸到边，
+    整条丢会让画面出现半截墙。
+    """
+    x0, x1, y0, y1 = box
+    dx, dy = bx - ax, by - ay
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, ax - x0), (dx, x1 - ax), (-dy, ay - y0), (dy, y1 - ay)):
+        if p == 0.0:
+            if q < 0.0:                       # 平行且在边界外
+                return None
+            continue
+        t = q / p
+        if p < 0.0:
+            if t > t1:
+                return None
+            t0 = max(t0, t)
+        else:
+            if t < t0:
+                return None
+            t1 = min(t1, t)
+    if t0 > t1:
+        return None
+    return (ax + t0 * dx, ay + t0 * dy, ax + t1 * dx, ay + t1 * dy)
+
+
+def arc_hits(cx, cy, r, box):
+    """圆弧的包围盒是否与画布相交（不做角度裁剪，整条留着即可——画布外的部分看不见）。"""
+    x0, x1, y0, y1 = box
+    return not (cx + r < x0 or cx - r > x1 or cy + r < y0 or cy - r > y1)
+
+
+def lamp_points(room):
+    """灯位（米）。IR 里 luminaires 是 [{x,y,z,...}]，z 不参与平面图。"""
+    out = []
+    for lum in (room or {}).get("luminaires") or []:
+        try:
+            out.append((float(lum["x"]), float(lum["y"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dxf", required=True)
@@ -114,10 +172,10 @@ def main() -> int:
     room = pick_room(ir)
     room_poly = [(p[0], p[1]) for p in (room or {}).get("polygon", [])]
     furns = [s for s in spaces if str(s.get("name", "")).startswith("家具_")]
+    lamps = lamp_points(room)
 
-    xs = [p[0] for p in room_poly] or [0.0, 10.0]
-    ys = [p[1] for p in room_poly] or [0.0, 10.0]
-    x0, x1, y0, y1 = min(xs) - 0.4, max(xs) + 0.4, min(ys) - 0.4, max(ys) + 0.4
+    box = viewport(room_poly)
+    x0, x1, y0, y1 = box
     cw = (x1 - x0) * SCALE + 2 * PAD
     ch = (y1 - y0) * SCALE + 2 * PAD + 26
 
@@ -128,16 +186,23 @@ def main() -> int:
          f'font-family="Segoe UI, Microsoft YaHei, sans-serif">',
          f'<rect width="{cw:.0f}" height="{ch:.0f}" fill="#ffffff"/>']
 
-    n_line = 0
+    n_line, n_out = 0, 0
     for e in ents:
         if e[0] == "LINE":
             _, ax, ay, bx, by = e
-            p, q = P(ax / CM, ay / CM), P(bx / CM, by / CM)
+            seg = clip_line(ax / CM, ay / CM, bx / CM, by / CM, box)
+            if seg is None:
+                n_out += 1
+                continue
+            p, q = P(seg[0], seg[1]), P(seg[2], seg[3])
             o.append(f'<line x1="{p[0]:.1f}" y1="{p[1]:.1f}" x2="{q[0]:.1f}" y2="{q[1]:.1f}" '
                      f'stroke="#c9d1d9" stroke-width="1.1"/>')
             n_line += 1
         elif e[0] == "ARC":
             _, cx, cy, r, a0, a1 = e
+            if not arc_hits(cx / CM, cy / CM, r / CM, box):
+                n_out += 1
+                continue
             rp = r / CM * SCALE
             s = P((cx + r * math.cos(math.radians(a0))) / CM, (cy + r * math.sin(math.radians(a0))) / CM)
             t = P((cx + r * math.cos(math.radians(a1))) / CM, (cy + r * math.sin(math.radians(a1))) / CM)
@@ -156,13 +221,27 @@ def main() -> int:
         pts = " ".join(f"{P(x, y)[0]:.1f},{P(x, y)[1]:.1f}" for x, y in poly)
         o.append(f'<polygon points="{pts}" fill="#b45309" fill-opacity="0.18" stroke="#b45309" stroke-width="1.2"/>')
 
-    o.append(f'<text x="{PAD:.0f}" y="{PAD - 12:.0f}" font-size="13" fill="#0f172a">'
-             f'生成物轮廓（蓝=房间 / 橙=家具候选 {len(furns)} 块）叠加在图纸线条（浅灰 {n_line} 条）上 —— 重合即对</text>')
+    # 灯位最后画：核对图不画灯，「落灯对不对」就没法核。半径固定像素，不随房间缩放。
+    for lx, ly in lamps:
+        px, py = P(lx, ly)
+        o.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.4" fill="#0f172a" '
+                 f'stroke="#ffffff" stroke-width="1.1"/>')
+
+    tip = f"房间（蓝）· 灯位 {len(lamps)} 盏 · 家具 {len(furns)} 块 ／ 图纸线条 {n_line} 条"
+    if n_out:
+        tip += f"（另有 {n_out} 条在画布外，已裁）"
+    if n_line == 0:
+        tip += " —— 这张图纸在房间附近没有线条，只能核对房间与灯位"
+    else:
+        tip += " —— 重合即对"
+    o.append(f'<text x="{PAD:.0f}" y="{PAD - 12:.0f}" font-size="13" fill="#0f172a">{tip}</text>')
     o.append("</svg>")
 
     Path(a.out).write_text("\n".join(o), encoding="utf-8")
-    print(json.dumps({"ok": True, "out": str(a.out), "lines": n_line, "furniture": len(furns),
-                      "room_points": len(room_poly), "room_name": (room or {}).get("name")}, ensure_ascii=False))
+    print(json.dumps({"ok": True, "out": str(a.out), "lines": n_line, "lines_clipped": n_out,
+                      "furniture": len(furns), "lamps": len(lamps),
+                      "room_points": len(room_poly), "room_name": (room or {}).get("name")},
+                     ensure_ascii=False))
     return 0
 
 

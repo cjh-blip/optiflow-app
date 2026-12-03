@@ -1354,7 +1354,8 @@ class Handler(BaseHTTPRequestHandler):
                 if ov.get("ok"):                              # 表无同形动作（要 SVG+stats，表里是 PNG）：回执在端点层补
                     st = ov.get("stats") or {}
                     ov["state"] = {"svg_chars": len(ov.get("svg") or ""),
-                                   "lines": st.get("lines"), "furniture": st.get("furniture")}
+                                   "lines": st.get("lines"), "furniture": st.get("furniture"),
+                                   "lamps": st.get("lamps"), "lines_clipped": st.get("lines_clipped")}
                     ov["evidence"] = {"inputs": {"dxf": b.get("dxf", ""), "dxf_lum": b.get("dxf_lum")},
                                       "artifacts": {"svg": ov.get("path"), "ir": ir_path}}
                 run_id = _ensure_run(b)
