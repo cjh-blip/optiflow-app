@@ -11,7 +11,7 @@
 *{box-sizing:border-box}[hidden]{display:none!important}
 html,body{height:100%}
 body{font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui;color:var(--fg);background:var(--bg);
-     margin:0;padding:22px 26px 20px;display:flex;overflow:auto}
+     margin:0;padding:16px 24px 14px;display:flex;overflow:auto}
 .wrap{flex:1;min-width:0;min-height:0;max-width:1220px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
 .head{flex:none;display:flex;align-items:center;gap:11px}
 .mark{width:36px;height:36px;border-radius:10px;background:var(--fg);position:relative}
@@ -46,7 +46,11 @@ h1{margin:0;font-size:16px;font-weight:650}
 .rail li.blocked::before{background:var(--warn)}
 .rail li .why{margin-left:1px;font-weight:400;color:var(--fg-dim);font-size:10.5px}
 .top{flex:none;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,0.95fr) minmax(0,1fr);gap:12px}
-.main{flex:1;min-height:0;display:grid;grid-template-columns:380px minmax(0,1fr);gap:12px}
+.main{flex:1;min-height:0;display:grid;grid-template-columns:380px minmax(0,1fr);
+      grid-template-rows:minmax(0,1fr);gap:12px}
+/* grid 子项默认 min-height:auto，会被内容撑大而不肯缩——下排正是这样把整页顶出 91 px。
+   显式给 0，让它按 main 的剩余高度收缩，内部该滚的滚。 */
+.main > *{min-height:0}
 .col{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto;padding-right:2px}
 .row{display:flex;align-items:center;gap:8px;margin-top:7px}
 .lbl{flex:none;width:66px;font-size:12px;color:var(--fg-dim)}
@@ -55,6 +59,7 @@ h1{margin:0;font-size:16px;font-weight:650}
 .path{flex:1 1 auto}.num{flex:0 0 76px}
 /* 从哪步开始：一行三段，选择和按钮跟输入框同一套皮肤，别另起一套 */
 .entry{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--fg-dim)}
+.entry label{flex:none;white-space:nowrap}
 .entry select{min-width:0;flex:1 1 auto;padding:6px 9px;font:inherit;font-size:12px;
               color:var(--fg);background:var(--surface);border:1px solid var(--line-strong);
               border-radius:8px}
@@ -107,7 +112,7 @@ ul.checks .det{margin-left:auto;min-width:0;font-size:11px;color:var(--fg-dim);
 .badge[data-kind="est"]{border-color:var(--accent-deep);color:var(--accent-deep)}
 .card.act{display:flex;flex-direction:column}
 .act-foot{margin-top:auto}
-.plan{display:flex;flex-direction:column;min-height:320px}
+.plan{display:flex;flex-direction:column;min-height:0}
 .overlay{flex:1;min-height:0;position:relative;border:1px solid var(--line);border-radius:9px;
          overflow:hidden;background:var(--surface)}
 .overlay svg{display:block;width:100%;height:100%}
@@ -181,7 +186,9 @@ ul.flow li.cur{border-color:var(--accent-deep);background:var(--tint)}
 .realbox-h em[data-kind="ok"]{color:var(--ok)}
 .realbox-h em[data-kind="warn"]{color:var(--warn)}
 /* 开始按钮占满整行（旧规则 .acts .btn.primary 只匹配 .btn，换成 .btn-run 后失效） */
-.acts .btn-run.primary{grid-column:1 / -1}
+/* 主按钮不再跨两列：`design.md` §7 要「两条流水一屏放下」，跨列让运行卡多出 79 px，
+   实测把整页顶到 899/808。主次仍靠琥珀底色区分，不靠占整行。 */
+.acts .btn-run.primary{grid-column:auto}
 .hint[data-kind="busy"]{color:var(--accent-deep)}
 .prog-meta span[data-kind="warn"]{color:var(--warn)}
 .prog-meta span[data-kind="ok"]{color:var(--ok)}
@@ -442,7 +449,7 @@ function renderRes() {
 //   manifest_stage —— 七阶段 queued→parsed→confirmed→selected→inputs_ready→
 //                     real_results→delivered。
 // 拿 stage 画轨道，跑到一半会显示成「认图」，跑完显示成「已完成」，判据全错。
-const RAIL_DONE = { queued: 0, parsed: 2, confirmed: 2, selected: 3,
+const RAIL_DONE = { queued: -1, parsed: 2, confirmed: 2, selected: 3,
                     inputs_ready: 3, real_results: 5, delivered: 6 };
 // 这张「六步 ↔ 七阶段」对应是界面侧定的：架构文档只给了六个名字，没给映射。
 // 后端改阶段名必须同改这里。认不出的阶段名一律不动轨道——停住比乱跳好。
