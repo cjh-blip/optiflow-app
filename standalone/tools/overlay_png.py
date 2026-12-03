@@ -44,10 +44,10 @@ def main() -> int:
     room = OV.pick_room(ir)
     room_poly = [(p[0], p[1]) for p in (room or {}).get("polygon", [])]
     furns = [s for s in spaces if str(s.get("name", "")).startswith("家具_")]
+    lamps = OV.lamp_points(room)
 
-    xs = [p[0] for p in room_poly] or [0.0, 10.0]
-    ys = [p[1] for p in room_poly] or [0.0, 10.0]
-    x0, x1, y0, y1 = min(xs) - 0.4, max(xs) + 0.4, min(ys) - 0.4, max(ys) + 0.4
+    box = OV.viewport(room_poly)
+    x0, x1, y0, y1 = box
 
     width = max(420, int(a.width))
     scale = (width - 2 * OV.PAD) / max(1e-6, (x1 - x0))
@@ -59,14 +59,21 @@ def main() -> int:
     img = Image.new("RGB", (width, height), "white")
     d = ImageDraw.Draw(img, "RGBA")
 
-    n_line = 0
+    n_line, n_out = 0, 0
     for e in ents:
         if e[0] == "LINE":
             _, ax, ay, bx, by = e
-            d.line([P(ax / OV.CM, ay / OV.CM), P(bx / OV.CM, by / OV.CM)], fill=(201, 209, 217), width=1)
+            seg = OV.clip_line(ax / OV.CM, ay / OV.CM, bx / OV.CM, by / OV.CM, box)
+            if seg is None:
+                n_out += 1
+                continue
+            d.line([P(seg[0], seg[1]), P(seg[2], seg[3])], fill=(201, 209, 217), width=1)
             n_line += 1
         elif e[0] == "ARC":
             _, cx, cy, r, a0, a1 = e
+            if not OV.arc_hits(cx / OV.CM, cy / OV.CM, r / OV.CM, box):
+                n_out += 1
+                continue
             steps = max(6, int(abs(a1 - a0) / 6) + 2)          # 折线近似圆弧，用于肉眼核对足够
             pts = [P((cx + r * math.cos(math.radians(a0 + (a1 - a0) * i / steps))) / OV.CM,
                      (cy + r * math.sin(math.radians(a0 + (a1 - a0) * i / steps))) / OV.CM)
@@ -82,13 +89,21 @@ def main() -> int:
             continue
         d.polygon([P(x, y) for x, y in poly], fill=(180, 83, 9, 46), outline=(180, 83, 9))
 
-    d.text((OV.PAD, OV.PAD - 14),
-           f"生成物轮廓（蓝=房间 / 橙=家具候选 {len(furns)} 块）叠加在图纸线条（浅灰 {n_line} 条）上 —— 重合即对",
-           fill=(15, 23, 42), font=_font(13))
+    for lx, ly in lamps:                                       # 灯位最后画，压在轮廓之上
+        px, py = P(lx, ly)
+        d.ellipse([px - 3.4, py - 3.4, px + 3.4, py + 3.4],
+                  fill=(15, 23, 42), outline=(255, 255, 255), width=1)
+
+    tip = f"房间（蓝）· 灯位 {len(lamps)} 盏 · 家具 {len(furns)} 块 ／ 图纸线条 {n_line} 条"
+    if n_out:
+        tip += f"（另有 {n_out} 条在画布外，已裁）"
+    tip += " —— 这张图纸在房间附近没有线条，只能核对房间与灯位" if n_line == 0 else " —— 重合即对"
+    d.text((OV.PAD, OV.PAD - 14), tip, fill=(15, 23, 42), font=_font(13))
 
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     img.save(a.out, "PNG")
-    print(json.dumps({"ok": True, "out": str(a.out), "lines": n_line, "furniture": len(furns),
+    print(json.dumps({"ok": True, "out": str(a.out), "lines": n_line, "lines_clipped": n_out,
+                      "furniture": len(furns), "lamps": len(lamps),
                       "room_points": len(room_poly), "room_name": (room or {}).get("name")},
                      ensure_ascii=False))
     return 0
