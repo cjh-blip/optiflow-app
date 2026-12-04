@@ -10,7 +10,7 @@
 | 仓 | 路径 | 分支 | 最新提交 |
 |---|---|---|---|
 | 平台 | `D:\dev\OptiFlow` | `feat/v0.7-line-compose` | `422207f` |
-| 壳 | `D:\homework\optiflow-app` | `feat/webview2-shell` | `aec411b` |
+| 壳 | `D:\homework\optiflow-app` | `feat/webview2-shell` | `403a3f6`（+ 12-03 未提交改动） |
 | DIALux 执行器 | `D:\dev\dialux-compiler` | `fix/save-prompt-hardening` | `bc31d1c` |
 
 **只推 feature 分支；main 合入与发布归 Mac。** 同一工作树不要两个会话同时写。
@@ -53,6 +53,163 @@
 - `standalone/ui.html` **五步导航仍未做**（界面现归本会话维护，2026-11-26 起；`design.md` / `ui.html` 不再算"他人未提交改动"）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-03 第一份 delivered：40 份清单里终于有一份走到第 7 阶段（小喵）**：
+  - **【成果】`run-7cc4c7f161` 真机跑完一整条**：`stage=delivered`、`status=done`，
+    artifacts 同时有 `dialux_report_pdf`（source=`dialux_report`）与 `delivery_zip`（source=`delivery`）。
+    交付包 `光枢交付_20261203-1218.zip` 43,849,108 B（工程 .evo / 报告 PDF 41,801,565 B /
+    report.json / ir.json / overlay.svg），缺件清单 **0 件**。
+  - **【为什么以前 0 份 done 不是字段缺】** 门在 `run_manifest.py:375-377`：只有推进到
+    `delivered` 才置 `DONE`，而 `advance(DELIVERED)` 先过 `_require_real_evidence()`；
+    `app.py:1129` 又只认 `artifacts.source == "dialux_report"`。所以补 `manifest_stage`
+    不会凭空出现 done，必须有真机实算产物。
+  - **【修掉三处卡点，都是「同一件事有两套字段名」】**：
+    1. `_run_real_job` 把整个 body 丢给注册表 → 带 `run_id` 就报「不认识参数」，
+       真机动作只能各开一次运行，六步轨道永远串不到同一条清单。现在只剥 `run_id`
+       这一个传输层键，其余多给的参数照旧报错（不静默吞拼错的参数名）。
+    2. `/api/run` 只 `start_parse(b["dxf"])`，界面送的 `dxf_lum` 被静默丢掉 → run 的解析
+       只有 4 项（界面「解析」是 7 项）。现在带灯具图时改走 `_parse_cached`，
+       分母与 `/api/parse` 一致（实测 208：28 盏 / 22 件家具 / 7 项全过）。
+    3. 读数的 `_note_action` 只写 `details["real"]`，而交付包判「有没有实算记录」读的是
+       `details["real_results"]` → 交付包把一次真算过的运行写成「本次没有实算记录」。
+       已补 `real_results{source, metrics, values}`。
+  - **【解析门改成两档】** 原来 `_run_pipeline_after_parse` 任一检查不过就 `wf.fail`，
+    而带灯具图后「识别到家具」在没画家具的图上必然不过（8x6 样例就是这样）。
+    现在只有 `BLOCKING_PARSE_CHECKS`（读到房间 / 环闭合 / 面积为正 / 单位识别 / 轮廓点≥3）
+    拦；「识别到家具 / 灯位」不拦但写进确认快照 `unmet_checks`，让「校验全部通过」
+    不会被读成「解析也全过」。字段名两种都认（`pass` / `passed`）。
+  - **【门禁】** 壳 + standalone **135 passed / 1 skipped**（新增
+    `tests/test_api_run_luminaire.py` 3 条）；`ruff check .` 全过。
+  - **【撞出来的两个新问题，未修，记在这】**：
+    1. **落灯「假失败」**：`place_luminaire_at` 两次都在第 22 盏后卡住、600 s 看门狗超时，
+       但解包 `.evo` 是 **56 盏（28 原始 + 28 落下）**，文件也在卡住前就保存了
+       （`evo_inspect` 实测）。回执说失败、事实是成功——和「假成功」正好镜像。
+       卡点在脚本侧（第 23 盏之后没有任何 step 输出），未定位。
+    2. **抽数旧账守卫会误杀重算**：`tools/report.py:216-219` 用「avg≈856 且 u0≈0.38」判旧账。
+       把 28 盏工程原样重算一遍，值当然还是 856 —— 守卫无法区分「重算同值」与「抽了旧报告」。
+       本轮因此只能用 56 盏那份（1716 lx）过守卫。
+  - **【仍未做】** ① 「校验全部通过」这句仍不带分母（建议改成「流水线 6/6；解析 7/7」）；
+    ② 交付包未做 SHA-256 + complete 判定落地；③ UGR / Ra / CCT / E_min / E_max 仍无回读。
+
+- **▶ 2026-12-03 下午 补第二棒的另一半：分母进消息 + 灯位以图纸为准（小喵）**：
+  - **【为什么还要补】** 上午只修了「入口不丢灯具图」。但 `run.ok` 只覆盖流水线那几条，
+    消息仍是「校验全部通过」；更要命的是 `_task_from_ir` 的 docstring 自己写着
+    「灯具不进 TaskSpec——plan 步自己算灯位」——分母认了灯位、流水线却仍用算法重排，
+    STF 里不是图纸那 28 盏。这正是 dev-state 口径「灯位以图纸为准，算法只是 fallback」的反面。
+  - **【改一：消息带分母与来源】** `_run_snapshot` 新增 `_scoreboard()` 与 `_layout_note()`：
+    消息变成「实算输入已生成（解析 7/7；灯位取自图纸 28 盏；自动确认，未经人工核对）」；
+    解析有未过项时写「解析 6/7，未过：识别到家具」；0 盏时写「灯位由算法生成，未使用图纸灯位」。
+    界面不用改：这句话走 `run-msg`，`title` 里有全文。
+  - **【改二：外部灯位真走图纸】** `_run_pipeline_after_parse` 在确认后判灯位数：
+    > 0 就不起 `lighting_plan` 算法流水线，改 `core.make_inputs(ir, WORK)` 由 IR 直接落 STF，
+    登记 `artifacts[stf]` + `details.layout{source:external, fixtures:N}` 后停在 `inputs_ready`。
+    **实测 208**：`run-76df41c485` → `NrLums=28`，`Lum1.Pos=0.945 7.091 3.98` 与 IR 首盏逐位一致；
+    消息「解析 7/7；灯位取自图纸 28 盏」。**代价（明说）**：外部灯位不产生算法预估，
+    分轨里 estimate 为空——不拿算法方案的数字冒充图纸灯位的预估。
+  - **【门禁】** 壳 + standalone **138 passed / 1 skipped**（`test_api_run_luminaire.py` 扩到 6 条：
+    分母 7 项 / 软项不判死 / unmet 留痕 / 外部灯位用图纸坐标 / 消息带分母与来源 / 算法布灯必须声明）；
+    `ruff check .` 全过。
+  - **【仍未做】** ① 外部灯位没有预估轨（要算得复用引擎的利用系数，另开一轮）；
+    ② 界面「摘要」卡在只跑 `/api/run` 时仍是「尚未解析」——数据在 manifest 里，没回填给卡片。
+  - **【展示层对账后补的两处】** ① **同一份 checks 存两遍**：`details.parse.summary` 自带 checks，
+    外面又写一份 `details.parse.checks`，两份会漂（`run-76df41c485` 实测两个 `"checks"` 数组）。
+    新增 `_parse_details()`：summary 剔掉 checks，`details.parse.checks` 是唯一一份；
+    `/api/parse` 与 `/api/run` 两条链都改用它。实测 `run-eb62bec798`：manifest 里 `"checks"` 只出现一次。
+    ② **回执 action 名**：外部灯位那条链记 `action: "inputs"`（不是 `pipeline`，因为确实没跑流水线）。
+    结论是**保留 `inputs`**，由展示层在执行带 `ACTION_STAGE` 补一条 `inputs → inputs_ready`；
+    外部/算法的区别不在 action 上，在 `details.layout.source`，别再往 action 名里塞第二层区分。
+  - **【门禁】** 复跑 **139 passed / 1 skipped**、ruff 全过（`test_api_run_luminaire.py` 7 条）。
+  - **【展示层审计第一份 done：done 是真的，但不是全绿】** `run-7cc4c7f161` 满足 delivered
+    判据（status=done / stale_reasons=[] / 非 stale 的 dialux_report + delivery），但四处一起看：
+    ① **U₀ 0.37 < 0.60 判据**——流程完成 ≠ 结果合格，这份包里的方案不过；
+    ② `selection = null`、`confirmations = {}`，事件 parsed 直接跳到 inputs_ready；
+    ③ **图纸 28 盏 vs DIALux 56 盏**（落了第二遍），数量校验一次没跑；
+    ④ 过程里一次 600 s 超时 + 两次抽数失败（含一次「09-10 旧账」），最后才成功——
+    这是真实过程，执行带该画出来，不是污点。
+  - **【补：数量校验不再被绕过】** 根因是读数走 `record_action(stage="real_results")`，
+    绕过平台 `RunManifest.record_real_results()` 的「没有选灯快照拒绝 / 数量不等抛
+    `QuantityMismatch`」。新增 `_real_results_check()`：**有快照就真比**（28 vs 56 直接判死、
+    落 receipt + `wf.fail`），**没有快照就明写「未核对」**并带进 `details.real_results.count_check`；
+    交付包 `方案说明.md` 第一屏补三行「落灯数核对 / 确认快照 / 选灯快照」。
+    没有一概拦死的原因：选灯入口（P2）还没接，拦死会让产品一份都交不出去；
+    但「没核对」从此是写在纸上的事实，不是沉默。
+  - **【仍未做】** ① 选灯入口仍未接 → `selection` 永远 null，数量校验只能靠人填；
+    ② 交付包不判指标达标与否（U₀ 0.37 这件事目前只有页面/文档在提示）；
+    ③ 历史 `run-7cc4c7f161` 已终态，补不上 `count_check`，只能在新运行里生效。
+  - **【门禁】** 复跑 **143 passed / 1 skipped**、ruff 全过（新增 `tests/test_real_results_count.py` 4 条）。
+
+- **▶ 2026-12-03 晚 第二份 delivered，且带选灯快照：第一份含 `count_check` 的清单（小喵）**：
+  - **【成果】`run-54f0c85973`**：`stage=delivered`、`status=done`、`stale_reasons=[]`，
+    七阶段事件**完整**：parsed → confirmed → selected → inputs_ready → real_results → delivered。
+    `selection = external`（NPTLED351×16 + LEDPanelRc×12，placements 28），
+    `confirmations` 有，`details.real_results.count_check = "落灯数与选灯一致（28 件）"`，
+    `actual_count = 28`。artifacts：ir / stf / dialux_report_pdf / report_json / delivery_zip。
+    交付包 `光枢交付_20261203-2120.zip` 41,525,844 B，缺件 0。
+  - **【读数】Ē 865 lx / U₀ 0.35 / LPD 13.53 / 28 盏**（208 空房间 97.66 m²，图纸灯位 28 盏）。
+    U₀ 0.35 仍低于 0.60 —— **again：流程完成 ≠ 结果合格**，包照出，但报告不许说合格。
+  - **【补的那一环：/api/select】** 平台 `RunManifest.select()` 要求 **confirmed 之后**才能选灯，
+    而界面选灯入口（P2）没接——链路根本走不到 selected。新增 `POST /api/select`：
+    不给 `selection` 时用 `_selection_from_ir()` 由 IR 生成外部灯位快照（按 `kind` 分组、
+    坐标/朝向原样进 `placements`、型号由 `prototypes` 给，没给就写灯型不编型号）。
+    这一步同时把审计里「`selection=null`、`confirmations={}`」两个洞补上了——现在有确认、有快照。
+  - **【数量校验真跑了一次】** 读数时 `actual_count=28` 对 `selection.total_count=28` → 通过；
+    `count_check` 写进清单与交付包第一屏。这是「有快照就真比」的第一次实际执行
+    （上次 `run-7cc4c7f161` 是「没有快照，明写未核对」）。
+  - **【落灯仍是「假失败」，第 3 次复现】** `place_luminaire_at` 又在第 22 盏后卡住、600 s 看门狗超时，
+    但 `.evo` 在 21:11 就已保存、解包 **28 盏**。步骤流停在 26 条（22 盏），
+    而脚本 `Emit` 是直写 stdout + Flush 的——说明卡点在**第 23 盏之后、保存前后**，
+    且 `place-done` 没发出来。怀疑 `save` 之后的 `AnswerDialogs` 里某次 UIA 调用无超时挂死；
+    未定位，下一轮带日志实测。
+  - **【门禁】** 143 passed / 1 skipped（`_selection_from_ir` 2 条并入 `tests/test_real_results_count.py`，
+    该文件共 6 条）；ruff 全过。
+
+- **▶ 2026-12-03 收尾 · 两条平台侧口径：evo 配对按 source 查（小喵）**：
+  - **【定案 1｜按 source，不统一 key】** `_require_evo_pairs_with_report()` 原来按 key 找
+    `dialux_report` / `dialux_evo`，而壳登记的是 `dialux_report_pdf`、evo 压根没登记——
+    这道闸**从来没跑过**（两份都找不到 → 直接 return）。现在改按 source
+    （`dialux_report` / `dialux_project`）找，key 只当显示名。
+    理由：key 是壳起的名字、已经漂过一次（`dialux_report` → `dialux_report_pdf`），
+    source 才是「这东西从哪来」的语义字段。
+  - **【同时补两处，否则改了也白改】** ① 壳的 `/api/deliver` 在推进阶段**之前**把最终 .evo
+    登记成 `dialux_evo` / source `dialux_project`——不登记，配对闸永远看不到工程；
+    ② 同源检查从 `deliver()` 挪进 `advance(DELIVERED)`：壳可以不经 `deliver()`
+    直接 `record_action(stage="delivered")`，只守 deliver() 等于留后门。
+  - **【实测】** 起服务 → parse → deliver（只给 evo、不给报告）→ 清单立刻出现
+    `('dialux_evo','dialux_project')`，阶段仍停 parsed（没有 dialux_report 推不上去），
+    符合预期。门禁：平台 **659 passed / 11 skipped**、壳 **145 passed / 1 skipped**，ruff 全过。
+  - **【定案 2｜数量校验不下沉进 `record_action`】** `record_action` 是通用证据写入器，
+    让它按 stage 字符串去懂「选灯数 vs 落灯数」，就是把领域规则塞进传输层——
+    这次「绕过」正是这种耦合的产物。正确下沉是**调领域方法**：`record_real_results()`
+    本来就有这条法（无快照拒绝 / 数量不等抛 `QuantityMismatch` / 同源登记
+    `dialux_report` + `dialux_evo`）。壳侧保留 `_real_results_check()` 只做一件事：
+    在**没有**选灯快照（P2 未接）时把「未核对」写出来，而不是假装校验过。
+    等选灯入口接上，读数直接改走 `record_real_results()`，这层临时闸就该删。
+  - **【环境坑】** 同一 `standalone/runs/` 上发现两个服务进程（一个是测试残留的
+    `--serve --port 8805`），后启动的那个在 init 时 `reap_interrupted` 会把前者在途的 run
+    标成 interrupted（实测 `run-160466ed85` 因此变终态，交付写不进去）。已清进程；
+    以后跑真机前先确认只有一个服务。
+
+- **▶ 2026-12-04 界面走查三条（D-001 / D-002 / D-003，小喵）**：
+  - **【D-001 静止态】** 新增 `RunStatus.READY`（`run_manifest.py:97`）：`advance(INPUTS_READY)`
+    置 READY 并记事件「本轮已就绪，无活动任务」；从 READY 继续往前（`REAL_RESULTS` 等）又回 RUNNING。
+    READY **不进** `IN_FLIGHT_STATUSES`——重启对账不该把「做完了、等你」标成中断。
+    实测 `/api/job/run-f20d445e84`：`status=ready`、`elapsed=66.6`、
+    message「实算输入已生成，等你下一步（解析 7/7；灯位取自图纸 28 盏）」。
+  - **【D-002 elapsed】** `_run_snapshot()` 新增 `_elapsed_seconds()`（`app.py:1109`）：
+    运行中算到「现在」，终态算到「最后一条事件」；job 分支与 manifest 分支都带 `elapsed`。
+    判据「cancelled 带 elapsed 才算停」现在接口给得出来。
+  - **【D-003 结构化错误】** `_fail()` 改成 `code` + `message` 两个平级字段
+    （`error` / `error_code` 保留向后兼容）；22 处裸 `{"ok": false, "error": …}` 全部收进 `_fail`。
+    抽数链路把脚本的 code 一路带出来：`tools/report.py:223` 旧账 →
+    `core.extract_report` 解析 runner 的 JSON → `_readout_once` 把 code 挂到异常 →
+    `_job_failed` 写进 job → `/api/report` 失败走 `_fail`。
+    旧账那条现在是 `code=report.old_account`、message 为一句人话。
+  - **【顺带改的测试】** 平台 `test_workflow.py` 把「sync done 后 status=running」改成 `ready`
+    （语义改了，断言得跟着改）；壳 `test_api_run_confirm.py` 的等待条件补 `ready`，
+    否则它会一直等到超时（READY 不是终态，但确实「停下来了」）。
+  - **【门禁】** 平台 **662 passed / 11 skipped**；壳 **149 passed / 1 skipped**；两边 ruff 全过。
+  - **【只报不改的状态缺口】** 见回给展示层那一节，最要紧的是：
+    真机动作中途进程死掉时 run 停在 READY（不是 interrupted），重启后看起来像「就绪」。
 
 - **▶ 2026-12-01 走查复跑：12 条里跑掉 4 条，撞出一个真 bug（小喵）**：
   - 真浏览器（WorkBuddy Browser，654×804）逐条点，记录在

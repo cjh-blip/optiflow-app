@@ -981,10 +981,11 @@ def extract_report(pdf: str, out_html: Path, out_json: Path) -> dict:
     # `pymupdf.FileDataError: Failed to open file ... as type dxf` 甩给用户。
     src = Path(pdf).expanduser()
     if not src.is_file():
-        return {"ok": False, "error": f"文件不存在：{pdf}"}
+        return {"ok": False, "code": "report.not_found",
+                "message": f"文件不存在：{pdf}", "error": f"文件不存在：{pdf}"}
     if src.suffix.lower() != ".pdf":
-        return {"ok": False,
-                "error": f"这不是 PDF：{src.name}（这里要 DIALux 导出的报告 PDF）"}
+        msg = f"这不是 PDF：{src.name}（这里要 DIALux 导出的报告 PDF）"
+        return {"ok": False, "code": "report.not_pdf", "message": msg, "error": msg}
     # 旧产物必须先清掉。2026-12-01 走查实测：把 .dxf 填进「报告 PDF」再点抽数，
     # 界面报「抽数完成」并端出上一轮的 Ē 899 lx——因为判据是「out_json 存在」，
     # 而它上一轮就在那儿。清掉之后，"存在"才等于"这次跑出来的"。
@@ -997,12 +998,24 @@ def extract_report(pdf: str, out_html: Path, out_json: Path) -> dict:
         r = _run(_script_cmd("tools/report.py", ["--pdf", pdf,
                                                  "--out-html", str(out_html), "--out-json", str(out_json)]))
     except Exception as exc:  # noqa: BLE001 - 起不来也要落成 ok=False，不甩栈
-        return {"ok": False, "error": f"抽数脚本起不来：{exc}"}
+        msg = f"抽数脚本起不来：{exc}"
+        return {"ok": False, "code": "report.runner_failed", "message": msg, "error": msg}
     if r.get("code") != 0 or not out_json.exists():
         raw = (r.get("err") or r.get("out") or "").strip()
         # 栈里对人有用的是最后一行，不是整段 traceback
         tail = [ln for ln in raw.splitlines() if ln.strip()]
-        return {"ok": False, "error": (tail[-1] if tail else "抽数失败")[-400:]}
+        last = (tail[-1] if tail else "抽数失败")[-400:]
+        # 脚本自己会吐 {"ok":false,"code":…,"message":…}；原样把 code/message 带出去，
+        # 别让调用方只能拿到一句拼好的 JSON 字符串。
+        code, message = "report.failed", last
+        try:
+            payload = json.loads(last)
+            if isinstance(payload, dict) and payload.get("ok") is False:
+                code = str(payload.get("code") or code)
+                message = str(payload.get("message") or payload.get("error") or last)
+        except ValueError:
+            pass
+        return {"ok": False, "code": code, "message": message, "error": message}
     return {"ok": True, "html": str(out_html), "values": json.loads(out_json.read_text(encoding="utf-8"))}
 
 
