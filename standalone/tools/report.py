@@ -216,7 +216,14 @@ def main() -> int:
     # 对账：不许拿旧账当本轮
     if d["avg_lx"] is not None and abs(d["avg_lx"] - OLD_ACCOUNT["avg"]) < 0.5 \
        and d["u0"] is not None and abs(d["u0"] - OLD_ACCOUNT["u0"]) < 0.005:
-        print(json.dumps({"ok": False, "error": "抽到的是 09-10 旧账，不是本轮结果"}, ensure_ascii=False))
+        # code 给脚本和走查断言，message 给人看。别再拼成一句话塞进 error——
+        # 界面只能原样打印 `{"ok": false, "error": "…"}`，还带花括号。
+        print(json.dumps({
+            "ok": False,
+            "code": "report.old_account",
+            "message": "这份报告是 09-10 的旧结果，不是本轮算的；先在 DIALux 里重算再导出",
+            "error": "这份报告是 09-10 的旧结果，不是本轮算的；先在 DIALux 里重算再导出",
+        }, ensure_ascii=False))
         return 2
 
     rows = judge(d)

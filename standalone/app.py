@@ -23,6 +23,7 @@ import time
 import traceback
 import urllib.request
 import webbrowser
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -101,6 +102,40 @@ def _platform():
 
         _PLATFORM = build_default_service(output_root=resolve())
     return _PLATFORM
+
+
+def _selection_from_ir(ir_path: str, prototypes: dict | None = None) -> dict:
+    """从 IR 生成「外部灯位」选灯快照：按灯型分组，坐标原样进 placements。
+
+    为什么要有这条：`RunManifest.select()` 要求先 confirmed、再选灯，选灯快照是
+    「落灯数 == 选灯数」那条校验的唯一依据。界面上的选灯入口（P2）还没接，
+    但图纸灯位本来就在 IR 里——先让后端能把这份快照造出来，链路才跑得通。
+
+    型号来自调用方给的 `prototypes`（`{kind: sku}`）。**没给就写灯型，不编型号**：
+    数量必须是真的，型号空着比编一个强。
+    """
+    ir = json.loads(Path(ir_path).read_text(encoding="utf-8"))
+    lums = [o for st in (ir.get("storeys") or []) for sp in (st.get("spaces") or [])
+            for o in (sp.get("luminaires") or [])]
+    if not lums:
+        raise ValueError("这张图没解析出灯位，不能按外部灯位选灯")
+    protos = {str(k): str(v) for k, v in (prototypes or {}).items()}
+    groups: dict[tuple[str, str], int] = {}
+    placements: list[dict] = []
+    for one in lums:
+        kind = str(one.get("kind") or "")
+        sku = protos.get(kind) or ""
+        groups[(sku, kind)] = groups.get((sku, kind), 0) + 1
+        placements.append({
+            "x": float(one["x"]), "y": float(one["y"]),
+            "z": None if one.get("z") is None else float(one["z"]),
+            "rotation": [0.0, 0.0, float(one.get("rot_z") or 0.0)],
+            "sku": sku,
+        })
+    items = [{"count": n, "sku": sku or kind, "name": sku or kind}
+             for (sku, kind), n in groups.items()]
+    return {"items": items, "layout_source": "external",
+            "placements": placements, "basis": "图纸灯位（外部给定）"}
 
 
 def _task_from_ir(ir_path: str, *, flux: float, target_lux: float,
@@ -235,9 +270,17 @@ ERROR_HINTS: dict[str, str] = {
 
 
 def _fail(code: str, message: str, hint: str | None = None, **extra) -> dict:
-    """统一失败回执。``error`` 保持字符串（向后兼容），另给 ``error_code`` 与 ``hint``。"""
+    """统一失败回执：``code`` + ``message`` 两个平级字段，其余是兼容。
+
+    为什么不是一句话：界面除了原样打印没有别的选择，脚本还得正则去拆
+    （2026-12-03 走查里 `没做成：{"ok": false, "error": "抽到的是 09-10 旧账…"}`
+    就是这么来的）。``code`` 给脚本和走查断言，``message`` 给人看；
+    ``error`` / ``error_code`` 保留，旧调用方不改也能跑。
+    """
     out = {
         "ok": False,
+        "code": code,
+        "message": message,
         "error": message,
         "error_code": code,
         "hint": hint if hint is not None else ERROR_HINTS.get(code, ""),
@@ -446,6 +489,10 @@ def _job_failed(run_id: str, job: dict, exc: BaseException, short: str) -> None:
         job["status"] = "cancelled" if cancelled else "failed"
         job["error"] = str(exc)[-500:]
         job["message"] = ("已取消" if cancelled else "失败：") + job["error"]
+        # 异常带 code 就一起带出去（结构化错误：脚本/走查要断言，人只看 message）
+        code = getattr(exc, "code", None)
+        if code:
+            job["code"] = str(code)
         job["finished_at"] = time.time()
     try:
         _note_action(run_id, receipt={"action": short, "ok": False,
@@ -463,7 +510,12 @@ def _run_real_job(run_id: str, command: str, params: dict) -> None:
     app_real.set_step_sink(lambda ev: _append_step(job, ev))
     short = command.rsplit(".", 1)[-1]
     try:
-        receipt = _registry_call(command, params)
+        # run_id 是**传输层字段**（把这次动作挂到哪一次运行上），不是动作参数。
+        # 以前整个 body 原样丢给注册表，于是带上 run_id 就报「不认识参数」，
+        # 真机动作只能各开一次运行 —— 六步轨道因此永远串不到同一条清单上。
+        # 只剥这一个键：其余多给的键仍然照旧报错，不静默吞拼错的参数名。
+        cmd_params = {k: v for k, v in params.items() if k != "run_id"}
+        receipt = _registry_call(command, cmd_params)
         _job_done(job, receipt)
         stage = "real_results" if command in (
             "dialux.real.ugr", "dialux.real.export_report", "dialux.real.calculate") \
@@ -498,8 +550,47 @@ def _readout_once(pdf: str) -> dict:
         ) from exc
     rep = core.extract_report(pdf, WORK / "report.html", WORK / "report.json")
     if not rep.get("ok"):
-        raise RuntimeError(rep.get("error") or "抽数失败")
+        # 把脚本给的 code 带进异常里：job 快照要能给出 code + message 两个平级字段，
+        # 别让界面只能原样打印一句 JSON。
+        err = RuntimeError(rep.get("message") or rep.get("error") or "抽数失败")
+        err.code = str(rep.get("code") or "report.failed")
+        raise err
     return rep.get("values") or {}
+
+
+def _real_results_check(manifest: dict | None, actual_count) -> tuple[bool, str]:
+    """实算灯具数与选灯快照对不上，就不许往下走。
+
+    平台那边 `RunManifest.record_real_results()` 本来就守着这条：没有选灯快照直接拒绝，
+    数量不等抛 `QuantityMismatch`。但壳的读数走 `record_action(stage="real_results")`，
+    整条校验被绕过——2026-12-03 展示层核出：`run-7cc4c7f161` 没有 selection，
+    图纸 28 盏、DIALux 里 56 盏，数量校验一次都没跑，报告照样出了。
+
+    这里不假装做过校验：**有快照就真比；没有快照就明写「未核对」**，并把原因带进清单，
+    让交付包和页面都能看见「这个数没人对过」。
+    """
+    if manifest is None:
+        return True, "清单读不到，落灯数未核对"
+    sel = manifest.get("selection") or {}
+    if not sel:
+        return True, "没有选灯快照，落灯数未核对"
+    selected = sel.get("total_count")
+    if selected is None:
+        selected = sum(int(i.get("count") or 0) for i in (sel.get("items") or []))
+    try:
+        selected = int(selected)
+    except (TypeError, ValueError):
+        return True, "选灯快照里没有可用的总数，落灯数未核对"
+    if actual_count is None:
+        return False, f"选灯 {selected} 件，但报告里读不到灯具数量"
+    try:
+        actual = int(actual_count)
+    except (TypeError, ValueError):
+        return False, f"选灯 {selected} 件，报告里的灯具数量不是整数：{actual_count!r}"
+    if actual != selected:
+        return False, (f"选灯 {selected} 件，DIALux 实际 {actual} 件；"
+                       "数量不一致，不能出报告/交付")
+    return True, f"落灯数与选灯一致（{selected} 件）"
 
 
 def _run_readout_job(run_id: str, pdf: str) -> None:
@@ -521,8 +612,21 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
         except (KeyError, ValueError):
             manifest = None
         estimate, actual = _report_split(values, manifest)
+        # 数量校验：有选灯快照就必须对上；没有就明写「未核对」，不许静默通过。
+        ok_count, count_note = _real_results_check(manifest, values.get("luminaire_count"))
+        if not ok_count:
+            try:
+                _note_action(
+                    run_id,
+                    details={"real": {"action": "readout", "ok": False, "note": count_note}},
+                    receipt={"action": "real_results", "ok": False, "detail": count_note})
+                _workflow().fail(run_id, count_note)
+            except Exception as exc:  # noqa: BLE001 - 落账失败也要把异常抛出去
+                print(f"[readout] count-check persist failed: {exc}", flush=True)
+            raise RuntimeError(count_note)
         receipt = {"ok": True, "pdf": pdf, "values": values,
-                   "estimate": estimate, "actual": actual}
+                   "estimate": estimate, "actual": actual,
+                   "count_check": count_note}
         _job_done(job, receipt)
         artifacts = [{"key": "dialux_report_pdf", "path": pdf,
                       "source": "dialux_report", "step": "readout"},
@@ -532,6 +636,15 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
             _note_action(
                 run_id, stage="real_results", artifacts=artifacts,
                 details={"real": {"action": "readout", "ok": True},
+                         # `real_results` 才是清单里「实算记录」那个键：交付包用它判断
+                         # 「这次到底算没算过」、也用它列六项指标。以前这里只写了 `real`，
+                         # 于是交付包会把一次真算过的运行写成「本次没有实算记录」——
+                         # 那是假话，而且是对自己不利的假话。
+                         "real_results": {"source": "dialux_report",
+                                          "metrics": (actual.get("metrics") or {}),
+                                          "values": values,
+                                          "actual_count": values.get("luminaire_count"),
+                                          "count_check": count_note},
                          "report": {"fields": len(values)}},
                 receipt={"action": "readout", "ok": True,
                          "detail": f"{len(actual.get('metrics') or {})} 项实测"})
@@ -782,14 +895,65 @@ def _start_group_job(body: dict) -> str:
     return run_id
 
 
+#: 解析完整性里「缺了就真的做不下去」的几项。名单外的（识别到家具 / 识别到灯位）
+#: 只是事实陈述：图纸没画家具、没给灯具图都是正常场景，不该把整条运行判死。
+#: 但**必须写进确认快照**，让人看得见「这一项没过」。
+BLOCKING_PARSE_CHECKS = ("读到房间", "房间环闭合", "面积为正且在合理区间",
+                         "单位识别", "房间轮廓点 ≥ 3")
+
+
+def _parse_check_passed(check: dict) -> bool:
+    """兼容两种字段名：平台解析用 `passed`，壳的七项用 `pass`。
+
+    这两个名字漂开过，结果同一张图的校验一套 4 项、一套 7 项，
+    「校验全部通过」因此有两个分母。这里只读不猜：有 `pass` 就先读它。
+    """
+    if "pass" in check:
+        return bool(check.get("pass"))
+    return bool(check.get("passed"))
+
+
+def _parse_details(summary: dict) -> dict:
+    """清单里的解析明细：`checks` 只存一份。
+
+    以前把 summary 原样抄进来（它自己就带 checks），外面再写一份 checks，
+    同一个对象里同一份校验存两遍——改一处另一处不跟着变，两份迟早漂。
+    现在 summary 里剔掉 checks，`details.parse.checks` 是唯一一份。
+    """
+    body = dict(summary or {})
+    checks = body.pop("checks", None) or []
+    return {"summary": body, "checks": checks}
+
+
 def _run_pipeline_after_parse(run_id: str, *, flux: float, target_lux: float,
-                              room_type: str | None) -> None:
+                              room_type: str | None, dxf_lum: str | None = None,
+                              dxf: str | None = None,
+                              ceil_h: float | None = None) -> None:
     """解析完成后自动确认并提交流水线；终态同步回 manifest。
 
     解析在 WorkflowService 的后台线程里跑，所以 /api/run 能立刻返回 run_id；
     这个线程只负责「解析好了以后把 plan/STF 那条流水线接上」，不重复解析。
+
+    例外：**带灯具图时必须在这里自己解析**。`workflow.start_parse` 只吃一张图，
+    走它 run 的校验就只有 4 项（比界面「解析」少「识别到家具/灯位」），
+    同一张图两个分母。解析走 IR 缓存，命中只要几十毫秒。
     """
     wf = _workflow()
+    if dxf_lum:
+        try:
+            src = str(dxf or (wf.status(run_id).get("input") or {}).get("path") or "")
+            p = _parse_cached(src, dxf_lum, float(ceil_h or core.DEFAULT_CEIL_H))
+            details = _parse_details(p["summary"])
+            _note_action(
+                run_id, stage="parsed",
+                artifacts=[{"key": "ir", "path": p["ir_path"],
+                            "source": "input", "step": "parse"}],
+                details={"parse": details},
+                receipt={"action": "parse", "ok": True,
+                         "detail": f"{len(details['checks'])} 项校验"})
+        except Exception as exc:  # noqa: BLE001 - 后台线程失败要写回清单
+            wf.fail(run_id, f"{type(exc).__name__}: {exc}")
+            return
     deadline = time.monotonic() + 300
     snap: dict | None = None
     while time.monotonic() < deadline:
@@ -805,9 +969,10 @@ def _run_pipeline_after_parse(run_id: str, *, flux: float, target_lux: float,
 
     try:
         checks = (snap.get("details") or {}).get("parse", {}).get("checks") or []
-        bad = [c.get("name") for c in checks if not c.get("passed")]
-        if bad:
-            wf.fail(run_id, "解析完整性检查未全过：" + "、".join(str(x) for x in bad))
+        unmet = [c.get("name") for c in checks if not _parse_check_passed(c)]
+        blocking = [n for n in unmet if n in BLOCKING_PARSE_CHECKS]
+        if blocking:
+            wf.fail(run_id, "解析完整性检查未全过：" + "、".join(str(x) for x in blocking))
             return
         ir_path = wf.artifact_path(run_id, "ir")
 
@@ -822,6 +987,10 @@ def _run_pipeline_after_parse(run_id: str, *, flux: float, target_lux: float,
             "confirmation_mode": "auto",
             "note": "自动确认，未经人工核对",
         }
+        if unmet:
+            # 没过的项不拦，但必须跟着确认快照一起留痕：否则「校验全部通过」
+            # 会被读成「解析也全过」，而事实是这几项没过。
+            confirm_payload["unmet_checks"] = unmet
         current = wf.status(run_id)
         if current["stage"] == "parsed":
             # allow_existing：如果用户刚好先手工确认，复用那份，不覆盖也不报错。
@@ -837,6 +1006,25 @@ def _run_pipeline_after_parse(run_id: str, *, flux: float, target_lux: float,
             room_type=str(confirmed.get("room_type", room_type) or "") or None)
         task.extra["confirmation_mode"] = str(
             confirmed.get("confirmation_mode") or "manual")
+
+        # 灯位以图纸为准，算法布灯只是 fallback（dev-state 已确立的口径）。
+        # 图纸给了灯位时不能再去跑算法布排：那会把 28 盏换成一版算法方案，
+        # 用户拿到的 STF 就与自己图纸无关了。走 core.make_inputs 直接由 IR 落 STF。
+        lum_total = _luminaire_total(snap)
+        if lum_total:
+            r = core.make_inputs(str(ir_path), WORK)
+            if not r.get("ok"):
+                raise ValueError("生成 DIALux 输入失败（外部灯位）")
+            _note_action(
+                run_id, stage="inputs_ready",
+                artifacts=[{"key": "stf", "path": r["stf"],
+                            "source": "input", "step": "inputs"}],
+                details={"inputs": {"stf": r.get("stf"), "models": r.get("models")},
+                         "layout": {"source": "external", "fixtures": int(lum_total)}},
+                receipt={"action": "inputs", "ok": True,
+                         "detail": f"图纸灯位 {lum_total} 盏"})
+            return
+
         job_id = _platform().submit("lighting_plan", task)
         wf.attach_job(run_id, job_id)
     except Exception as exc:  # noqa: BLE001 - 后台线程失败要写回清单
@@ -865,6 +1053,89 @@ def _run_pipeline_after_parse(run_id: str, *, flux: float, target_lux: float,
         pass
 
 
+def _parse_summary(manifest: dict) -> dict:
+    return (((manifest.get("details") or {}).get("parse") or {}).get("summary") or {})
+
+
+def _luminaire_total(manifest: dict) -> int | None:
+    """解析出几盏灯。`luminaires` 在新口径下是对象，旧口径是整数，两种都认。"""
+    raw = _parse_summary(manifest).get("luminaires")
+    if isinstance(raw, dict):
+        try:
+            return int(raw.get("total") or 0)
+        except (TypeError, ValueError):
+            return None
+    if isinstance(raw, int):
+        return raw
+    return None
+
+
+def _scoreboard(manifest: dict, steps: list | None = None) -> str:
+    """一行分母：`流水线 6/6；解析 6/7（未过：识别到家具）`。
+
+    为什么非要有这一行：`run.ok` 只覆盖流水线那几条检查，解析的七项不在里面。
+    只说「校验全部通过」，等于让用户把流水线的分母当成整条运行的分母——
+    2026-12-01 走查 #3 就是被这句话绊住的。
+    """
+    parts: list[str] = []
+    if steps:
+        total = sum(len(s.get("checks") or []) for s in steps)
+        ok = sum(1 for s in steps for c in (s.get("checks") or [])
+                 if c.get("passed") or c.get("pass"))
+        if total:
+            parts.append(f"流水线 {ok}/{total}")
+    checks = (((manifest.get("details") or {}).get("parse") or {}).get("checks")) or []
+    if checks:
+        bad = [c.get("name") for c in checks if not _parse_check_passed(c)]
+        parts.append(f"解析 {len(checks) - len(bad)}/{len(checks)}"
+                     + (f"，未过：{'、'.join(str(b) for b in bad)}" if bad else ""))
+    return "；".join(parts)
+
+
+def _layout_note(manifest: dict) -> str:
+    """灯位从哪来。0 盏＝算法布灯，必须在同一条消息里说出来。
+
+    给了灯具图却一盏都没解析出来时，这一步会照旧跑算法布灯并且校验全过——
+    不说这一句，用户会以为算的是自己图纸上的灯。
+    """
+    total = _luminaire_total(manifest)
+    if total == 0:
+        return "灯位由算法生成，未使用图纸灯位"
+    if total:
+        return f"灯位取自图纸 {total} 盏"
+    return ""
+
+
+def _elapsed_seconds(manifest: dict) -> float | None:
+    """这份运行跑了多久（秒）。
+
+    判据「cancelled 带 elapsed 才算停」是 05 清单定的，界面照它判；
+    接口不给，界面就只能一直显示「取消中」（2026-12-03 走查实测 45 秒不恢复）。
+    运行中按「到现在」，终态按「最后一条事件」。
+    """
+    def _ts(value) -> float | None:
+        if value is None:
+            return None
+        if isinstance(value, (int, float)):
+            return float(value)
+        try:
+            return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return None
+
+    start = _ts(manifest.get("created_at"))
+    if start is None:
+        return None
+    terminal = manifest.get("status") in ("done", "failed", "cancelled", "interrupted")
+    end = None
+    if terminal:
+        events = manifest.get("events") or []
+        if events:
+            end = _ts(events[-1].get("at"))
+    end = end if end is not None else time.time()
+    return round(max(0.0, end - start), 1)
+
+
 def _run_snapshot(run_id: str) -> dict:
     """把 manifest（解析阶段）与 job（流水线阶段）合成 UI 已认识的 job 形状。"""
     real = _real_job_snapshot(run_id)
@@ -879,10 +1150,19 @@ def _run_snapshot(run_id: str) -> dict:
             js["run_id"] = run_id
             js["manifest_stage"] = manifest.get("stage")
             js["manifest"] = manifest
+            # 运行级状态以清单为准：job 的 done 只说明「流水线这段跑完了」，
+            # 不代表整条运行做完了（后面还有真机/交付）。清单说 ready 就是 ready。
+            js["status"] = manifest.get("status") or js.get("status")
+            js["elapsed"] = _elapsed_seconds(manifest)
             mode = ((manifest.get("confirmations") or {}).get("confirmation_mode"))
             js["confirmation_mode"] = mode
-            if mode == "auto" and js.get("message") and not js.get("error"):
-                js["message"] = f"{js['message']}（自动确认，未经人工核对）"
+            if js.get("message") and not js.get("error"):
+                tail = [t for t in (_scoreboard(manifest, js.get("steps")),
+                                    _layout_note(manifest),
+                                    "自动确认，未经人工核对" if mode == "auto" else "")
+                        if t]
+                if tail:
+                    js["message"] = f"{js['message']}（{'；'.join(tail)}）"
             return js
         except KeyError:
             pass
@@ -896,15 +1176,19 @@ def _run_snapshot(run_id: str) -> dict:
             "queued": "已排队，等待解析",
             "parsed": "解析完成，准备起流水线",
             "confirmed": "已确认，正在起流水线",
-            "inputs_ready": "流水线完成，实算输入已生成",
+            "inputs_ready": "实算输入已生成，等你下一步",
         }.get(stage)
         or manifest.get("message")
         or stage
     )
     confirmation_mode = ((manifest.get("confirmations") or {})
                          .get("confirmation_mode"))
-    if confirmation_mode == "auto" and not manifest.get("error"):
-        message = f"{message}（自动确认，未经人工核对）"
+    if not manifest.get("error"):
+        tail = [t for t in (_scoreboard(manifest), _layout_note(manifest),
+                            "自动确认，未经人工核对" if confirmation_mode == "auto" else "")
+                if t]
+        if tail:
+            message = f"{message}（{'；'.join(tail)}）"
     return {
         "run_id": run_id,
         "status": status,
@@ -916,6 +1200,7 @@ def _run_snapshot(run_id: str) -> dict:
             "real_results": 85.0, "delivered": 100.0,
         }.get(stage, 0.0),
         "message": message,
+        "elapsed": _elapsed_seconds(manifest),
         "confirmation_mode": confirmation_mode,
         "error": manifest.get("error"),
         "steps": [],
@@ -1013,6 +1298,13 @@ def _delivery_note(manifest: dict | None, entries: list, missing: list, note: st
         f"- 运行编号：`{run_id}`",
         f"- 运行阶段：{(manifest or {}).get('stage') or '—'}",
     ]
+    # 这份包「有没有人核对过」必须写在第一屏：数是真的，但没对过的也得说没对过。
+    if real.get("count_check"):
+        lines.append(f"- 落灯数核对：{real['count_check']}")
+    if not (manifest or {}).get("confirmations"):
+        lines.append("- 确认快照：没有（这次没有人工或自动确认记录）")
+    if not (manifest or {}).get("selection"):
+        lines.append("- 选灯快照：没有（数量校验没有依据，只能按报告读取）")
     if note.strip():
         lines += ["", "## 说明", "", note.strip()]
     lines += ["", "## 六项指标（只列真有的）", ""]
@@ -1126,6 +1418,16 @@ def _build_delivery(run_id: str, evo: str | None, pdf: str | None, note: str = "
 
     if run_id:
         try:
+            # 先把最终工程登记成产物（source=dialux_project），再推进阶段：
+            # 平台 `deliver()` 里的「工程与报表必须同源」是按 source 找的，
+            # 不先登记就等于那道闸永远看不到工程，静默放过。
+            if evo and Path(evo).expanduser().is_file():
+                try:
+                    _note_action(run_id, artifacts=[{
+                        "key": "dialux_evo", "path": str(Path(evo).expanduser()),
+                        "source": "dialux_project", "step": "deliver"}])
+                except Exception as exc:  # noqa: BLE001 - 登记失败不能挡住已经打好的包
+                    print(f"[deliver] evo artifact skipped: {exc}", flush=True)
             # delivered 只认「有非 stale 的 DIALux 实算产物」这一条。
             # 交付包本身是 delivery 产物，不能拿它把阶段推上去——否则等于自己给自己发证。
             has_real = any((a or {}).get("source") == "dialux_report"
@@ -1177,7 +1479,7 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def _deny(self):
-        self._json({"ok": False, "error": "unauthorized"}, 401)
+        self._json(_fail("unauthorized", "缺少或错误的访问凭据（token）"), 401)
 
     def _json(self, obj, code=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -1232,7 +1534,7 @@ class Handler(BaseHTTPRequestHandler):
             rid = self.path[len("/api/real/job/"):].split("?")[0]
             snap = _real_job_snapshot(rid)
             if snap is None:
-                return self._json({"ok": False, "error": f"未知真机任务 {rid}"}, 404)
+                return self._json(_fail("not_found", f"未知真机任务 {rid}"), 404)
             return self._json({"ok": True, **snap})
         if self.path.split("?", 1)[0] in ("/", "/index.html"):   # 带 ?t=token 调试时也算首页
             page = (HERE / "ui.html").read_bytes()
@@ -1251,7 +1553,7 @@ class Handler(BaseHTTPRequestHandler):
                         project_id = kv.split("=", 1)[1] or None
                 return self._json({"ok": True, "runs": _workflow().list_runs(project_id)})
             except Exception as e:
-                return self._json({"ok": False, "error": str(e)}, 500)
+                return self._json(_fail("internal_error", str(e)), 500)
         if self.path.startswith("/api/workflows/"):       # 运行状态与产物（解析阶段/流水线阶段合一）
             raw = self.path.split("?", 1)[0]
             parts = [p for p in raw.split("/") if p]
@@ -1259,9 +1561,9 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     return self._json({"ok": True, **_run_snapshot(parts[2])})
                 except KeyError as e:
-                    return self._json({"ok": False, "error": str(e)}, 404)
+                    return self._json(_fail("not_found", str(e)), 404)
                 except ValueError as e:
-                    return self._json({"ok": False, "error": str(e)}, 400)
+                    return self._json(_fail("bad_request", str(e)), 400)
             if len(parts) == 5 and parts[3] == "artifacts":
                 try:
                     path = _workflow().artifact_path(parts[2], parts[4])
@@ -1275,21 +1577,21 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(data)
                     return
                 except KeyError as e:
-                    return self._json({"ok": False, "error": str(e)}, 404)
+                    return self._json(_fail("not_found", str(e)), 404)
                 except ValueError as e:
-                    return self._json({"ok": False, "error": str(e)}, 400)
-            return self._json({"ok": False, "error": "没有这个路径"}, 404)
+                    return self._json(_fail("bad_request", str(e)), 400)
+            return self._json(_fail("not_found", "没有这个路径"), 404)
         if self.path.startswith("/api/job/"):              # 任务进度（界面进度区/流水区就靠它）
             job_id = self.path[len("/api/job/"):].split("?")[0]
             if job_id.startswith("run-"):                  # 兼容旧界面：/api/job 也认 run_id
                 try:
                     return self._json({"ok": True, **_run_snapshot(job_id)})
                 except KeyError as e:
-                    return self._json({"ok": False, "error": str(e)}, 404)
+                    return self._json(_fail("not_found", str(e)), 404)
             try:
                 return self._json({"ok": True, **_platform().status(job_id)})
             except KeyError as e:
-                return self._json({"ok": False, "error": str(e)}, 404)
+                return self._json(_fail("not_found", str(e)), 404)
         if self.path.startswith("/file/"):                 # 预览产物（SVG / HTML）
             rel = self.path[len("/file/"):].split("?")[0]
             target = (WORK / rel).resolve()
@@ -1318,7 +1620,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     p = _parse_cached(b.get("dxf", ""), b.get("dxf_lum"), ceil_h)
                 except Exception as e:
-                    return self._json({"ok": False, "error": str(e)[-500:]})
+                    return self._json(_fail("bad_request", str(e)[-500:]))
                 s = dict(p["summary"])                       # 摘要平铺回顶层（ui 读法不变），回执随行
                 s["ir_path"] = p["ir_path"]
                 s["state"] = p["state"]
@@ -1329,8 +1631,7 @@ class Handler(BaseHTTPRequestHandler):
                     stage="parsed",
                     artifacts=[{"key": "ir", "path": p["ir_path"],
                                 "source": "input", "step": "parse"}],
-                    details={"parse": {"summary": p["summary"],
-                                       "checks": p["summary"].get("checks") or []}},
+                    details={"parse": _parse_details(p["summary"])},
                     receipt={"action": "parse", "ok": True,
                              "detail": f"{p['summary'].get('room', {}).get('points', 0)} 点 / "
                                        f"{p['summary'].get('luminaires', {}).get('total', 0)} 灯"})
@@ -1348,7 +1649,7 @@ class Handler(BaseHTTPRequestHandler):
                         ir_path = _parse_cached(
                             b.get("dxf", ""), b.get("dxf_lum"), ceil_h)["ir_path"]
                 except Exception as e:
-                    return self._json({"ok": False, "error": str(e)[-500:]})
+                    return self._json(_fail("bad_request", str(e)[-500:]))
                 ov = core.make_overlay(b.get("dxf", ""), ir_path,
                                        WORK / "overlay.svg", b.get("dxf_lum"))
                 if ov.get("ok"):                              # 表无同形动作（要 SVG+stats，表里是 PNG）：回执在端点层补
@@ -1368,6 +1669,31 @@ class Handler(BaseHTTPRequestHandler):
                 ov["manifest_stage"] = snap["stage"]
                 return self._json(ov)
 
+            if self.path == "/api/select":                    # 选灯：外部灯位可由 IR 直接生成
+                run_id = str(b.get("run_id") or "").strip()
+                if not run_id:
+                    return self._json(_fail("missing_run_id", "缺少 run_id"), 400)
+                try:
+                    payload = b.get("selection")
+                    if not payload:
+                        ir_path = _workflow().artifact_path(run_id, "ir")
+                        payload = _selection_from_ir(str(ir_path), b.get("prototypes"))
+                    out = _workflow().select(run_id, payload,
+                                             basis=str(b.get("basis") or ""))
+                    sel = out.get("selection") or {}
+                    return self._json({
+                        "ok": True, "run_id": run_id,
+                        "manifest_stage": out.get("stage"),
+                        "items": sel.get("items") or [],
+                        "placements": len(sel.get("placements") or []),
+                        "total_count": sum(int(i.get("count") or 0)
+                                           for i in (sel.get("items") or [])),
+                    })
+                except KeyError as e:
+                    return self._json(_fail("not_found", str(e)), 404)
+                except ValueError as e:
+                    return self._json(_fail("select_rejected", str(e)), 409)
+
             if self.path == "/api/inputs":
                 ceil_h = _resolve_ceil(b)
                 if ceil_h is None:
@@ -1379,7 +1705,7 @@ class Handler(BaseHTTPRequestHandler):
                             b.get("dxf", ""), b.get("dxf_lum"), ceil_h)["ir_path"]
                     r = _registry_call("dialux.inputs", {"ir": ir_path, "out_dir": str(WORK)})
                 except Exception as e:
-                    return self._json({"ok": False, "error": str(e)[-500:]})
+                    return self._json(_fail("bad_request", str(e)[-500:]))
                 run_id = _ensure_run(b)
                 artifacts = [{"key": "stf", "path": r["stf"],
                               "source": "input", "step": "inputs"}] if r.get("stf") else []
@@ -1424,6 +1750,11 @@ class Handler(BaseHTTPRequestHandler):
                              "detail": f"{len(rep.get('values') or {})} 个字段"})
                 rep["run_id"] = run_id
                 rep["manifest_stage"] = snap["stage"]
+                if not rep.get("ok"):
+                    # 失败也要是结构化回执：code 给脚本断言，message 给人看。
+                    return self._json(_fail(str(rep.get("code") or "report.failed"),
+                                            str(rep.get("message") or rep.get("error") or "抽数失败"),
+                                            run_id=run_id), 400)
                 return self._json(rep)
 
             if self.path == "/api/deliver":                    # 交付包：一个 zip + 缺件清单
@@ -1536,20 +1867,29 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/run":                         # 起一条真流水线：解析先异步跑，立刻返回 run_id
                 if not b.get("dxf"):
                     return self._json(_fail("missing_dxf", "缺少 dxf 路径"), 400)
+                dxf_lum = str(b.get("dxf_lum") or "").strip() or None
                 try:
                     ceil_h = _resolve_ceil(b)
                     if ceil_h is None:
                         return self._json(_fail("missing_ceiling_height", MISSING_CEIL_ERROR), 400)
                     cfg = _run_parse_config(ceil_h)
-                    run_id = _workflow().start_parse("default", b["dxf"], config=cfg)
+                    if dxf_lum:
+                        # 有灯具图就不能走 start_parse：那条链只吃一张图，run 的解析
+                        # 会少掉「识别到家具/灯位」两项，同一张图两个分母。
+                        # 这里只建运行，解析交给下面那个线程（走 IR 缓存）。
+                        run_id = _ensure_run(b, kind="dxf")
+                    else:
+                        run_id = _workflow().start_parse("default", b["dxf"], config=cfg)
                 except Exception as e:                      # 入口校验失败当场说清楚
-                    return self._json({"ok": False, "error": str(e)[-400:]})
+                    return self._json(_fail("bad_request", str(e)[-400:]))
                 room_type = str(b.get("room_type") or "") or _sample_room_type(b["dxf"])
                 threading.Thread(
                     target=_run_pipeline_after_parse, args=(run_id,),
                     kwargs={"flux": float(b.get("flux") or 3000.0),
                             "target_lux": float(b.get("target_lux") or 300.0),
-                            "room_type": room_type},
+                            "room_type": room_type,
+                            "dxf_lum": dxf_lum, "dxf": b["dxf"],
+                            "ceil_h": ceil_h},
                     daemon=True, name=f"optiflow-run-{run_id}").start()
                 # 兼容旧界面：它仍只认 job_id，轮询 /api/job/<id>。把 run_id 同时
                 # 当 job_id 返回，/api/job 路由看到 run- 前缀会转到工作流快照。
@@ -1564,15 +1904,15 @@ class Handler(BaseHTTPRequestHandler):
                 run_id = [p for p in self.path.split("/") if p][2]
                 payload = b.get("confirmations") or {}
                 if not isinstance(payload, dict):
-                    return self._json({"ok": False, "error": "confirmations 必须是对象"}, 400)
+                    return self._json(_fail("bad_request", "confirmations 必须是对象"), 400)
                 try:
                     payload = {**payload, "confirmation_mode": "manual"}
                     snap = _workflow().confirm(run_id, payload)
                     return self._json({"ok": True, **snap})
                 except KeyError as e:
-                    return self._json({"ok": False, "error": str(e)}, 404)
+                    return self._json(_fail("not_found", str(e)), 404)
                 except ValueError as e:
-                    return self._json({"ok": False, "error": str(e)}, 409)
+                    return self._json(_fail("conflict", str(e)), 409)
 
             if self.path.startswith("/api/workflows/") and self.path.endswith("/cancel"):
                 run_id = [p for p in self.path.split("/") if p][2]
@@ -1587,7 +1927,7 @@ class Handler(BaseHTTPRequestHandler):
                             pass
                     return self._json({"ok": True, **_run_snapshot(run_id)})
                 except KeyError as e:
-                    return self._json({"ok": False, "error": str(e)}, 404)
+                    return self._json(_fail("not_found", str(e)), 404)
 
             if self.path == "/api/job/cancel":                 # 停止按钮走这里
                 job_id = str(b.get("job_id") or "")
@@ -1611,15 +1951,15 @@ class Handler(BaseHTTPRequestHandler):
                                 pass
                         return self._json({"ok": True, **_run_snapshot(job_id)})
                     except KeyError as e:
-                        return self._json({"ok": False, "error": str(e)}, 404)
+                        return self._json(_fail("not_found", str(e)), 404)
                 try:
                     return self._json({"ok": True, **_platform().cancel(job_id)})
                 except KeyError as e:
-                    return self._json({"ok": False, "error": str(e)}, 404)
+                    return self._json(_fail("not_found", str(e)), 404)
 
             self.send_error(404)
         except Exception as e:                                  # 任何异常都回 JSON，不给裸 500
-            self._json({"ok": False, "error": f"{type(e).__name__}: {e}"}, 500)
+            self._json(_fail("internal_error", f"{type(e).__name__}: {e}"), 500)
 
 
 class Srv(ThreadingHTTPServer):

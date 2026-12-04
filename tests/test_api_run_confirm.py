@@ -133,7 +133,8 @@ def test_api_run_records_auto_confirmation(server) -> None:
     deadline = time.time() + 180
     while time.time() < deadline:
         snap = _get(port, f"/api/workflows/{run_id}")
-        if snap.get("status") in ("done", "failed", "cancelled", "interrupted"):
+        # ready 也是「停下来了」：inputs_ready 之后本轮就没活动任务了（2026-12-03 新增）。
+        if snap.get("status") in ("done", "failed", "cancelled", "interrupted", "ready"):
             break
         time.sleep(1.0)
 
