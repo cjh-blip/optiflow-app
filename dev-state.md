@@ -211,6 +211,23 @@
   - **【只报不改的状态缺口】** 见回给展示层那一节，最要紧的是：
     真机动作中途进程死掉时 run 停在 READY（不是 interrupted），重启后看起来像「就绪」。
 
+- **▶ 2026-12-04 下午 · 补上那个缺口：动作在途标记（小喵）**：
+  - **【原缺口】** 真机动作开始时不动状态：一个停在 READY 的 run，动作跑起来还是 READY；
+    进程要是死在动作中间，重启后没人收尾，它就一直是「就绪」——看着像在等你，其实半个动作没收。
+  - **【改法】** 平台新增 `begin_activity()` / `end_activity()`（`run_manifest.py`）：
+    开始 → 标回 RUNNING + `details.activity={action, job_id, started_at}`；
+    收尾（成功失败都算）→ 清标记，RUNNING 回 READY。workflow 加同名包装。
+    壳三条真机链路（单动作 / 读数 / 配置组）在 try 首行 begin、finally 里 end，
+    写清单失败只打日志、不影响动作本身。
+  - **【重启认账】** `reap_interrupted()` 增加一支：READY 却还挂着 `activity` = 收尾只写了一半，
+    按中断处理，理由写「上一次动作「X」没有收尾」。正常死在动作中间时状态是 RUNNING，
+    走原来的在途分支；这一支守的是半截写入与旧数据。
+  - **【实测】** `run-65380a1ef9`：parse 后调 `place_luminaire_at`（无 DIALux，必失败）→
+    事件流 `status running → stage parsed → status ready（动作收尾：place_luminaire_at）`，
+    `details.activity` 收尾后被清掉，`/api/job` 的 `elapsed=1.6`。
+  - **【门禁】** 平台 **665 passed / 11 skipped**（+3 条：activity 标 RUNNING 回 READY /
+    READY 残留标记被认成中断 / 干净 READY 不被碰）；壳 **149 passed / 1 skipped**；ruff 全过。
+
 - **▶ 2026-12-01 走查复跑：12 条里跑掉 4 条，撞出一个真 bug（小喵）**：
   - 真浏览器（WorkBuddy Browser，654×804）逐条点，记录在
     `D:\光枢\04_文档与档案\界面层交接_20261126\05_按架构文档四问的交付清单.md`。
