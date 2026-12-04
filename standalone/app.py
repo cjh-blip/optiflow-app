@@ -482,6 +482,25 @@ def _job_done(job: dict, receipt: dict) -> None:
         job["finished_at"] = time.time()
 
 
+def _begin_activity(run_id: str, action: str) -> None:
+    """动作开始：把运行标回 running，并留「在途」标记。
+
+    死在动作中间时，这个标记就是重启后唯一能认出「没收尾」的证据——
+    光看 status 会把它当成「就绪」。写失败不影响动作本身。
+    """
+    try:
+        _workflow().begin_activity(run_id, action, run_id)
+    except Exception as exc:  # noqa: BLE001 - 清单写不动，动作照跑
+        print(f"[activity] begin skipped: {exc}", flush=True)
+
+
+def _end_activity(run_id: str, note: str = "") -> None:
+    try:
+        _workflow().end_activity(run_id, note)
+    except Exception as exc:  # noqa: BLE001 - 收尾写不动，不能盖掉动作结果
+        print(f"[activity] end skipped: {exc}", flush=True)
+
+
 def _job_failed(run_id: str, job: dict, exc: BaseException, short: str) -> None:
     """失败落到 job 上，不甩给 HTTP 线程；清单登记失败也不反手改判。"""
     with _REAL_LOCK:
@@ -510,6 +529,7 @@ def _run_real_job(run_id: str, command: str, params: dict) -> None:
     app_real.set_step_sink(lambda ev: _append_step(job, ev))
     short = command.rsplit(".", 1)[-1]
     try:
+        _begin_activity(run_id, short)
         # run_id 是**传输层字段**（把这次动作挂到哪一次运行上），不是动作参数。
         # 以前整个 body 原样丢给注册表，于是带上 run_id 就报「不认识参数」，
         # 真机动作只能各开一次运行 —— 六步轨道因此永远串不到同一条清单上。
@@ -530,6 +550,7 @@ def _run_real_job(run_id: str, command: str, params: dict) -> None:
     except Exception as exc:  # noqa: BLE001 - 真机失败要落到 job，不甩给 HTTP 线程
         _job_failed(run_id, job, exc, short)
     finally:
+        _end_activity(run_id, f"动作收尾：{short}")
         app_real.set_step_sink(None)
         with _REAL_LOCK:
             if _REAL_ACTIVE == run_id:
@@ -606,6 +627,7 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
     job = _REAL_JOBS[run_id]
     app_real.set_step_sink(lambda ev: _append_step(job, ev))
     try:
+        _begin_activity(run_id, "readout")
         values = _readout_once(pdf)
         try:
             manifest = _workflow().status(run_id)
@@ -653,6 +675,7 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
     except Exception as exc:  # noqa: BLE001
         _job_failed(run_id, job, exc, "readout")
     finally:
+        _end_activity(run_id, "读数收尾")
         app_real.set_step_sink(None)
         with _REAL_LOCK:
             if _REAL_ACTIVE == run_id:
@@ -836,6 +859,7 @@ def _run_group_job(run_id: str, body: dict, from_id: str | None) -> None:
     app_real.set_step_sink(lambda ev: _append_step(job, ev))
     short = "group"
     try:
+        _begin_activity(run_id, "group")
         plan = G.planned(from_id)
         skip = G.skipped(from_id)
         base = G.summarize(plan, skip)
@@ -876,6 +900,7 @@ def _run_group_job(run_id: str, body: dict, from_id: str | None) -> None:
     except Exception as exc:  # noqa: BLE001
         _job_failed(run_id, job, exc, short)
     finally:
+        _end_activity(run_id, "配置组收尾")
         app_real.set_step_sink(None)
         with _REAL_LOCK:
             if _REAL_ACTIVE == run_id:
