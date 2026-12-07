@@ -35,6 +35,15 @@ if mode == "failreceipt":
     print(json.dumps({"type": "receipt", "ok": False, "action": "x",
                       "data": {}, "err": "UGR 计算：控件没找到"}), flush=True)
     sys.exit(1)
+if mode == "hang":
+    # 模拟真机卡死：进度停在 pos-write，中止原因只写到 stderr，然后睡死等看门狗杀
+    print(json.dumps({"type": "step", "name": "p22.pos-write", "title": "写坐标",
+                      "ok": True, "detail": "", "progress": 78.0}), flush=True)
+    sys.stderr.write("落灯超预算 426s，已终止（tree）\\n")
+    sys.stderr.flush()
+    import time
+    time.sleep(30)
+    sys.exit(0)
 '''
 
 
@@ -75,6 +84,21 @@ def test_run_real_no_receipt_is_human_error(tmp_path, monkeypatch) -> None:
     assert r["ok"] is False
     assert "没给回执" in r["err"] and "boom on stderr" in r["err"]
     assert "Traceback" not in r["err"]
+
+
+def test_run_real_timeout_keeps_stderr_tail(tmp_path, monkeypatch) -> None:
+    """超时回执必须带 stderr 尾。
+
+    runner 的真实中止原因（含「落灯超预算 N s」）只写在 stderr 里；此前的超时分支
+    直接 return，把已经读到的 stderr 丢了，事后查不到「预算有没有触发、杀了什么」。
+    本条锁住：超时回执里能看见 stderr 原文。
+    """
+    core = _load_core(tmp_path, monkeypatch)
+    monkeypatch.setenv("GUANGSHU_FAKE_MODE", "hang")
+    r = core.run_real("place_luminaires", {}, timeout=1)
+    assert r["ok"] is False
+    assert "真机动作超时" in r["err"], r["err"]
+    assert "落灯超预算" in r["err"], r["err"]
 
 
 def test_run_real_false_receipt_propagates_err(tmp_path, monkeypatch) -> None:

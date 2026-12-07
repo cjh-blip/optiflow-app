@@ -594,9 +594,15 @@ def run_real(action: str, params=None, on_step=None, timeout: int = 600, proc_cb
     except Exception:
         pass
     if timed_out:
-        return {"ok": False,
-                "err": f"真机动作超时（{timeout} s）已终止；DIALux 内可能是半成品，"
-                       "重跑前先看现场"}
+        # 超时回执必须带上 stderr 尾巴：runner 的真实中止原因（含「落灯超预算 N s」）
+        # 只写在 stderr 里，此前这个分支直接 return，事后一个字都查不到。
+        parts = [f"真机动作超时（{timeout} s）已终止；DIALux 内可能是半成品，重跑前先看现场"]
+        if receipt is not None:
+            seen = str(receipt.get("err") or "ok=" + str(receipt.get("ok")))[:200]
+            parts.append(f"超时前已收到回执：{seen}")
+        tail = [ln.strip() for ln in stderr.strip().splitlines() if ln.strip()][-3:]
+        parts.append("stderr 尾：" + (" ｜ ".join(ln[-300:] for ln in tail) if tail else "（空）"))
+        return {"ok": False, "err": "；".join(parts)}
     if receipt is None:
         tail = (stderr.strip().splitlines() or ["无输出"])[-1][-300:]
         extra = f"；旁路行：{strays[-1][:160]}" if strays else ""
