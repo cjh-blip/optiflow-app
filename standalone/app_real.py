@@ -302,6 +302,52 @@ def _cmd_place_luminaire_at(*, placements: Any, save: bool = True,
                                     "evo": str(evo) if evo else ""}}}
 
 
+def _cmd_calc_surfaces(*, furniture: Any = None, surfaces: Any = None,
+                       exclude_ids: Any = None, workplane_m: Optional[float] = None,
+                       save: bool = True) -> Dict[str, Any]:
+    """真机：每桌一个计算面（IR 家具 bbox → 计算面）。
+
+    为什么要有这一步：「每桌一面、各自达标」的口径定了以后，缺的正是**把这间房
+    实际有几张桌、每张多大** 变成计算面。以前是硬编码三张 3.0×1.6 的测试面，
+    只能证明通道通，不能证明算的是图纸上的桌子。
+
+    ``exclude_ids`` 是采纳口径（哪些 LINEARC 是柜/架不算桌面），权威在平台仓
+    `plan_summary.EXCLUDED_LINEARC`；壳只传递，不自己拍。
+    """
+    if surfaces is None:
+        if not isinstance(furniture, list) or not furniture:
+            raise ValueError("要么给 furniture（IR 家具记录清单），要么给 surfaces（面清单）")
+        for i, rec in enumerate(furniture, 1):
+            if not isinstance(rec, dict):
+                raise ValueError(f"第 {i} 条家具记录不是对象：{type(rec).__name__}")
+            bbox = rec.get("bbox")
+            if not (isinstance(bbox, (list, tuple)) and len(bbox) == 4):
+                raise ValueError(f"第 {i} 条家具记录缺 bbox（需 [x0,y0,x1,y1]）：{rec.get('id')!r}")
+    params: Dict[str, Any] = {"save": bool(save)}
+    if surfaces is not None:
+        params["surfaces"] = surfaces
+    else:
+        params["furniture"] = furniture
+        if exclude_ids:
+            params["exclude_ids"] = list(exclude_ids)
+    if workplane_m is not None:
+        params["workplane_m"] = float(workplane_m)
+
+    rec = _run("calc_surfaces", params)
+    d = rec.get("data") or {}
+    return {"steps": d.get("steps"), "requested": d.get("requested"),
+            "created": d.get("created"), "failed": d.get("failed"),
+            "skipped": d.get("skipped"), "save": d.get("save"),
+            "surfaces": d.get("surfaces"),
+            "state": {"requested": d.get("requested"),
+                      "created": d.get("created"),
+                      "failed": d.get("failed")},
+            "evidence": {"inputs": {"furniture": len(furniture or []),
+                                    "surfaces": len(surfaces or []),
+                                    "exclude_ids": list(exclude_ids or []),
+                                    "workplane_m": workplane_m}}}
+
+
 def _cmd_place_furniture(*, furniture: Any) -> Dict[str, Any]:
     if not isinstance(furniture, dict):
         raise RuntimeError("furniture 必须是 IR 家具记录对象（含 id/bbox/height_m）")
@@ -403,6 +449,23 @@ _reg(Command(
         Param("save", "bool", required=False, default=True, help="落完是否保存（默认保存）"),
         Param("evo", "path", required=False,
               help="工程文件；给了就按坐标去重（工程里已有跳过），重跑不会多一套灯"),
+    ),
+))
+_reg(Command(
+    id="dialux.real.calc_surfaces", handler=_cmd_calc_surfaces, group="dialux.real",
+    description=("真机：每桌一个计算面——IR 家具 bbox 换算成 位置/尺寸/0.75 m/水平，"
+                 "逐个建面并读回校验；哪个面算不算桌子由 exclude_ids 决定"),
+    returns="{steps, requested, created, failed, skipped, surfaces, state, evidence}",
+    params=(
+        Param("furniture", "json", required=False,
+              help="IR 家具记录清单（每条含 id/bbox/height_m）；与 surfaces 二选一"),
+        Param("surfaces", "json", required=False,
+              help="现成的面清单 [{name,x,y,z,sx,sy}]；给了就不看 furniture"),
+        Param("exclude_ids", "json", required=False,
+              help="不算桌面的 LINEARC 短号或 id（口径同 plan_summary.EXCLUDED_LINEARC）"),
+        Param("workplane_m", "float", required=False,
+              help="工作面高度（缺省取家具 height_m，再缺省 0.75）"),
+        Param("save", "bool", required=False, default=True, help="建完是否保存（默认保存）"),
     ),
 ))
 _reg(Command(
