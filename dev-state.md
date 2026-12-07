@@ -228,6 +228,28 @@
   - **【门禁】** 平台 **665 passed / 11 skipped**（+3 条：activity 标 RUNNING 回 READY /
     READY 残留标记被认成中断 / 干净 READY 不被碰）；壳 **149 passed / 1 skipped**；ruff 全过。
 
+- **▶ 2026-12-07 · 灯数三件（记账 / 假失败改判 / 落前落手数灯）**：
+  - **【① 记账】** `details.placement` 记 `{requested, placed, failed, baseline, after,
+    expected}`：`baseline` 是落之前工程里几盏、`after` 是落之后、`expected = baseline + requested`。
+    回执里的 `placed` 只数「步骤流里 ok 的盏」，步骤流断在 22 它就报 22；
+    工程里几盏才是事实，两个都记，对不上写 `mismatch`。
+  - **【② 假失败改判】** 落灯超时/被杀时，只要「工程里盏数 == 期望」且没有失败盏，
+    就按事实改判成功，回执写「落灯完成（收尾没回来）：工程里现在 28 盏」。
+    实测 `run-7b7e0e2b3f`：600 s 超时后 `status=done`、`receipt ok=True`、
+    `details.placement={requested:28, baseline:0, after:28, expected:28}`、
+    `real.note="回执超时，按工程盏数改判"`。**卡点本身仍未根除**（见下）。
+  - **【③ 落前数灯】** 落灯前先数工程里现有几盏：`baseline > 0` 直接判 `blocked`
+    ——落灯是加法、不清场，工程里本来就有灯再落一遍就是 N+M，
+    `run-7cc4c7f161` 的 56 盏就是这么来的。现在这种情况回执 ok=False 并写「本来就有 N 盏」。
+  - **【dc 侧】** `place_at.py` 的读循环加预算看门狗（`BASE + 12×N` 秒，到点 `taskkill /T`）——
+    原来 `proc.wait(timeout=budget)` 排在阻塞读循环后面，永远轮不到，只能等外层 600 s 杀。
+  - **【没修成的】** 内层预算实测**没生效**（426 s 到点没杀，仍由外层 600 s 收场）：
+    `powershell_exe()` 在 Scoop 下是 shim，shim 先退、真 pwsh 还握着管道，
+    按 pid 树杀找不到子进程。下一步：按 `ParentProcessId` 找子进程再杀。
+  - **【另一个小坑】** launch 后立刻 place 会撞 `nav：luminaire-menu-item-missing`
+    （构造菜单还没就绪），重试即过；真机上要留 3-5 s 或加重试。
+  - **【门禁】** dc **432 passed / 3 skipped**；壳 **152 passed / 1 skipped**（+3 条记账用例）；ruff 全过。
+
 - **▶ 2026-12-01 走查复跑：12 条里跑掉 4 条，撞出一个真 bug（小喵）**：
   - 真浏览器（WorkBuddy Browser，654×804）逐条点，记录在
     `D:\光枢\04_文档与档案\界面层交接_20261126\05_按架构文档四问的交付清单.md`。

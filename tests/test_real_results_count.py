@@ -78,3 +78,40 @@ def test_selection_from_ir_groups_by_kind(tmp_path: Path) -> None:
 def test_selection_without_luminaires_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         app._selection_from_ir(str(_write_ir(tmp_path, [])))
+
+
+# ---- 落灯记账：回执说的 vs 工程里真有的 ----
+
+def test_placement_evidence_flags_preexisting_lights(monkeypatch) -> None:
+    """工程里本来就有 28 盏、又落 28 盏变 56：这是「又落了一遍」，要拦住。
+
+    run-7cc4c7f161 的 56 盏就是 28 原有 + 28 又落一遍。落灯是加法、不清场，
+    所以「落之前就有灯」本身就是问题，不能只看 期望=56、实际=56 自洽就放过。
+    """
+    monkeypatch.setattr(app, "_count_evo_luminaires", lambda evo: 56)
+    receipt = {"data": {"requested": 28, "placed": 28, "failed": 0}}
+    ev, text = app._placement_evidence(receipt, before=28, evo="x.evo")
+    assert ev["baseline"] == 28 and ev["after"] == 56
+    assert ev["preexisting"] == 28
+    assert ev["blocked"] is True
+    assert "本来就有 28 盏" in text
+
+
+def test_placement_evidence_catches_short_placement(monkeypatch) -> None:
+    """只落成 22 盏：工程里 28+22=50 ≠ 期望 56 → 不一致。"""
+    monkeypatch.setattr(app, "_count_evo_luminaires", lambda evo: 50)
+    receipt = {"data": {"requested": 28, "placed": 22, "failed": 6}}
+    ev, text = app._placement_evidence(receipt, before=28, evo="x.evo")
+    assert ev["expected"] == 56 and ev["after"] == 50
+    assert ev.get("mismatch") is True
+    assert "22/28" in text and "50" in text
+
+
+def test_placement_evidence_without_evo_is_not_a_lie(monkeypatch) -> None:
+    """读不到工程就留空，不拿回执的数字冒充「工程里有几盏」。"""
+    monkeypatch.setattr(app, "_count_evo_luminaires", lambda evo: None)
+    receipt = {"data": {"requested": 4, "placed": 4, "failed": 0}}
+    ev, text = app._placement_evidence(receipt, before=None, evo=None)
+    assert ev["after"] is None and ev["baseline"] is None
+    assert ev["expected"] is None
+    assert "回执落 4/4 盏" in text

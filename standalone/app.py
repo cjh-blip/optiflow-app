@@ -520,6 +520,95 @@ def _job_failed(run_id: str, job: dict, exc: BaseException, short: str) -> None:
         pass
 
 
+def _count_evo_luminaires(evo: str | None) -> int | None:
+    """数工程里现在有几盏灯（离线读 .evo）。
+
+    为什么不信回执里的 placed：2026-12-03 三次落灯都在第 22 盏后卡住、600 s 超时判失败，
+    但解包 .evo 是 28 盏——回执说的「落了几盏」和工程里的「现在有几盏」是两件事。
+    读不到就返回 None，不猜。
+    """
+    if not evo:
+        return None
+    path = Path(evo).expanduser()
+    if not path.is_file():
+        return None
+    repo = str(getattr(core, "REPO", "") or "")
+    code = (
+        "import json,sys\n"
+        f"sys.path.insert(0, {repo!r})\n"
+        "from src.executor.evo_inspect import inspect_evo\n"
+        f"print(len(inspect_evo({str(path)!r}).get('luminaires') or []))\n"
+    )
+    try:
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True,
+                           text=True, timeout=90, encoding="utf-8", errors="replace")
+        if r.returncode != 0:
+            return None
+        return int((r.stdout or "").strip().splitlines()[-1])
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _project_evo(run_id: str) -> str | None:
+    """这次运行打开的是哪个工程（launch 时记下的）。"""
+    try:
+        details = _workflow().status(run_id).get("details") or {}
+    except (KeyError, ValueError):
+        return None
+    return ((details.get("project") or {}).get("evo")) or None
+
+
+def _placements_requested(params: dict) -> int | None:
+    """这次请求了几盏——调用方手里的事实，回执丢了也还在。"""
+    rows = params.get("placements")
+    if isinstance(rows, list) and rows:
+        return len(rows)
+    return None
+
+
+def _placement_evidence(receipt: dict | None, before: int | None,
+                        evo: str | None, requested_hint: int | None = None) -> tuple[dict, str]:
+    """落灯的证据：**回执说的** 与 **工程里真有的** 分开记。
+
+    回执里的 `placed` 只数「步骤流里 ok 的盏」——步骤流断在 22 盏，它就报 22；
+    而工程里可能已经是 28 盏（2026-12-03 三次都这样）。
+    所以这里同时记 baseline（落之前几盏）、after（落之后几盏）、expected（应该几盏），
+    对不上就写进 mismatch，别让「回执说 22、文件里 28」这种矛盾沉在日志里。
+
+    ``requested_hint`` 给「回执根本没回来」时用（超时/被杀）：请求了几盏是调用方
+    手里就有的事实，不该因为回执丢了就变成 null——没有它，expected 算不出来，
+    也就没法把「假失败」改判成「其实落成了」。
+    """
+    data = (receipt or {}).get("data") or {}
+    requested = data.get("requested")
+    if requested is None:
+        requested = requested_hint
+    placed = data.get("placed")
+    failed = data.get("failed")
+    after = _count_evo_luminaires(evo)
+    expected = None
+    if before is not None and requested is not None:
+        expected = int(before) + int(requested)
+    out = {"requested": requested, "placed": placed, "failed": failed,
+           "baseline": before, "after": after, "expected": expected}
+    bits = []
+    if placed is not None and requested is not None:
+        bits.append(f"回执落 {placed}/{requested} 盏")
+    if after is not None:
+        bits.append(f"工程里现在 {after} 盏")
+    if before:
+        # 落灯是**加法**：工程里本来就有灯，再落一遍就是 N+M。
+        # run-7cc4c7f161 的 56 盏（28 原有 + 28 又落一遍）就是这么来的。
+        out["preexisting"] = int(before)
+        bits.append(f"工程里本来就有 {before} 盏（落灯是加法，不清场）")
+    if expected is not None and after is not None and after != expected:
+        bits.append(f"与期望 {expected} 盏不一致（落多了或落了两次）")
+        out["mismatch"] = True
+    if out.get("preexisting") or out.get("mismatch"):
+        out["blocked"] = True
+    return out, "；".join(bits) or "完成"
+
+
 def _run_real_job(run_id: str, command: str, params: dict) -> None:
     """后台跑一个真机动作，把每一步写进 job；终态才落 manifest。"""
     global _REAL_ACTIVE
@@ -528,6 +617,9 @@ def _run_real_job(run_id: str, command: str, params: dict) -> None:
     job = _REAL_JOBS[run_id]
     app_real.set_step_sink(lambda ev: _append_step(job, ev))
     short = command.rsplit(".", 1)[-1]
+    placing = short == "place_luminaire_at"
+    evo = _project_evo(run_id) or (params.get("evo") if short == "launch_dialux" else None)
+    before = _count_evo_luminaires(evo) if placing else None
     try:
         _begin_activity(run_id, short)
         # run_id 是**传输层字段**（把这次动作挂到哪一次运行上），不是动作参数。
@@ -540,14 +632,51 @@ def _run_real_job(run_id: str, command: str, params: dict) -> None:
         stage = "real_results" if command in (
             "dialux.real.ugr", "dialux.real.export_report", "dialux.real.calculate") \
             else "inputs_ready"
+        details: dict = {"real": {"action": short, "ok": True}}
+        detail_text = "完成"
+        ok_flag = True
+        if short == "launch_dialux" and evo:
+            details["project"] = {"evo": str(Path(evo).expanduser())}
+        if placing:
+            details["placement"], detail_text = _placement_evidence(
+                receipt, before, evo, requested_hint=_placements_requested(params))
+            if details["placement"].get("blocked"):
+                # 动作本身跑完了，但灯数对不上 / 工程里本来就有灯——这是要人看的事实，不是成功。
+                ok_flag = False
+                details["real"]["ok"] = False
+                with _REAL_LOCK:
+                    job["message"] = f"落灯完成但灯数不对：{detail_text}"
         try:
             _note_action(
-                run_id, stage=stage,
-                details={"real": {"action": short, "ok": True}},
-                receipt={"action": short, "ok": True, "detail": "完成"})
+                run_id, stage=stage, details=details,
+                receipt={"action": short, "ok": ok_flag, "detail": detail_text})
         except Exception as exc:  # noqa: BLE001 - 动作已成功，清单失败不能反手判死
             print(f"[real] manifest update failed: {exc}", flush=True)
     except Exception as exc:  # noqa: BLE001 - 真机失败要落到 job，不甩给 HTTP 线程
+        if placing:
+            # 失败也要记账：文件里到底多了几盏，是判断「真失败」还是「假失败」的唯一依据。
+            try:
+                evidence, text = _placement_evidence(
+                    None, before, evo, requested_hint=_placements_requested(params))
+                _note_action(run_id, details={"placement": evidence})
+                if (evidence.get("after") is not None
+                        and evidence.get("expected") == evidence.get("after")
+                        and not evidence.get("failed")):
+                    # 回执说失败、工程里盏数却齐了——这是「假失败」，按事实改判。
+                    # 2026-12-03 三次落灯都这样：第 22 盏后卡死 600 s，
+                    # 但 .evo 里 28 盏早就落了、也存了。
+                    with _REAL_LOCK:
+                        job["status"] = "done"
+                        job["error"] = None
+                        job["message"] = f"落灯完成（收尾没回来）：{text}"
+                        job["finished_at"] = time.time()
+                    _note_action(
+                        run_id, stage="inputs_ready",
+                        details={"real": {"action": short, "ok": True, "note": "回执超时，按工程盏数改判"}},
+                        receipt={"action": short, "ok": True, "detail": text})
+                    return
+            except Exception as inner:  # noqa: BLE001 - 记账失败不能盖掉原始错误
+                print(f"[real] placement evidence failed: {inner}", flush=True)
         _job_failed(run_id, job, exc, short)
     finally:
         _end_activity(run_id, f"动作收尾：{short}")
