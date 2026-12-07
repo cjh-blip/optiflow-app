@@ -576,36 +576,60 @@ def _placement_evidence(receipt: dict | None, before: int | None,
     对不上就写进 mismatch，别让「回执说 22、文件里 28」这种矛盾沉在日志里。
 
     ``requested_hint`` 给「回执根本没回来」时用（超时/被杀）：请求了几盏是调用方
-    手里就有的事实，不该因为回执丢了就变成 null——没有它，expected 算不出来，
-    也就没法把「假失败」改判成「其实落成了」。
+    手里就有的事实，不该因为回执丢了就变成 null。
+
+    ``already`` 是落灯前去重掉的盏数（工程里已有、这次跳过）。它一出现，
+    「工程里本来就有灯」就不再是问题——**同一批灯重跑一遍**，灯数不变才是对的；
+    真正要拦的是「本来有灯，却一盏都没抵掉，又落了一整套」（56 盏的来历）。
     """
-    data = (receipt or {}).get("data") or {}
+    data = (receipt or {}).get("data")
+    if not isinstance(data, dict):
+        # 壳侧 handler 把回执平铺成 {steps, requested, placed, ...}，没有 "data" 这层；
+        # dc runner 的原生回执才有 {data: {...}}。两种都认，别因层级不同把 already 读丢。
+        data = receipt or {}
     requested = data.get("requested")
     if requested is None:
         requested = requested_hint
     placed = data.get("placed")
     failed = data.get("failed")
+    already = data.get("already")
+    try:
+        already = int(already or 0)
+    except (TypeError, ValueError):
+        already = 0
     after = _count_evo_luminaires(evo)
     expected = None
-    if before is not None and requested is not None:
-        expected = int(before) + int(requested)
+    if before is not None:
+        if requested is not None:
+            # 期望 = 基准 + 本次**打算**落的盏数（清单减去已在工程里抵掉的）。
+            # 不能写成 基准 + placed：那等于拿回执给自己打分，少落也自洽。
+            expected = int(before) + max(0, int(requested) - already)
+        elif placed is not None:
+            expected = int(before) + int(placed)
     out = {"requested": requested, "placed": placed, "failed": failed,
-           "baseline": before, "after": after, "expected": expected}
+           "already": already or None,
+           "baseline": before, "after": after, "expected": expected,
+           "deduped": bool(data.get("deduped"))}
     bits = []
     if placed is not None and requested is not None:
         bits.append(f"回执落 {placed}/{requested} 盏")
+    if already:
+        bits.append(f"工程里已有 {already} 盏与清单重合，已跳过（幂等重跑）")
     if after is not None:
         bits.append(f"工程里现在 {after} 盏")
     if before:
         # 落灯是**加法**：工程里本来就有灯，再落一遍就是 N+M。
-        # run-7cc4c7f161 的 56 盏（28 原有 + 28 又落一遍）就是这么来的。
+        # 但若 already>0，说明这一批正是拿已有那批抵掉的，不算重复。
         out["preexisting"] = int(before)
-        bits.append(f"工程里本来就有 {before} 盏（落灯是加法，不清场）")
+        if not already:
+            bits.append(f"工程里本来就有 {before} 盏，且与清单不重合（落灯是加法，不清场）")
     if expected is not None and after is not None and after != expected:
         bits.append(f"与期望 {expected} 盏不一致（落多了或落了两次）")
         out["mismatch"] = True
-    if out.get("preexisting") or out.get("mismatch"):
-        out["blocked"] = True
+    if (failed or 0) > 0:
+        bits.append(f"{failed} 盏没落成")
+    out["blocked"] = bool(out.get("mismatch") or (failed or 0) > 0
+                          or (out.get("preexisting") and not already))
     return out, "；".join(bits) or "完成"
 
 
@@ -627,6 +651,10 @@ def _run_real_job(run_id: str, command: str, params: dict) -> None:
         # 真机动作只能各开一次运行 —— 六步轨道因此永远串不到同一条清单上。
         # 只剥这一个键：其余多给的键仍然照旧报错，不静默吞拼错的参数名。
         cmd_params = {k: v for k, v in params.items() if k != "run_id"}
+        if placing and evo and not cmd_params.get("evo"):
+            # 去重的依据是"工程里已经有哪些灯"：壳知道这次开的是哪个 .evo，
+            # 调用方不知道。不带下去，dc 只能照落——重跑一次就多一套灯。
+            cmd_params["evo"] = str(Path(evo).expanduser())
         receipt = _registry_call(command, cmd_params)
         _job_done(job, receipt)
         stage = "real_results" if command in (

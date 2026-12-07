@@ -115,3 +115,52 @@ def test_placement_evidence_without_evo_is_not_a_lie(monkeypatch) -> None:
     assert ev["after"] is None and ev["baseline"] is None
     assert ev["expected"] is None
     assert "回执落 4/4 盏" in text
+
+
+# ---- 幂等重跑：同一批灯再落一遍，灯数不变才是对的（2026-12-07） ----
+
+def test_placement_evidence_accepts_idempotent_rerun(monkeypatch) -> None:
+    """工程里已有 28 盏、与清单逐位重合：去重后落 0 盏，总数仍是 28 —— 不是失败。
+
+    这一条是「落灯是加法」的正面解：以前只要 baseline>0 就拦，永远没法重跑；
+    现在按坐标抵掉之后，灯数不变就是对的。
+    """
+    monkeypatch.setattr(app, "_count_evo_luminaires", lambda evo: 28)
+    receipt = {"data": {"requested": 28, "placed": 0, "failed": 0,
+                        "already": 28, "deduped": True}}
+    ev, text = app._placement_evidence(receipt, before=28, evo="x.evo")
+    assert ev["expected"] == 28 and ev["after"] == 28
+    assert ev["already"] == 28
+    assert ev["blocked"] is False, text
+    assert "幂等" in text
+
+
+def test_placement_evidence_blocks_when_preexisting_but_none_matched(monkeypatch) -> None:
+    """本来有 28 盏、一盏都没抵掉又落 28 盏：这才是 56 盏那种重复，必须拦。"""
+    monkeypatch.setattr(app, "_count_evo_luminaires", lambda evo: 56)
+    receipt = {"data": {"requested": 28, "placed": 28, "failed": 0,
+                        "already": 0, "deduped": True}}
+    ev, text = app._placement_evidence(receipt, before=28, evo="x.evo")
+    assert ev["blocked"] is True
+    assert "不重合" in text
+
+
+def test_placement_evidence_partial_skip_still_reconciles(monkeypatch) -> None:
+    """补落 6 盏、跳过 22 盏：期望 = 22 + 6 = 28，自洽即可。"""
+    monkeypatch.setattr(app, "_count_evo_luminaires", lambda evo: 28)
+    receipt = {"data": {"requested": 28, "placed": 6, "failed": 0,
+                        "already": 22, "deduped": True}}
+    ev, text = app._placement_evidence(receipt, before=22, evo="x.evo")
+    assert ev["expected"] == 28 and ev["after"] == 28
+    assert ev["blocked"] is False, text
+
+
+def test_placement_evidence_reads_flat_receipt_too(monkeypatch) -> None:
+    """壳侧 handler 的回执是平铺的（没有 data 层）；already 绝不能因层级读丢。"""
+    monkeypatch.setattr(app, "_count_evo_luminaires", lambda evo: 28)
+    # 壳侧真实形态：_cmd_place_luminaire_at 直接返回平铺字段
+    receipt = {"steps": 4, "requested": 28, "placed": 0, "failed": 0,
+               "already": 28, "deduped": True}
+    ev, text = app._placement_evidence(receipt, before=28, evo="x.evo")
+    assert ev["already"] == 28 and ev["placed"] == 0
+    assert ev["blocked"] is False, text

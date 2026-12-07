@@ -48,7 +48,7 @@ def test_both_actions_are_registered(app_real) -> None:
 
     spec = COMMANDS["dialux.real.place_luminaire_at"].spec()
     names = [p["name"] for p in spec["params"]]
-    assert names == ["placements", "save"]
+    assert names == ["placements", "save", "evo"]
 
 
 def test_place_at_refuses_missing_z_before_calling_dc(app_real, monkeypatch) -> None:
@@ -95,3 +95,35 @@ def test_import_luminaire_never_claims_verified(app_real, monkeypatch) -> None:
     out = app_real._cmd_import_luminaire(ies="x.ies")
     assert out["verified"] is False
     assert out["prototype"] == "x"
+
+
+def test_place_at_forwards_evo_so_rerun_is_idempotent(app_real, monkeypatch) -> None:
+    """壳知道这次开的是哪个 .evo，必须带下去：不带，dc 只能照落，重跑就多一套灯。"""
+    seen: dict = {}
+
+    def fake_run(action, params):
+        seen["action"] = action
+        seen["params"] = params
+        return {"ok": True, "data": {"steps": 4, "requested": 3, "placed": 0,
+                                     "failed": 0, "already": 3, "deduped": True,
+                                     "save": True}}
+
+    monkeypatch.setattr(app_real, "_run", fake_run)
+    out = app_real._cmd_place_luminaire_at(
+        placements=[{"x": 1.0, "y": 2.0, "z": 4.0}], evo=r"D:\p\case.evo")
+
+    assert seen["action"] == "place_luminaire_at"
+    assert seen["params"]["evo"].endswith("case.evo")
+    assert out["already"] == 3 and out["placed"] == 0
+    assert out["state"]["already"] == 3
+
+
+def test_place_at_without_evo_says_dedup_is_off(app_real, monkeypatch) -> None:
+    """没 evo 时如实标 deduped=False，别让界面以为去过重。"""
+    monkeypatch.setattr(app_real, "_run", lambda a, p: {
+        "ok": True, "data": {"steps": 2, "requested": 1, "placed": 1,
+                             "failed": 0, "already": 0, "save": True}})
+    out = app_real._cmd_place_luminaire_at(
+        placements=[{"x": 1.0, "y": 2.0, "z": 4.0}])
+    assert out["deduped"] is False
+    assert "evo" not in out["evidence"]["inputs"] or not out["evidence"]["inputs"]["evo"]
