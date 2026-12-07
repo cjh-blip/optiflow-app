@@ -5,13 +5,18 @@
 > 2026-11-26 蒸馏：只保留「现役状态」+ 最近三天记录。**更早的全量历史在
 > `docs/dev-state_archive_20261126.md`**（含 10-11 起的逐轮细节），需要追溯再查那里。
 
-## 一、三仓与现役分支
+## 一、四仓与现役分支（2026-12-07 校准）
 
-| 仓 | 路径 | 分支 | 最新提交 |
-|---|---|---|---|
-| 平台 | `D:\dev\OptiFlow` | `feat/v0.7-line-compose` | `422207f` |
-| 壳 | `D:\homework\optiflow-app` | `feat/webview2-shell` | `403a3f6`（+ 12-03 未提交改动） |
-| DIALux 执行器 | `D:\dev\dialux-compiler` | `fix/save-prompt-hardening` | `bc31d1c` |
+`D:\光枢\01_代码与主仓\` 下五个目录**全是 junction**，指向真身；从光枢那侧读写就是改真身，不是副本。
+
+| 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
+|---|---|---|---|---|
+| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `0a10433` |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `873acb7` |
+| DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `b8db0ef` |
+| 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
+
+另有 `D:\dev\OptiFlow-p0-progress`：**同一个 optiflow 远端的第二条克隆**，分支 `feat/p0-progress-visible`、`872f1dc`（11-03，已旧），入口叫 `P0工作区_OptiFlow-p0-progress`。别和平台仓改混。
 
 **只推 feature 分支；main 合入与发布归 Mac。** 同一工作树不要两个会话同时写。
 
@@ -53,6 +58,20 @@
 - `standalone/ui.html` **五步导航仍未做**（界面现归本会话维护，2026-11-26 起；`design.md` / `ui.html` 不再算"他人未提交改动"）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-07 超时回执不再丢中止原因（Hanako）**：
+  - **【病根】** `standalone/core.py` 的 `timed_out` 分支直接 `return` 一句「已终止」，
+    但 `stderr` 就在上一步已经读到、下一行 `if receipt is None` 分支正在用它。
+    runner 的真实中止原因（`落灯超预算 426s，已终止（tree）`）**只写在 stderr**，
+    于是 426 秒预算到底有没有触发、`_terminate_tree` 杀了什么，事后一个字都查不到。
+  - **【改法】** 超时回执拼上 stderr 末 3 行；若超时前已收到 receipt 也一并带上。
+  - **【举证】** 新增 `test_run_real_timeout_keeps_stderr_tail`（假 runner 卡在 p22.pos-write、
+    中止原因只写 stderr）：**退回修复即红**（实测 err 只剩「已终止」），恢复后绿。
+  - **【门禁】** 壳仓 `151 passed / 1 skipped`；`ruff check` 全过。提交 `873acb7`。
+  - **【同轮上下文】** 12-07 上午真机落灯跑通 28 盏 / 138.3 秒 / placed 28/28，
+    每盏 4.0–4.5 秒 —— **600 秒不是性能问题，是卡死**，这条现在有实测支撑。
+    打点（b8db0ef，在执行器仓）已验证可用：预算压到 6 秒能逼出「最后一步 nav.tool-active」，
+    但那次 600 秒回执仍来自壳的文案 —— 因为壳把 stderr 丢了，就是本条修的事。
 
 - **▶ 2026-12-03 第一份 delivered：40 份清单里终于有一份走到第 7 阶段（小喵）**：
   - **【成果】`run-7cc4c7f161` 真机跑完一整条**：`stage=delivered`、`status=done`，
