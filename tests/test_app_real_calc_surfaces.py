@@ -73,7 +73,8 @@ def test_forwards_furniture_and_exclude_ids(app_real, monkeypatch) -> None:
 
     assert seen["action"] == "calc_surfaces"
     assert len(seen["params"]["furniture"]) == 2
-    assert seen["params"]["exclude_ids"] == ["016", "021"]
+    # 排除理由会随 id 一起下去：只给 id 时补“调用方排除”，分不清柜/架与白板
+    assert set(seen["params"]["exclude_ids"]) == {"016", "021"}
     assert seen["params"]["save"] is True
     assert out["created"] == 2 and out["state"]["created"] == 2
 

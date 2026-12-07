@@ -311,8 +311,10 @@ def _cmd_calc_surfaces(*, furniture: Any = None, surfaces: Any = None,
     实际有几张桌、每张多大** 变成计算面。以前是硬编码三张 3.0×1.6 的测试面，
     只能证明通道通，不能证明算的是图纸上的桌子。
 
-    ``exclude_ids`` 是采纳口径（哪些 LINEARC 是柜/架不算桌面），权威在平台仓
-    `plan_summary.EXCLUDED_LINEARC`；壳只传递，不自己拍。
+    ``exclude_ids`` 是采纳口径（哪些 LINEARC 不算桌面），权威在平台仓
+    `plan_summary.calc_surface_excludes()`。**不给就用平台口径**：漏掉一块白板
+    会建出一块没意义的水平面、算出一个假数，代价比多问一句大。
+    给了就用给的，并在回执里标明来源，别让人以为用的是平台口径。
     """
     if surfaces is None:
         if not isinstance(furniture, list) or not furniture:
@@ -323,13 +325,29 @@ def _cmd_calc_surfaces(*, furniture: Any = None, surfaces: Any = None,
             bbox = rec.get("bbox")
             if not (isinstance(bbox, (list, tuple)) and len(bbox) == 4):
                 raise ValueError(f"第 {i} 条家具记录缺 bbox（需 [x0,y0,x1,y1]）：{rec.get('id')!r}")
+    exclude_source = "caller" if exclude_ids else "platform"
+    exclude_map: Dict[str, str] = {}
+    if exclude_ids:
+        if isinstance(exclude_ids, dict):
+            exclude_map = {str(k): str(v) for k, v in exclude_ids.items()}
+        else:
+            exclude_map = {str(k): "调用方排除" for k in exclude_ids}
+    elif surfaces is None:
+        try:
+            from optiflow.plan_summary import calc_surface_excludes
+            exclude_map = dict(calc_surface_excludes())
+        except Exception as exc:  # noqa: BLE001 - 口径拿不到时明说，不静默全建
+            raise RuntimeError(
+                f"取不到平台排除口径（optiflow.plan_summary.calc_surface_excludes）：{exc}；"
+                "要么装好平台仓，要么显式传 exclude_ids") from exc
+
     params: Dict[str, Any] = {"save": bool(save)}
     if surfaces is not None:
         params["surfaces"] = surfaces
     else:
         params["furniture"] = furniture
-        if exclude_ids:
-            params["exclude_ids"] = list(exclude_ids)
+        if exclude_map:
+            params["exclude_ids"] = exclude_map
     if workplane_m is not None:
         params["workplane_m"] = float(workplane_m)
 
@@ -338,13 +356,14 @@ def _cmd_calc_surfaces(*, furniture: Any = None, surfaces: Any = None,
     return {"steps": d.get("steps"), "requested": d.get("requested"),
             "created": d.get("created"), "failed": d.get("failed"),
             "skipped": d.get("skipped"), "save": d.get("save"),
-            "surfaces": d.get("surfaces"),
+            "thin": d.get("thin"), "surfaces": d.get("surfaces"),
             "state": {"requested": d.get("requested"),
                       "created": d.get("created"),
                       "failed": d.get("failed")},
             "evidence": {"inputs": {"furniture": len(furniture or []),
                                     "surfaces": len(surfaces or []),
-                                    "exclude_ids": list(exclude_ids or []),
+                                    "exclude_ids": sorted(exclude_map),
+                                    "exclude_source": exclude_source,
                                     "workplane_m": workplane_m}}}
 
 
@@ -454,15 +473,15 @@ _reg(Command(
 _reg(Command(
     id="dialux.real.calc_surfaces", handler=_cmd_calc_surfaces, group="dialux.real",
     description=("真机：每桌一个计算面——IR 家具 bbox 换算成 位置/尺寸/0.75 m/水平，"
-                 "逐个建面并读回校验；哪个面算不算桌子由 exclude_ids 决定"),
-    returns="{steps, requested, created, failed, skipped, surfaces, state, evidence}",
+                 "逐个建面并读回校验；白板/柜架由平台口径排除（白板不测照度）"),
+    returns="{steps, requested, created, failed, skipped, thin, surfaces, state, evidence}",
     params=(
         Param("furniture", "json", required=False,
               help="IR 家具记录清单（每条含 id/bbox/height_m）；与 surfaces 二选一"),
         Param("surfaces", "json", required=False,
               help="现成的面清单 [{name,x,y,z,sx,sy}]；给了就不看 furniture"),
         Param("exclude_ids", "json", required=False,
-              help="不算桌面的 LINEARC 短号或 id（口径同 plan_summary.EXCLUDED_LINEARC）"),
+              help="{id: 理由} 或 [id]；不给就用平台口径 plan_summary.calc_surface_excludes()"),
         Param("workplane_m", "float", required=False,
               help="工作面高度（缺省取家具 height_m，再缺省 0.75）"),
         Param("save", "bool", required=False, default=True, help="建完是否保存（默认保存）"),
