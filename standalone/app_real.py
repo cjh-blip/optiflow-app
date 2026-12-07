@@ -270,11 +270,15 @@ def _cmd_import_luminaire(*, ies: str) -> Dict[str, Any]:
             "evidence": {"inputs": {"ies": ies}}}
 
 
-def _cmd_place_luminaire_at(*, placements: Any, save: bool = True) -> Dict[str, Any]:
+def _cmd_place_luminaire_at(*, placements: Any, save: bool = True,
+                            evo: Optional[str] = None) -> Dict[str, Any]:
     """真机：按显式坐标逐盏落灯（图纸灯位专用，不经过自动排布）。
 
     入参每条 `{x, y, z[, rot_z, prototype]}`，单位米/度。坐标必须来自图纸，
     不接受调用方"猜"一个默认层高——缺 z 在这里就拒绝，免得整片灯位偏高度。
+
+    ``evo`` 是**幂等的开关**：给了就按坐标去重（工程里已有的先抵掉，只补缺的），
+    不给就照落——照落意味着重跑一次多一套灯，所以壳侧每次都会带上它。
     """
     if not isinstance(placements, list) or not placements:
         raise ValueError("placements 必须是非空清单，每条 {x,y,z[,rot_z,prototype]}，单位米/度")
@@ -283,13 +287,19 @@ def _cmd_place_luminaire_at(*, placements: Any, save: bool = True) -> Dict[str, 
             raise ValueError(f"第 {i} 条落灯记录不是对象：{type(row).__name__}")
         if row.get("z") is None:
             raise ValueError(f"第 {i} 条落灯记录缺 z（安装高度）。层高不能猜，先确认层高")
-    rec = _run("place_luminaire_at", {"placements": placements, "save": bool(save)})
+    params: Dict[str, Any] = {"placements": placements, "save": bool(save)}
+    if evo:
+        params["evo"] = str(evo)
+    rec = _run("place_luminaire_at", params)
     d = rec.get("data") or {}
     return {"steps": d.get("steps"), "requested": d.get("requested"),
             "placed": d.get("placed"), "failed": d.get("failed"),
+            "already": d.get("already"), "deduped": d.get("deduped", bool(evo)),
             "save": d.get("save"),
-            "state": {"requested": d.get("requested"), "placed": d.get("placed")},
-            "evidence": {"inputs": {"count": len(placements), "save": bool(save)}}}
+            "state": {"requested": d.get("requested"), "placed": d.get("placed"),
+                      "already": d.get("already")},
+            "evidence": {"inputs": {"count": len(placements), "save": bool(save),
+                                    "evo": str(evo) if evo else ""}}}
 
 
 def _cmd_place_furniture(*, furniture: Any) -> Dict[str, Any]:
@@ -386,11 +396,13 @@ _reg(Command(
     id="dialux.real.place_luminaire_at", handler=_cmd_place_luminaire_at, group="dialux.real",
     description=("真机：按图纸坐标逐盏落灯（数值回写，不经过自动排布）；"
                  "坐标与朝向逐位落盘，数量必须与清单一致"),
-    returns="{steps, requested, placed, failed, save, state, evidence}",
+    returns="{steps, requested, placed, failed, already, save, state, evidence}",
     params=(
         Param("placements", "json",
               help="落灯清单 [{x,y,z[,rot_z,prototype]}]，米/度；z 必填"),
         Param("save", "bool", required=False, default=True, help="落完是否保存（默认保存）"),
+        Param("evo", "path", required=False,
+              help="工程文件；给了就按坐标去重（工程里已有跳过），重跑不会多一套灯"),
     ),
 ))
 _reg(Command(
