@@ -12,8 +12,8 @@
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
 | 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `0a10433` |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `873acb7` |
-| DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `b8db0ef` |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `bbcf727` |
+| DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `202a3ab` |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
 另有 `D:\dev\OptiFlow-p0-progress`：**同一个 optiflow 远端的第二条克隆**，分支 `feat/p0-progress-visible`、`872f1dc`（11-03，已旧），入口叫 `P0工作区_OptiFlow-p0-progress`。别和平台仓改混。
@@ -35,6 +35,13 @@
 - **208 层高 3.98 m**（文档记录值，非实测）；2.8 m 是误记，不可采信。
 - **灯位以图纸为准**（`layout_source=external`），算法布灯只是 fallback；
   光枢只决定"放什么灯"，不决定"放几盏"。
+- **计算面口径（12-07 定）**：U₀ 判据按桌面、每桌一面、各自达标，不需要合成。依据是
+  GB 50034-2013 2.0.32 的「规定表面」＝表里的参考平面（多数就是 0.75 m 水平面），
+  标准从未要求这个面铺满整间房。技术上已实测：放置要点一次画布，放下后
+  `Positioning_X/Y/Z`、`Size_X/Y` 可数值写入并读回生效，多面各自独立出 U₀；
+  **但连续建面只落成一个，批量能力未验证**。
+  → `光枢\04_文档与档案\02_需求层判据表_20261207.md`、
+  `dialux-compiler/docs/calc_surface_automation_20261207.md`
 
 ## 三、判定纪律（每条都由真实误判换来）
 
@@ -141,6 +148,8 @@
   - **【展示层审计第一份 done：done 是真的，但不是全绿】** `run-7cc4c7f161` 满足 delivered
     判据（status=done / stale_reasons=[] / 非 stale 的 dialux_report + delivery），但四处一起看：
     ① **U₀ 0.37 < 0.60 判据**——流程完成 ≠ 结果合格，这份包里的方案不过；
+    　　⚠️ **12-07 修正：0.37 是整房铺满面口径**，按新口径（每桌一面）它既不能证合格
+    　　也不能证不合格，别用它下结论，见第二节「计算面口径」。
     ② `selection = null`、`confirmations = {}`，事件 parsed 直接跳到 inputs_ready；
     ③ **图纸 28 盏 vs DIALux 56 盏**（落了第二遍），数量校验一次没跑；
     ④ 过程里一次 600 s 超时 + 两次抽数失败（含一次「09-10 旧账」），最后才成功——
@@ -166,6 +175,8 @@
     交付包 `光枢交付_20261203-2120.zip` 41,525,844 B，缺件 0。
   - **【读数】Ē 865 lx / U₀ 0.35 / LPD 13.53 / 28 盏**（208 空房间 97.66 m²，图纸灯位 28 盏）。
     U₀ 0.35 仍低于 0.60 —— **again：流程完成 ≠ 结果合格**，包照出，但报告不许说合格。
+    ⚠️ **12-07 修正**：0.35 同样是整房铺满面口径（单面 WP1 / 97.66 ㎡ / 0.85 m / 贴墙到边），
+    按新口径（每桌一面）不可作判定依据；「报告不许说合格」这条纪律保留——宁可不说，不许假称。
   - **【补的那一环：/api/select】** 平台 `RunManifest.select()` 要求 **confirmed 之后**才能选灯，
     而界面选灯入口（P2）没接——链路根本走不到 selected。新增 `POST /api/select`：
     不给 `selection` 时用 `_selection_from_ir()` 由 IR 生成外部灯位快照（按 `kind` 分组、
