@@ -29,6 +29,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import criteria as criteria_mod  # noqa: E402  国标判据（内置复核表 + 用户覆盖）
 APP_ID = "optiflow-plan-import"                          # 与 Hana App 的 id 一致，探针用
 TOKEN = ""                                               # 由 --token 设置；空 = 不校验（开发态直开浏览器时）
                                                           # 非空时 /api/* 与静态页全部要求 Bearer（壳每次启动随机生成 256-bit）
@@ -732,7 +733,7 @@ def _readout_once(pdf: str) -> dict:
             f"计算完成了，但「导出报告」没通过：{str(exc)[:200]}。\n"
             "这一步依赖 DIALux 的打印对话框（选 Microsoft Print to PDF → 写文件名 → 保存），"
             "偶发会因对话框不接键盘输入而失败。绕法：在 DIALux 里手工导出一次 PDF，"
-            "填进「报告 PDF」再点「从 PDF 取指标」，指标照样能出。"
+            "填进「DIALux 报告 PDF」再点「从 PDF 取实测」，实测值照样能出。"
         ) from exc
     rep = core.extract_report(pdf, WORK / "report.html", WORK / "report.json")
     if not rep.get("ok"):
@@ -813,6 +814,7 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
             raise RuntimeError(count_note)
         receipt = {"ok": True, "pdf": pdf, "values": values,
                    "estimate": estimate, "actual": actual,
+                   "criteria": _criteria_payload()["criteria"],
                    "count_check": count_note}
         _job_done(job, receipt)
         artifacts = [{"key": "dialux_report_pdf", "path": pdf,
@@ -1452,6 +1454,19 @@ METRIC_MAP: tuple[tuple[str, str, str, str | None, str], ...] = (
 )
 
 
+def _criteria_payload() -> dict:
+    """当前生效判据（JSON 安全）：界面判据卡与达标标记都吃这份。"""
+    rules, source = criteria_mod.effective(WORK)
+    crit: dict[str, dict] = {}
+    for metric, rule in rules.items():
+        crit[metric] = {k: rule.get(k) for k in
+                        ("label", "op", "value", "unit", "standard", "table", "clause")}
+        crit[metric]["overridden"] = bool(rule.get("overridden"))
+        crit[metric]["clause_text"] = criteria_mod.clause_of(rule)
+    return {"ok": True, "criteria": crit, "source": source,
+            "metric_keys": dict(criteria_mod.METRIC_TO_RULE)}
+
+
 def _report_split(values: dict, manifest: dict | None) -> tuple[dict, dict]:
     """把一次抽数分成「预估」与「实测」两轨，每个数带 source。
 
@@ -1459,6 +1474,7 @@ def _report_split(values: dict, manifest: dict | None) -> tuple[dict, dict]:
     预估只认清单里登记过的 ``details.estimate``（由设计步写入）；没有就明说没有，
     不用报告里的数反推一个「预估值」——那等于自己给自己出题自己答。
     """
+    rules, _src = criteria_mod.effective(WORK)
     metrics: dict[str, dict] = {}
     missing: list[dict] = []
     for key, label, unit, field, clause in METRIC_MAP:
@@ -1466,6 +1482,9 @@ def _report_split(values: dict, manifest: dict | None) -> tuple[dict, dict]:
             missing.append({"key": key, "label": label,
                             "why": "报告里没有带标签的值（DIALux 算了，但没写成可读文本）"})
             continue
+        # 判据不再写死：复核表有条目的用判据串，没有的（CCT）维持静态文案
+        if key in criteria_mod.METRIC_TO_RULE:
+            clause = criteria_mod.clause_of(rules.get(criteria_mod.METRIC_TO_RULE[key]))
         v = values.get(field)
         if v is None:
             missing.append({"key": key, "label": label, "why": f"报告文本里没读到 `{field}`"})
@@ -1734,6 +1753,8 @@ class Handler(BaseHTTPRequestHandler):
                 "actions": [{"id": a.id, "label": a.label, "need": list(a.need),
                              "produces": a.produces, "hint": a.hint} for a in G.ACTIONS],
             })
+        if self.path == "/api/criteria":                   # 当前生效国标判据（内置复核表＋本机覆盖）
+            return self._json(_criteria_payload())
         if self.path == "/api/real/status":                # 只读：六步轨道第 4 格先有东西可画
             pids = _dialux_pids()
             last = _last_real_result()
@@ -1831,6 +1852,31 @@ class Handler(BaseHTTPRequestHandler):
         print(f"[req] POST {self.path}", flush=True)
         b = self._body()
         try:
+            if self.path == "/api/criteria":               # 保存判据覆盖（只影响达标显示）
+                values = b.get("values")
+                if not isinstance(values, dict):
+                    return self._json(_fail("bad_request", "values 必须是对象"), 400)
+                criteria_mod.save_overrides(values, WORK)
+                return self._json(_criteria_payload())
+
+            if self.path == "/api/criteria/reset":         # 恢复默认（覆盖表写空，不删文件）
+                criteria_mod.reset_overrides(WORK)
+                return self._json(_criteria_payload())
+
+            if self.path == "/api/criteria/ingest":        # 导入国标 PDF：切条文入库 → 抽数值候选（人审）
+                pdf = str(b.get("pdf") or "").strip()
+                if not pdf:
+                    return self._json(_fail("missing_pdf", "先选国标 PDF 路径"), 400)
+                import criteria_lib
+                lib_dir = WORK / "criteria_lib"
+                r = criteria_lib.ingest_pdf(pdf, str(lib_dir))
+                if not r.get("ok"):
+                    return self._json(_fail("ingest_failed", r.get("error") or "国标入库失败"))
+                cands = criteria_lib.extract_values(str(lib_dir))
+                return self._json({"ok": True, "clauses": r.get("clauses") or 0,
+                                   "candidates": cands, "note": r.get("note"),
+                                   "lib_dir": str(lib_dir)})
+
             if self.path == "/api/parse":
                 ceil_h = _resolve_ceil(b)
                 if ceil_h is None:
@@ -1954,6 +2000,7 @@ class Handler(BaseHTTPRequestHandler):
                         manifest = None
                     rep["estimate"], rep["actual"] = _report_split(
                         rep.get("values") or {}, manifest)
+                    rep["criteria"] = _criteria_payload()["criteria"]
                     # values 原样保留：旧界面直接读 avg_lx，不许因为分轨就把它搬走
                 artifacts = []
                 report_json = WORK / "report.json"

@@ -130,3 +130,50 @@ def search(text: str, lib_dir: str, k: int = 5) -> List[Dict[str, Any]]:
             ranked.append({**cl, "score": round(s, 2)})
     ranked.sort(key=lambda x: -x["score"])
     return ranked[:k]
+
+
+#: 判据候选抽取：条文 → 数值。只做「人审候选」，不自动生效——
+#: 国标条文措辞不统一（「不应低于」「不宜超过」…），正则抽数必然有噪声，
+#: 让用户确认后再写进判据覆盖，比静默写错强。
+_CANDIDATE_RULES = (
+    ("illuminance_avg", re.compile(r"照度[^\n。；]{0,24}?(\d{2,4})\s*(?:lx|勒克斯)", re.I)),
+    ("uniformity_u0", re.compile(r"均匀度[^\n。；]{0,16}?(0\.\d{1,2})", re.I)),
+    ("ugr", re.compile(r"UGR[^\n。；]{0,12}?(\d{1,2})", re.I)),
+    ("ra", re.compile(r"(?:Ra|显色指数)[^\n。；]{0,12}?(\d{2,3})", re.I)),
+    ("lpd_target", re.compile(r"(\d+(?:\.\d+)?)\s*W/m²", re.I)),
+)
+
+
+def extract_values(lib_dir: str) -> List[Dict[str, Any]]:
+    """从条文库逐条抽数值候选。返回 [{clause_no, page, quote, values}]。
+
+    入库没做过（无 clauses.json）或库坏了 → 空表，调用方如实说「先导入」。
+    """
+    lib_file = Path(lib_dir) / _LIB_NAME
+    if not lib_file.exists():
+        return []
+    try:
+        data = json.loads(lib_file.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return []
+    clauses = data.get("clauses", []) if isinstance(data, dict) else []
+    cands: List[Dict[str, Any]] = []
+    for cl in clauses:
+        body = str(cl.get("quote") or "")
+        found: Dict[str, float] = {}
+        for metric, pat in _CANDIDATE_RULES:
+            m = pat.search(body)
+            if not m:
+                continue
+            try:
+                found[metric] = float(m.group(1))
+            except ValueError:
+                continue
+        if found:
+            cands.append({
+                "clause_no": cl.get("clause_no"),
+                "page": cl.get("page"),
+                "quote": body[:120],
+                "values": found,
+            })
+    return cands
