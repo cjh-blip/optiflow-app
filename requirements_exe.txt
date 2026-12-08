@@ -1,0 +1,29 @@
+# 打包环境（exe）的精确依赖：D:\dev\guangshu-packenv（Python 3.11.15，venv 建于 2026-12-08）
+# 为什么单列一份：anaconda 基座会把整个 ML 栈拖进包（2,298 MB / 203 DLL）；这份只装运行时 + PyInstaller。
+# 重建：python -m venv D:\dev\guangshu-packenv && .\Scripts\python.exe -m pip install -r requirements_exe.txt
+# 注意：环境必须建在 D:\dev —— D:\homework 树下造的环 import ctypes 会 1114（见 build_exe.ps1 头注释）。
+
+altgraph==0.17.5
+annotated-types==0.8.0
+et_xmlfile==2.0.0
+ezdxf==1.4.4
+fonttools==4.69.1
+numpy==2.4.6
+openpyxl==3.1.5
+packaging==26.4
+pandas==3.0.6
+pefile==2024.8.26
+pillow==12.3.0
+pydantic==2.12.5
+pydantic_core==2.41.5
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.8
+pymupdf==1.28.2
+pyparsing==3.3.3
+pypdf==6.20.0
+python-dateutil==4.0.0
+pywin32-ctypes==0.2.3
+shapely==2.2.0
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+tzdata==2026.6

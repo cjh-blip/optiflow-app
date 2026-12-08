@@ -11,22 +11,23 @@ $ErrorActionPreference = "Stop"
 
 $VERSION = "0.6.0"   # 与交付单/Release 对齐，只用于日志与产物追溯；0.6.0 = 界面壳换到 WebView2
 
-$PY    = "D:\dev\anaconda3\python.exe"   # anaconda（2026-12-08 起）：.exe-env 的 _ctypes **初始化期**失败
-                                         # = ERROR_DLL_INIT_FAILED 1114（不是找不到模块 126：文件被找到了，
-                                         #   是初始化例程失败）。成因未查明——把 anaconda3\Library\bin 加进
-                                         #   PATH 也未修好；今天不在这个坑里继续挖，改走 anaconda。
-                                         # PyInstaller 6.22.2 已在 anaconda 里，rc=0。
-$PYKIND = "anaconda"                     # 产物由哪个解释器建决定体积基线：anaconda ≠ .exe-env
+# 解释器：默认用干净打包环境（3.11.15，只装运行时依赖 + PyInstaller），不再用 anaconda 基座。
+# 为什么必须换：anaconda 把整个 ML 栈拖进包（2,298 MB / 18,569 文件 / 203 DLL，v0.5 是 158 MB / 63 DLL）。
+# 为什么环境建在 D:\dev 而不是仓库目录：2026-12-08 实测，在 D:\homework 这棵树里 `python -m venv`
+# 造出来的环境 import ctypes 一律 1114（ERROR_DLL_INIT_FAILED），PyInstaller 产物也一律 0xC0000142；
+# 同一份 v0.5 包复制到 D:\dev 就能正常启动——是路径的问题，不是包的问题。打包环境一律放 D:\dev。
+# 可用 GUANGSHU_PY 覆盖（回退 anaconda 时须先在那个环境里装好 ezdxf，否则下面这道闸会拦）。
+$PY = if ($env:GUANGSHU_PY) { $env:GUANGSHU_PY } else { "D:\dev\guangshu-packenv\Scripts\python.exe" }
+if (-not (Test-Path $PY)) { throw "找不到打包解释器：$PY（用 GUANGSHU_PY 指定）" }
+$PYKIND = Split-Path (Split-Path $PY -Parent) -Leaf   # 产物由哪个解释器建决定体积基线
 
-# 用户级 site-packages 只在「分析期」给 PyInstaller 用。
-# 为什么必须加：anaconda 基座里没有 ezdxf，ezdxf 只装在用户级；下面第 53 行那句
-# PYTHONNOUSERSITE=1 会把用户级整个屏蔽 → 实测 `PYTHONNOUSERSITE=1 python -c "import ezdxf"`
-# 直接 ModuleNotFoundError。而 src/parser/dxf.py:17 是**模块级** `import ezdxf`，
-# 缺它 = 出包后图纸导入必坏（这是主功能，不是可选路径）。
-# --paths 只加分析期搜索路径：不改环境、不装包、不影响运行时的用户级设置。
-$USERSITE = Join-Path $env:APPDATA "Python\Python311\site-packages"
-if (-not (Test-Path (Join-Path $USERSITE "ezdxf"))) {
-    throw "用户级 site-packages 里找不到 ezdxf：$USERSITE（打包会缺 ezdxf，图纸导入必坏，先确认装在哪）"
+# ezdxf 闸（2026-12-08 加的硬闸，保留）：src/parser/dxf.py:17 是**模块级** import ezdxf，
+# 缺它 = 包能开、一导图纸就崩。判据从「用户级目录里有没有 ezdxf」改成「这个解释器能不能 import」——
+# 环境里装了就够，用户级不参与（下面 PYTHONNOUSERSITE=1 会把用户级整个屏蔽）。
+$env:PYTHONNOUSERSITE = "1"
+& $PY -c "import ezdxf" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    throw "打包解释器里 import ezdxf 失败：$PY（包能开、图纸导入必坏，先在环境里装 ezdxf）"
 }
 $APP   = "D:\homework\optiflow-app"
 $SA    = "$APP\standalone"
@@ -185,7 +186,6 @@ if ($LASTEXITCODE -ne 0) { throw "scrub_snapshot 失败 exit=$LASTEXITCODE" }
     --name $BENAME `
     --distpath $DIST --workpath "$BUILD\work" --specpath $BUILD `
     --paths $SA `
-    --paths $USERSITE `
     --runtime-hook "$SA\_pyi_runtime_hook.py" `
     --add-data "$SA\ui.html;." `
     --add-data "$SA\tools;tools" `
