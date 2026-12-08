@@ -201,11 +201,16 @@ fn kill_tree(child: &mut Child) -> std::io::Result<()> {
     #[cfg(windows)]
     {
         // taskkill /T 才能把 PyInstaller 自己再拉起的子进程一起收掉
-        let _ = Command::new("taskkill")
-            .args(["/T", "/F", "/PID", &child.id().to_string()])
+        // CREATE_NO_WINDOW：壳是 windows 子系统程序，起 taskkill 不给标志会闪一个黑框
+        let mut c = Command::new("taskkill");
+        c.args(["/T", "/F", "/PID", &child.id().to_string()])
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+            .stderr(Stdio::null());
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x0800_0000);
+        }
+        let _ = c.status();
     }
     let _ = child.kill();
     let _ = child.wait();

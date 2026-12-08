@@ -19,6 +19,12 @@ import threading
 import time
 from pathlib import Path
 
+#: 控制台子进程统一不弹窗：GUI 版（PyInstaller --noconsole）每起一个
+#: cmd/powershell/tasklist 就会闪一个黑框——2026-12-08 用户实测「黑框一闪一闪」。
+#: 所有控制台子进程一律带 ``**NO_WINDOW``；DIALux 这类真窗口程序不加。
+CREATE_NO_WINDOW = 0x0800_0000
+NO_WINDOW: dict = {"creationflags": CREATE_NO_WINDOW} if os.name == "nt" else {}
+
 HERE = Path(__file__).resolve().parent
 FROZEN = bool(getattr(sys, "frozen", False))                        # PyInstaller 打包后为 True
 BUNDLE = Path(getattr(sys, "_MEIPASS", HERE)) if FROZEN else HERE   # 打包后资源解包目录
@@ -309,11 +315,10 @@ def _probe_env(argv0: str) -> dict:
 
 def _probe_python(argv: list[str]) -> tuple[dict | None, str]:
     """探测一个候选：返回 (probe JSON, 失败原因)，二选一。"""
-    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}     # 窗口版不闪黑框
     try:
         p = subprocess.run([*argv, "-c", PROBE_CODE], capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=15,
-                           env=_probe_env(argv[0]), **kw)
+                           env=_probe_env(argv[0]), **NO_WINDOW)
     except subprocess.TimeoutExpired:
         return None, "探测超时（15 秒）"
     except OSError as e:
@@ -488,9 +493,8 @@ def _run(args, timeout=900) -> dict:
     ensure_python()
     if _PY_ERROR:                                  # 解释器探测失败：把修复指令当 err 返回，走既有错误通道
         return {"code": -1, "out": "", "err": _PY_ERROR}
-    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}      # CREATE_NO_WINDOW：窗口版不闪黑框
     p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       env=child_env(), timeout=timeout, **kw)
+                       env=child_env(), timeout=timeout, **NO_WINDOW)
     return {"code": p.returncode, "out": p.stdout or "", "err": p.stderr or ""}
 
 
@@ -500,7 +504,7 @@ def kill_tree(proc: subprocess.Popen) -> None:
     try:
         if os.name == "nt":
             subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                           capture_output=True, timeout=15)
+                           capture_output=True, timeout=15, **NO_WINDOW)
         else:
             proc.terminate()
     except Exception:
@@ -541,11 +545,10 @@ def run_real(action: str, params=None, on_step=None, timeout: int = 600, proc_cb
                     "err": f"找不到真机 runner：{runner}。\n"
                            "请用 --repo 或环境变量 GUANGSHU_REPO 指向 dialux-compiler 仓库根（含 scripts/）"}
     cmd = real_cmd(action, params)
-    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, encoding="utf-8", errors="replace",
-                                env=child_env(), bufsize=1, **kw)
+                                env=child_env(), bufsize=1, **NO_WINDOW)
     except OSError as exc:
         return {"ok": False, "err": f"起不了真机 runner：{exc}"}
     if proc_cb is not None:
