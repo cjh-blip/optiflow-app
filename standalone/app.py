@@ -1015,6 +1015,9 @@ def _run_group_job(run_id: str, body: dict, from_id: str | None) -> None:
     job = _REAL_JOBS[run_id]
     app_real.set_step_sink(lambda ev: _append_step(job, ev))
     short = "group"
+    done: list[str] = []          # 已跑完的行动：失败回执也要说得清跑到哪
+    residual: list[str] = []      # 本组结束时 DIALux 里可能留下什么（干净成功＝空表）
+    current = ""                  # 正在跑的行动 id：失败归因要用它，不能用 "group"
     try:
         _begin_activity(run_id, "group")
         plan = G.planned(from_id)
@@ -1026,7 +1029,6 @@ def _run_group_job(run_id: str, body: dict, from_id: str | None) -> None:
             _append_step(job, {"name": f"skip-{a.id}", "title": f"{a.label}（本次未做）",
                                "ok": True, "detail": "从中间接入，未执行", "progress": None})
 
-        done: list[str] = []
         for a in plan:
             facts, details = _group_facts(body)
             pf = G.preflight(a, facts, details)
@@ -1040,12 +1042,15 @@ def _run_group_job(run_id: str, body: dict, from_id: str | None) -> None:
                     "detail": chk["detail"], "progress": None,
                 })
             t0 = time.time()
-            _run_group_action(a.id, body)
+            current = a.id
+            out = _run_group_action(a.id, body)
+            if isinstance(out, dict):                 # 每步回执自带 residual（app_real 注入）
+                residual.extend(out.get("residual") or [])
             done.append(a.id)
             _append_step(job, {"name": f"act-{a.id}", "title": a.label, "ok": True,
                                "detail": f"{time.time() - t0:.1f}s", "progress": None})
 
-        receipt = {**base, "done": done, "ok": True}
+        receipt = {**base, "done": done, "ok": True, "residual": residual}
         _job_done(job, receipt)
         try:
             _note_action(run_id, stage="real_results" if "readout" in done else "inputs_ready",
@@ -1055,6 +1060,18 @@ def _run_group_job(run_id: str, body: dict, from_id: str | None) -> None:
         except Exception as exc:  # noqa: BLE001 - 组织层成功，清单失败不能反手判死
             print(f"[group] manifest update failed: {exc}", flush=True)
     except Exception as exc:  # noqa: BLE001
+        # 组级残留：与每步同一条规则——干净成功空表、失败逐条说清，未知不装「无残留」。
+        # 失败没有回执可挂（_job_failed 只存 error），所以走一条 STEP；有真机步骤跑过时才断言「无法判断」。
+        part = getattr(exc, "residual", None)
+        if part is not None:
+            residual.extend(part)
+        elif done:
+            residual.append(f"「{current or short}」失败（{type(exc).__name__}）"
+                            "无法判断 DIALux 内可能留下什么")
+        if residual:
+            _append_step(job, {"name": "group-residual", "title": "这一组的残留（不回滚）",
+                               "ok": False, "detail": "；".join(residual)[:400],
+                               "progress": None})
         _job_failed(run_id, job, exc, short)
     finally:
         _end_activity(run_id, "配置组收尾")
