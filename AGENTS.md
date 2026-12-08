@@ -49,16 +49,13 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 ## 技术栈与依赖
 
 - 核心 **Python 3.11**（本机 `D:\dev\anaconda3\python.exe`）+ `ezdxf`（解析器要）+ `PyMuPDF`/`pypdf`（读报告）
-- **打包环境**：`.exe-env\`（独立 venv，只装必需包：pymupdf / pypdf / ezdxf / pandas / openpyxl / jsonschema / shapely / **pillow** / pyinstaller；**2026-10-19 M5 起另加 pydantic 2.12.5 五件**：pydantic / pydantic_core / annotated_types / typing_inspection / typing_extensions —— 包内 `optiflow_repo` 的 `plan_summary` 要用，重建 env 漏装会打破冻结冒烟 7/7）。
-  ⚠️ **别用 anaconda 直接打包** —— PyInstaller 会顺着它把所有东西拖进去（连 torch/dask 都试），且 PyQt6/PySide6 互斥会直接中止。
-  **2026-12-08 实证**：为绕开 `.exe-env` 的 ctypes 问题改用 anaconda，产出 **2,298 MB / 203 个 DLL**
-  （v0.5 是 158 MB / 63 DLL，差 14.5×），包里出现 torch / torchvision / cv2 / tensorflow / transformers /
-  panel / notebook / llvmlite / MKL 全套，而两个仓 `import` 计数**全是 0**。这条警告早就写在上面，当天没照着做。
-  ⚠️ **`.exe-env` 当前不可用于打包（2026-12-08 实测，未修）**：`Scripts\python.exe -c "import ctypes"` →
-  `ImportError: DLL load failed while importing _ctypes: DLL 初始化例程失败`，退出码 **1**。
-  这是**模块加载期**失败（Python 已起来），与打包 exe 的 `0xC0000142`（进程启动期、loader 未进入）
-  **是两个阶段两个病因，不要合并**。PyInstaller 依赖 ctypes，所以**不能拿它直接重打**，必须先修 ctypes。
-  ⚠️ **给 `.exe-env` 补装依赖别走 pip 下载**（2026-10-19 五次实测全败）：沙箱把二进制写域限死 `D:\homework`（冻结 exe / venv 解释器写到域外 = EACCES），下载器 pip 路结构性堵死（子进程 TEMP 在写域外 + `env` 字段被静默忽略），改入参绕不过 → 用**本地复制法**：同 ABI 源 `D:\dev\anaconda3`（CPython 3.11.15 win_amd64）整份复制包目录 + `.dist-info` 进 site-packages，再 `import <pkg>` 验版本。全文见 `D:\homework\个人事务\技术笔记\PyInstaller打包实录_20261012.md` 第五节。
+- **打包环境（2026-12-08 起）**：`D:\dev\guangshu-packenv`（Python 3.11.15，24 个包 / 276 MB），精确版本固化在 `requirements_exe.txt`；`build_exe.ps1` 默认用它，可用 `GUANGSHU_PY` 覆盖。实测产物 **155.9 MB / 2,128 文件 / 63 DLL**（v0.5 是 158 MB / 63 DLL），构建约 1 分 30 秒。
+  ⚠️ **别用 anaconda 直接打包**（仍然成立）：会顺着它把 torch / torchvision / cv2 / tensorflow / transformers 拖进来，实测 2,298 MB / 203 DLL（14.5×），而两仓 `import` 计数全是 0。
+  **`.exe-env` 已退役但别删**：2026-12-08 的对照显示，它的 `ctypes` 1114 跟着**路径**走（同样的 `python -m venv` 建在 `D:\dev`/`%TEMP%` 正常、建在 `D:\homework` 下失败），所以「它坏了」这条**没有证据**；它也没在 `D:\dev` 下复验过，既不能判好也不能判坏。
+  **沙箱写域（旧结论已修正）**：曾记「二进制只能写 `D:\homework`，pip 下载被结构性堵死」。2026-12-08 在 `D:\dev` 建 venv + pip 联网装 24 个包**全部成功**——旧结论至少对 `D:\dev` 不成立。真正强的是下一条。
+- **`D:\homework` 的映像加载限制（2026-12-08）**：这棵树里启动 PyInstaller 产物 / venv 解释器会 `0xC0000142` / `_ctypes` 1114；同一份 10 月打的 v0.5 整目录复制到 `D:\dev\gs_v05_probe` 就正常启动。**打包环境与冒烟副本都放 `D:\dev`**，验收在副本上跑，不在原地跑。
+- **黑框闸（2026-12-08）**：所有控制台子进程带 `**NO_WINDOW`（dc `src/core/env.py`、壳 `standalone/core.py`；Rust `kill_tree` 的 taskkill 也带 `creation_flags`）。`tests/test_no_console_spawn.py`、`tests/test_no_console_window.py` 是静态闸，新增调用绕不过去。
+- **出包验收口径**：`scripts/accept_packaged.py <dist> --smoke-port <port>`，**静态 + 冒烟都绿**才算「能跑」；「目录看着对 / 体积正常」不算证据。
 - 窗口壳：**Rust + wry + 系统 WebView2**（`shell/src/main.rs`，release 1.03 MB），承载 `standalone/ui.html`。
   回落路线：**tkinter**（`app_tk.py`），WebView2 预探测失败或 `builder.build()` 真失败时自动启用，**回落路径已演练过**（不是只看探测返回 false）。核对图在窗口里是 PNG（`tools/overlay_png.py`，几何仍复用 `overlay.py`）。
   ⚠️ **不要再用 pywebview** —— 它靠 pythonnet/.NET，开发态就崩 `Python.Runtime.Loader.Initialize`，已彻底移除。Edge `--app` 同样不行（页面能取走但脚本不执行），这两条 2026-10-30 实测都死了。
