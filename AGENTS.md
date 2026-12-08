@@ -87,6 +87,8 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 6. **打包链必须一次跑完，不能拆**（`sync → 打包 → 安装包` 都走 `build_all.ps1`）。平台仓随时在推进，中间隔着别的事情就会打到旧快照上；而旧快照不会报错，只会安静地把旧代码封进包。2026-10-30 真事：快照停在 10-28，包里 `report.py` 的缺陷 2/3 修复全是 0 命中，而编译成功/目录干净/体积正常/pytest 全绿四个绿灯照旧。
 7. **新增任何快照/副本机制，先回答「谁负责把真相源灌进来」**。`build_exe.ps1` 现在会在 scrub 之前从 `D:\dev\OptiFlow`（或 `GUANGSHU_OPTIFLOW`）`/MIR` 重灌快照，并打一份差异摘要（来源仓 + 短 SHA + 新增/修改/删除 + 前 6 个文件名）。摘要全 0 才是正常的幂等状态。
 8. **三份文档改前先查最近改动**：`AGENTS.md`、`design.md`、`dev-state.md` 是本仓并发写风险最高的三份。改之前先跑 `git log -1 --format="%h %ar" -- <文件>`，动过就先 `git fetch` 再改；改完在提交信息里写明基于哪个 commit。这比事后关键词计数可靠。2026-10-30 现场：`44f355d` 刚把壳体积写成 0.95 MB，半天后就过期了。
+9. **断言退出码时禁止接管道**（`... | tail` 报的是 `tail` 的退出码，不是被检命令的）。要拿真实 rc 就单独跑一次，或 `set -o pipefail`。2026-12-08 两次同类翻车：README 的工具数抄错、`accept_packaged.py` 的 `rc=1` 被 `| tail` 显示成 `rc=0`——两次都是"看到了一个数字"就当成结论。
+10. **判活按 CommandLine 匹配，不按任何 PID 列**。`ps -W` 的列是 `PID PPID PGID WINPID …`，第 4 列是 Windows PID，`Get-Process -Id` 要的也是它——把第 1 列或 WINPID 当 PID 会报出「进程已消失」而实际在跑。正确写法：`Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like '*PyInstaller*' } | Select-Object ProcessId`。2026-12-08 同一个坑踩了三次（我一次、协调者两次）。
 
 ## 当前状态与下一步
 

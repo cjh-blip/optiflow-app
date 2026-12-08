@@ -104,6 +104,11 @@ python D:\homework\optiflow-app\scripts\real_smoke.py
 它会在桌面上**真的拉起 DIALux** 并点它（导入 → 落灯 → 计算 → 导出 PDF）。要求：DIALux 已装、
 没有别的 DIALux 会话在跑、演示时人在旁边看着。`[未验]`
 
+**跑之前先知道一件事**：这条链的 IES 兜底路线会把 `.ies` 复制进 **DIALux 文件对话框当前所在的目录**
+（`dialux-compiler/src/executor/uia/luminaire.ps1:427–441` 的 `Get-DialogFolder`），通常是上次用过的
+那个目录，往往就是仓库目录。所以**一次真机跑会在 repo 里留下 `.ies`/`.evo`**——今天就是这么来的。
+后果：`build_exe.ps1` 的脏树门会拒绝构建。演示完记得把它们移走再打包。
+
 演示时可以讲、不要按：讲清楚它今天一行都还没在这台机器上跑过，以及跑起来后**第一眼看什么**：
 
 - 每个动作后 `input-job-start` / `input-job-end` 两行；出现 `ok=false, reason=no-evo-match`

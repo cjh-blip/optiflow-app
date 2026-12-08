@@ -5,11 +5,29 @@
 #         backend\GuangshuBackend.exe + _internal\   ← Python 后端
 # 说明：壳只管起后端/开窗/收尸；后端沿用 PyInstaller --onedir（--onefile 每次调用都要重解包两百多兆，慢到不能用）
 
+param([switch]$AllowDirtySnapshot)   # 默认拒绝脏树构建；显式放行才继续，且 provenance 标 (allowed)
+
 $ErrorActionPreference = "Stop"
 
 $VERSION = "0.6.0"   # 与交付单/Release 对齐，只用于日志与产物追溯；0.6.0 = 界面壳换到 WebView2
 
-$PY    = "D:\homework\optiflow-app\.exe-env\Scripts\python.exe"   # 精简打包环境（只有必需包，不拖 anaconda 全家桶）
+$PY    = "D:\dev\anaconda3\python.exe"   # anaconda（2026-12-08 起）：.exe-env 的 _ctypes **初始化期**失败
+                                         # = ERROR_DLL_INIT_FAILED 1114（不是找不到模块 126：文件被找到了，
+                                         #   是初始化例程失败）。成因未查明——把 anaconda3\Library\bin 加进
+                                         #   PATH 也未修好；今天不在这个坑里继续挖，改走 anaconda。
+                                         # PyInstaller 6.22.2 已在 anaconda 里，rc=0。
+$PYKIND = "anaconda"                     # 产物由哪个解释器建决定体积基线：anaconda ≠ .exe-env
+
+# 用户级 site-packages 只在「分析期」给 PyInstaller 用。
+# 为什么必须加：anaconda 基座里没有 ezdxf，ezdxf 只装在用户级；下面第 53 行那句
+# PYTHONNOUSERSITE=1 会把用户级整个屏蔽 → 实测 `PYTHONNOUSERSITE=1 python -c "import ezdxf"`
+# 直接 ModuleNotFoundError。而 src/parser/dxf.py:17 是**模块级** `import ezdxf`，
+# 缺它 = 出包后图纸导入必坏（这是主功能，不是可选路径）。
+# --paths 只加分析期搜索路径：不改环境、不装包、不影响运行时的用户级设置。
+$USERSITE = Join-Path $env:APPDATA "Python\Python311\site-packages"
+if (-not (Test-Path (Join-Path $USERSITE "ezdxf"))) {
+    throw "用户级 site-packages 里找不到 ezdxf：$USERSITE（打包会缺 ezdxf，图纸导入必坏，先确认装在哪）"
+}
 $APP   = "D:\homework\optiflow-app"
 $SA    = "$APP\standalone"
 $SHELL = "$APP\shell"
@@ -46,6 +64,9 @@ Write-Host "开始打包后端（首次约 2~5 分钟）..." -ForegroundColor Cy
 # 根因：PyInstaller 的 bindepend 直接对 site.getusersitepackages() 做 is_dir()，没有任何保护；
 # 而那个目录的 ACL 属于另一个沙箱用户 → 连 stat 都被拒。指向一个不存在的可写路径即可绕开。
 $env:PYTHONNOUSERSITE = "1"
+# 让 PyInstaller 的 INFO 行实时落盘：stdout 被重定向到文件时 Python 默认块缓冲，
+# 于是 20 多分钟里日志一个字都没有，现场看起来和「卡死」一模一样（2026-12-08 踩过）。
+$env:PYTHONUNBUFFERED = "1"
 $env:PYTHONUSERBASE = "$BUILD\userbase"
 $env:PYTHONPATH = ""
 
@@ -72,7 +93,7 @@ function Get-SnapHash([string]$root) {
         }
 }
 $snapBefore = Get-SnapHash $SNAP
-robocopy $PLAT $SNAP /MIR /XD .git __pycache__ .pytest_cache .ruff_cache build pytest-of-cjh /NFL /NDL /NJH /NJS /NP | Out-Null
+robocopy $PLAT $SNAP /MIR /XD .git __pycache__ .pytest_cache .ruff_cache build pytest-of-cjh .venv *.egg-info /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "平台仓快照同步失败 robocopy=$LASTEXITCODE" }
 $snapAfter = Get-SnapHash $SNAP
 $bMap = @{}; foreach ($x in $snapBefore) { $bMap[$x.Rel] = $x.Hash }
@@ -82,7 +103,37 @@ $snapRemoved = @($bMap.Keys | Where-Object { -not $aMap.ContainsKey($_) })
 $snapChanged = @($aMap.Keys | Where-Object { $bMap.ContainsKey($_) -and $bMap[$_] -ne $aMap[$_] })
 $platCommit = (git -C $PLAT rev-parse --short HEAD 2>$null)
 $platDate   = (git -C $PLAT log -1 --format=%cd --date=short 2>$null)
-Write-Host ("  快照同步  ← {0} @ {1} ({2})" -f $PLAT, $platCommit, $platDate) -ForegroundColor Cyan
+
+# 工作树脏不脏：不校验的话，`快照同步 ← … @ <commit>` 这行会在包里装着
+# 未提交改动时仍然自称那个 commit —— 就是文件头警告的"赊账快照"，只是赊的是
+# 工作树而不是旧日期（2026-12-08 实发生过一次：快照含未提交的候选路径链，
+# 日志却写 a884c6d）。
+# 镜像每次构建都跑（上面 /MIR），所以"快照 = 工作树"是常态不变量；
+# 因此把脏文件清单一并打进日志，provenance 才是完整的：
+#   干净树  → 快照内容 == HEAD，日志的 commit 可信；
+#   脏  树  → 快照内容 == 工作树 ≠ HEAD，日志必须把差异点名列出来。
+$platDirty = @(git -C $PLAT status --porcelain 2>$null | Where-Object { $_ -notmatch '^\?\?\s+(\.venv/|uv\.lock)' })
+if ($platDirty.Count -gt 0) {
+    if (-not $AllowDirtySnapshot) {
+        # 拒绝：脏树的快照 = 工作树 ≠ HEAD，provenance 那行就会说假话。
+        # 只加注不停手等于没有门 —— 所以这里必须停，出口是显式的 -AllowDirtySnapshot。
+        Write-Host "  构建被拒  : 平台仓工作树有未提交改动（快照将不等于 commit）" -ForegroundColor Red
+        foreach ($d in $platDirty) { Write-Host "    ! $d" -ForegroundColor Red }
+        Write-Host "    先提交或回退；仅本机调试时用 -AllowDirtySnapshot（日志会标 (allowed)）" -ForegroundColor Red
+        throw "构建被拒：工作树不干净（$($platDirty.Count) 个文件）"
+    }
+    Write-Host ("  未提交    : {0} 个文件 —— 已由 -AllowDirtySnapshot 显式放行" -f $platDirty.Count) -ForegroundColor Yellow
+    foreach ($d in ($platDirty | Select-Object -First 8)) { Write-Host "    ! $d" -ForegroundColor Yellow }
+    if ($platDirty.Count -gt 8) { Write-Host "    ……（只列前 8 条）" -ForegroundColor DarkGray }
+}
+Write-Host ("  快照同步  ← {0} @ {1} ({2}){3}" -f $PLAT, $platCommit, $platDate,
+    $(if ($platDirty.Count -gt 0) { " + $($platDirty.Count) dirty (allowed)" } else { "" })) -ForegroundColor Cyan
+
+# 产物没说清是哪个解释器建的：同一个 commit 用 anaconda 与用 .exe-env 打出来是**两个不同的产物**
+# （体积基线与 --hidden-import 覆盖面都不同）。基线一旦漂移，没有这一行就会被读成回归。
+$pyVer = try { (& $PY -c "import sys;print(sys.version.split()[0])" 2>$null) } catch { "?" }
+Write-Host ("  解释器    : {0}  ({1}, {2})" -f $pyVer, $PYKIND, $PY) -ForegroundColor Cyan
+Write-Host "  体积基线  : 首次 anaconda 打包 = 新基线；与 .exe-env 产物的差异不是回归" -ForegroundColor DarkGray
 Write-Host ("  变更      : 新增 {0} / 修改 {1} / 删除 {2}（共 {3} 个文件）" -f `
     $snapAdded.Count, $snapChanged.Count, $snapRemoved.Count, $snapAfter.Count) -ForegroundColor Cyan
 foreach ($x in ($snapAdded   | Select-Object -First 6)) { Write-Host "    + $x" -ForegroundColor DarkGreen }
@@ -91,6 +142,33 @@ foreach ($x in ($snapRemoved | Select-Object -First 6)) { Write-Host "    - $x" 
 if ($snapChanged.Count -gt 6 -or $snapAdded.Count -gt 6 -or $snapRemoved.Count -gt 6) {
     Write-Host "    ……（只列前 6 条）" -ForegroundColor DarkGray
 }
+
+# ── 快照内清理（2026-12-08 coordinator 批准）：只删派生目录，印数再印字节。
+# 范围就写在这里，不接受参数扩大：$SNAP 下的 .venv、任意层 __pycache__、src/*.egg-info。
+# 三者都能由"跑一次代码"或"再镜像一次"重建，但它们仍是删除，所以必须印出来；
+# 且 /XD 只管"以后不拷"，管不了"已经在那儿" —— 这就是为什么需要这一段。
+# 另：执行过任何探针的树都会长出新 .pyc，所以清理得放在每次构建里，不能只做一次。
+$snapAbs  = (Resolve-Path -LiteralPath $SNAP).Path
+$buildAbs = (Resolve-Path -LiteralPath $APP).Path
+if (-not $snapAbs.StartsWith($buildAbs, [StringComparison]::OrdinalIgnoreCase)) {
+    throw "拒绝清理：$snapAbs 不在构建目录 $buildAbs 之下"
+}
+$purge = @()
+$purge += @(Get-ChildItem -LiteralPath $snapAbs -Directory -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -eq ".venv" })
+$purge += @(Get-ChildItem -LiteralPath $snapAbs -Directory -Recurse -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -eq "__pycache__" })
+$purge += @(Get-ChildItem -LiteralPath (Join-Path $snapAbs "src") -Directory -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like "*.egg-info" })
+$purgeFiles = 0; $purgeBytes = 0
+foreach ($p in $purge) {
+    $fs = @(Get-ChildItem -LiteralPath $p.FullName -Recurse -File -Force -ErrorAction SilentlyContinue)
+    $purgeFiles += $fs.Count
+    $purgeBytes += [int64](($fs | Measure-Object -Property Length -Sum).Sum)
+    Remove-Item -LiteralPath $p.FullName -Recurse -Force -ErrorAction SilentlyContinue
+}
+Write-Host ("  快照清理  : 删除 {0} 个目录 / {1} 个文件 / {2:N1} MB（.venv + __pycache__ + *.egg-info，范围限 $snapAbs）" -f `
+    $purge.Count, $purgeFiles, ($purgeBytes / 1MB)) -ForegroundColor Cyan
 
 $DCSTAGE = "$BUILD\dc_stage"
 if (-not (Test-Path -LiteralPath $WORDS)) { throw "找不到词表 $WORDS" }
@@ -107,6 +185,7 @@ if ($LASTEXITCODE -ne 0) { throw "scrub_snapshot 失败 exit=$LASTEXITCODE" }
     --name $BENAME `
     --distpath $DIST --workpath "$BUILD\work" --specpath $BUILD `
     --paths $SA `
+    --paths $USERSITE `
     --runtime-hook "$SA\_pyi_runtime_hook.py" `
     --add-data "$SA\ui.html;." `
     --add-data "$SA\tools;tools" `
