@@ -5,15 +5,15 @@
 > 2026-11-26 蒸馏：只保留「现役状态」+ 最近三天记录。**更早的全量历史在
 > `docs/dev-state_archive_20261126.md`**（含 10-11 起的逐轮细节），需要追溯再查那里。
 
-## 一、四仓与现役分支（2026-12-07 校准）
+## 一、四仓与现役分支（2026-12-08 校准）
 
 `D:\光枢\01_代码与主仓\` 下五个目录**全是 junction**，指向真身；从光枢那侧读写就是改真身，不是副本。
 
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
-| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `0a10433` |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `bbcf727` |
-| DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `202a3ab` |
+| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `fbb8b80` |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `a1f0a2e` |
+| DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `b1f9e47` |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
 另有 `D:\dev\OptiFlow-p0-progress`：**同一个 optiflow 远端的第二条克隆**，分支 `feat/p0-progress-visible`、`872f1dc`（11-03，已旧），入口叫 `P0工作区_OptiFlow-p0-progress`。别和平台仓改混。
@@ -61,10 +61,43 @@
   对话框内部状态。下一步：从地址栏 `ToolbarWindow32 id=1001` 读当前目录 → 把文件
   复制进去 → 按名选中。在此之前只用"工程目录已含该型号"的场景。
 - 六项指标只有平均照度能回读；UGR / Ra / CCT / 均匀度 / LPD 未定位控件。
-- PDF 导出未跑通；`delivery.py` 的 SHA-256 + complete 判定未落地。
+- **PDF 导出 2026-12-08 真机跑通一次**（41,576,521 B / 4 页 / 2,259 字符 / 有文字层）。
+  但工具当时把它报成「空文档（0 页）」，根因是 `report.py` 的 `_settled_size` 只要求
+  大小连续两轮相同，把「Microsoft Print to PDF」在 14,417,920 B 处的停顿当成写完；
+  已修（dc `17e77ba` 加重试、`b1f9e47` 把「空文档」改称「一直没写完」）。
+  `delivery.py` 的 SHA-256 + complete 判定仍未落地。
 - `standalone/ui.html` **五步导航仍未做**（界面现归本会话维护，2026-11-26 起；`design.md` / `ui.html` 不再算"他人未提交改动"）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-08 四块并行（真机 / MCP / 灯库 / 交付）；打包以 2298 MB 收场，原因是违背了本文档自己的一条铁律**：
+  - **【做了什么】** OptiFlow `a14215a`(uia 输入层) `9f605e6`(MCP 换官方 SDK) `ad860a8`(26 份 IES)
+    `fbb8b80`(灯库候选链)；壳 `c0f86e4`(组级残留) `4ba47da`(交付说明) `f7a4829`+`a1f0a2e`(打包加固/验收脚本)；
+    dc `17e77ba` `b1f9e47`(PDF 0 页)。**全部未 push。**
+  - **【真机】** 导入 31.4 s / 落灯 57.5 s（人工在工程树数过 **44 盏**）/ 计算 81.2 s，
+    三步 `residual []`；导出工具报假失败，产物 4 页 2259 字。
+    **灯具算法 `place_luminaire_at` / `given_layout` 从未被真机碰过**——今天验的是 DIALux 自动排布。
+  - **【打包病根】** 今天为绕开 `.exe-env` 的 `_ctypes` 失败改用 anaconda 打包，
+    产出 **2,298 MB / 18,569 文件 / 203 个 DLL**（v0.5 是 158 MB / 63 DLL，差 14.5×）。
+    **`AGENTS.md` 第 52–54 行早就写着「别用 anaconda 直接打包 —— PyInstaller 会顺着它把所有东西拖进去」。**
+    今天违背了这条，撞的正是它描述的坑：包里出现 torch / torchvision / cv2 / tensorflow /
+    transformers / panel / notebook / llvmlite / MKL 全套，而我们**一行都没 import**。
+  - **【exe 起不来不是包的错，而且成因 11-26 就记录过】** 打包 exe 启动报 `0xC0000142`
+    （DLL_INIT_FAILED）；拿 10 月的 v0.5 旧包对照，**同样报这个码**，而它只有 1 份 `python311.dll`、
+    没有 torch。→ 失败与今天的改动无关。已知机制见 `dialux-compiler/docs/rootcause_sandbox_dll_20261126.md`：
+    **agent shell 启动的进程会被注入 `tsbx.dll`，计算进程因此 fail-fast（`0xC0000409`）**，
+    走 WMI（`WmiPrvSE.exe` 起）则注入消失。**今天花了一整天重新发现这条已写好的根因。**
+    终局判定仍需人在真实桌面双击，脚本不可替代。
+  - **【`.exe-env` 的真实状态（新事实，明天要修）】** `import ctypes` →
+    `ImportError: DLL load failed while importing _ctypes: DLL 初始化例程失败`，进程退出码 **1**
+    （模块加载期，不是进程启动期）。**与 `0xC0000142` 是两个阶段、两个病因**，别合并。
+    修好它才谈小体积；PyInstaller 依赖 ctypes，故**不能"直接用 `.exe-env` 重打"**。
+  - **【验收脚本差点签字放行】** 新写的 `scripts/accept_packaged.py` 第一版对「只有 1/26 盏灯」的包
+    返回 `PASS`：`problems` 算了不入判决、`>0` 代替 `==26`、无逐字节比对。已修（三条 + 源仓不可达判 FAIL），
+    并用对抗夹具（删 25/26 + 把 `825` 改成 `800`）验证 PASS→FAIL。
+  - **【明天】** ① 人在真实桌面双击 `dist\光枢图纸导入\光枢图纸导入.exe`；② 修 `.exe-env` 的 ctypes；
+    ③ 剪枝目标写死：**DLL 数回到 63–80**，不是"删几个大目录"；**剪完仍崩是预期**。
+
 
 - **▶ 2026-12-07 超时回执不再丢中止原因（Hanako）**：
   - **【病根】** `standalone/core.py` 的 `timed_out` 分支直接 `return` 一句「已终止」，
