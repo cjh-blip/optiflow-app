@@ -3,13 +3,24 @@
 # 产物：D:\homework\optiflow-app\dist\_交付\光枢图纸导入_v0.1_win64.zip
 
 $ErrorActionPreference = "Stop"
+$VERSION = "0.6.0"          # 与 build_exe.ps1 的 VERSION 对齐；改版本只改这里和那里
 $APP   = "D:\homework\optiflow-app"
 $SRC   = "$APP\dist\光枢图纸导入"
 $HAND  = "$APP\dist\_交付"
 $STAGE = "$HAND\光枢图纸导入"
-$ZIP   = "$HAND\光枢图纸导入_v0.1_win64.zip"
+$ZIP   = "$HAND\光枢图纸导入_v${VERSION}_win64.zip"
 
 if (-not (Test-Path "$SRC\光枢图纸导入.exe")) { throw "没找到 exe：$SRC\光枢图纸导入.exe（先跑 build_exe.ps1）" }
+
+# 旧交付 zip 不删：挪到 dist\_归档\交付历史\。交付件是历史凭证，删了就追溯不了
+# （2026-12-08：原脚本 Remove-Item $HAND 会把上一次的 zip 一起清掉）。
+$ARCH = "$APP\dist\_归档\交付历史"
+if (Test-Path $HAND) {
+    New-Item -ItemType Directory -Force -Path $ARCH | Out-Null
+    Get-ChildItem $HAND -Filter *.zip -File -ErrorAction SilentlyContinue | ForEach-Object {
+        Move-Item -LiteralPath $_.FullName -Destination (Join-Path $ARCH $_.Name) -Force
+    }
+}
 
 # 运行时会在程序旁边产生日志/工作目录/浏览器配置，别打进交付包
 foreach ($junk in @("Guangshu", "work", "browser_profile", ".cache")) {
