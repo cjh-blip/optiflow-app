@@ -367,6 +367,75 @@ def _cmd_calc_surfaces(*, furniture: Any = None, surfaces: Any = None,
                                     "workplane_m": workplane_m}}}
 
 
+def _cmd_calc_points(*, furniture: Any = None, points: Any = None,
+                     exclude_ids: Any = None, workplane_m: Optional[float] = None,
+                     save: bool = True) -> Dict[str, Any]:
+    """真机：小桌面放计算点（只判该点照度，不判 U₀）。
+
+    为什么有这一步（2026-12-07 用户拍板，2026-12-08 真机验证）：异形桌（4 块 L 模块
+    拼成、中间有实体隔板）精确建面不可行——多边形计算面顶点只读，按 bbox 建矩形面
+    每块多盖 41%。改成一块一个计算点，看那一点的照度。
+
+    ``exclude_ids`` 与 ``calc_surfaces`` 同一口径（权威在平台仓），不行就报错，
+    不静默全建。
+    """
+    if points is None:
+        if not isinstance(furniture, list) or not furniture:
+            raise ValueError("要么给 furniture（IR 家具记录清单），要么给 points（点清单）")
+        for i, rec in enumerate(furniture, 1):
+            if not isinstance(rec, dict):
+                raise ValueError(f"第 {i} 条家具记录不是对象：{type(rec).__name__}")
+            has_poly = isinstance(rec.get("polygon"), (list, tuple)) and len(rec["polygon"]) >= 3
+            bbox = rec.get("bbox")
+            has_bbox = isinstance(bbox, (list, tuple)) and len(bbox) == 4
+            if not (has_poly or has_bbox):
+                raise ValueError(
+                    f"第 {i} 条家具记录既无 polygon 也无 bbox，取不出计算点：{rec.get('id')!r}")
+
+    exclude_source = "caller" if exclude_ids else "platform"
+    exclude_map: Dict[str, str] = {}
+    if exclude_ids:
+        if isinstance(exclude_ids, dict):
+            exclude_map = {str(k): str(v) for k, v in exclude_ids.items()}
+        else:
+            exclude_map = {str(k): "调用方排除" for k in exclude_ids}
+    elif points is None:
+        try:
+            from optiflow.plan_summary import calc_surface_excludes
+            exclude_map = dict(calc_surface_excludes())
+        except Exception as exc:  # noqa: BLE001 - 口径拿不到时明说，不静默全建
+            raise RuntimeError(
+                f"取不到平台排除口径（optiflow.plan_summary.calc_surface_excludes）：{exc}；"
+                "要么装好平台仓，要么显式传 exclude_ids") from exc
+
+    params: Dict[str, Any] = {"save": bool(save)}
+    if points is not None:
+        params["points"] = points
+    else:
+        params["furniture"] = furniture
+        if exclude_map:
+            params["exclude_ids"] = exclude_map
+    if workplane_m is not None:
+        params["workplane_m"] = float(workplane_m)
+
+    rec = _run("calc_points", params)
+    d = rec.get("data") or {}
+    return {"steps": d.get("steps"), "requested": d.get("requested"),
+            "created": d.get("created"), "failed": d.get("failed"),
+            "skipped": d.get("skipped"), "save": d.get("save"),
+            # 口径随回执一起走：下游不该猜这一行是 E 还是 Ē/U₀
+            "judged": d.get("judged"), "uniformity": d.get("uniformity"),
+            "points": d.get("points"),
+            "state": {"requested": d.get("requested"),
+                      "created": d.get("created"),
+                      "failed": d.get("failed")},
+            "evidence": {"inputs": {"furniture": len(furniture or []),
+                                    "points": len(points or []),
+                                    "exclude_ids": sorted(exclude_map),
+                                    "exclude_source": exclude_source,
+                                    "workplane_m": workplane_m}}}
+
+
 def _cmd_place_furniture(*, furniture: Any) -> Dict[str, Any]:
     if not isinstance(furniture, dict):
         raise RuntimeError("furniture 必须是 IR 家具记录对象（含 id/bbox/height_m）")
@@ -484,6 +553,23 @@ _reg(Command(
               help="{id: 理由} 或 [id]；不给就用平台口径 plan_summary.calc_surface_excludes()"),
         Param("workplane_m", "float", required=False,
               help="工作面高度（缺省取家具 height_m，再缺省 0.75）"),
+        Param("save", "bool", required=False, default=True, help="建完是否保存（默认保存）"),
+    ),
+))
+_reg(Command(
+    id="dialux.real.calc_points", handler=_cmd_calc_points, group="dialux.real",
+    description=("真机：小桌面放计算点——IR 家具多边形取「离边界最远的内部点」，"
+                 "一块一个点；只判该点照度，不判 U₀（异形桌的合规口径）"),
+    returns="{steps, requested, created, failed, skipped, judged, uniformity, points, state, evidence}",
+    params=(
+        Param("furniture", "json", required=False,
+              help="IR 家具记录清单（每条含 id/polygon 或 bbox/height_m）；与 points 二选一"),
+        Param("points", "json", required=False,
+              help="现成的点清单 [{name,x,y,z}]；给了就不看 furniture"),
+        Param("exclude_ids", "json", required=False,
+              help="{id: 理由} 或 [id]；不给就用平台口径 plan_summary.calc_surface_excludes()"),
+        Param("workplane_m", "float", required=False,
+              help="参考平面高度（缺省取家具 height_m，再缺省 0.75）"),
         Param("save", "bool", required=False, default=True, help="建完是否保存（默认保存）"),
     ),
 ))
