@@ -41,7 +41,8 @@ logger = logging.getLogger(__name__)
 _STEP_SINK: Optional[Callable[[Dict[str, Any]], None]] = None
 #: 真机是独占前台的动作，所以「本轮跑的是谁、可能留下什么」挂在这一处状态上，
 #: 不另起全局：`action`/`evo` 供取消链报残留，`residual` 供成功回执补字段。
-_ACTIVE: Dict[str, Any] = {"proc": None, "action": "", "evo": None, "residual": []}
+_ACTIVE: Dict[str, Any] = {"proc": None, "action": "", "evo": None, "residual": [],
+                           "dialux_pid": 0}
 
 
 def set_step_sink(fn: Optional[Callable[[Dict[str, Any]], None]]) -> None:
@@ -490,6 +491,10 @@ def _cmd_launch_dialux(*, evo: str) -> Dict[str, Any]:
     """
     rec = _run("launch_dialux", {"evo": evo})
     d = rec.get("data") or {}
+    # 后续动作（导入/落灯/计算/导出）全部按这个 pid 定位窗口：
+    # WMI 拉起的 DIALux 没有 MainWindowHandle，驱动按名找会 init 失败。
+    if d.get("pid"):
+        _ACTIVE["dialux_pid"] = int(d["pid"])
     return {"pid": d.get("pid"), "frame": d.get("frame"), "evo": d.get("evo"),
             "steps": d.get("steps"),
             "state": {"pid": d.get("pid"), "frame": d.get("frame")},
@@ -503,7 +508,7 @@ def _cmd_calculate(*, timeout_s: Any = None, process_name: Any = None) -> Dict[s
     这里只把 `via` 原样带出去——是「真算完了」还是「本来就不用算」，
     界面必须能分开说，不能都写"算完"。
     """
-    params: Dict[str, Any] = {}
+    params: Dict[str, Any] = {"target_pid": int(_ACTIVE.get("dialux_pid") or 0)}
     if timeout_s:
         params["timeout_s"] = timeout_s
     if process_name:
@@ -526,7 +531,8 @@ def _cmd_import_luminaire(*, ies: str) -> Dict[str, Any]:
     本回执只证明"导入流程走完（含点完成向导）"，不代表型号一定可用。
     真正判据是下一步落灯时能否在目录里选中它。
     """
-    rec = _run("import_luminaire", {"ies": ies})
+    rec = _run("import_luminaire", {"ies": ies,
+                                    "target_pid": int(_ACTIVE.get("dialux_pid") or 0)})
     d = rec.get("data") or {}
     return {"steps": d.get("steps"), "ies": d.get("ies"),
             "prototype": d.get("prototype"), "verified": False,
@@ -552,7 +558,8 @@ def _cmd_place_luminaire_at(*, placements: Any, save: bool = True,
             raise ValueError(f"第 {i} 条落灯记录不是对象：{type(row).__name__}")
         if row.get("z") is None:
             raise ValueError(f"第 {i} 条落灯记录缺 z（安装高度）。层高不能猜，先确认层高")
-    params: Dict[str, Any] = {"placements": placements, "save": bool(save)}
+    params: Dict[str, Any] = {"placements": placements, "save": bool(save),
+                              "target_pid": int(_ACTIVE.get("dialux_pid") or 0)}
     if evo:
         params["evo"] = str(evo)
     rec = _run("place_luminaire_at", params)
@@ -724,7 +731,8 @@ def _cmd_ugr(*, point: Any = None, step_deg: Optional[float] = None,
 
 
 def _cmd_export_report(*, pdf: str, ids: Any = None) -> Dict[str, Any]:
-    rec = _run("export_report", {"pdf": pdf, "ids": ids})
+    rec = _run("export_report", {"pdf": pdf, "ids": ids,
+                                 "target_pid": int(_ACTIVE.get("dialux_pid") or 0)})
     d = rec.get("data") or {}
     return {"pdf": d.get("pdf"), "text_chars": d.get("text_chars"),
             "pages": d.get("pages"), "steps": d.get("steps"),
