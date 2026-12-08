@@ -20,15 +20,18 @@
 取消：`cancel_active()` 杀 runner 进程树**＋接 dc `cancel_file_dialogs` 清遗留文件对话框**；
 DIALux 内为半成品，界面须如实提示。
 
-纪律：失败抛异常带人话（注册表契约，壳负责呈现）；回执带 `state` / `evidence`。
+纪律：失败抛异常带人话（注册表契约，壳负责呈现）；回执带 `state` / `evidence` / `residual`。
+`residual` 是**不回滚的如实代价**：逐动作写清 DIALux 里可能留下什么，取消链也照发。
 """
 from __future__ import annotations
 
 import logging
 import os
 import sys
+from dataclasses import replace
+from functools import wraps
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import core
 
@@ -36,13 +39,208 @@ from optiflow.commands import COMMANDS, Command, Param, register
 
 logger = logging.getLogger(__name__)
 _STEP_SINK: Optional[Callable[[Dict[str, Any]], None]] = None
-_ACTIVE: Dict[str, Any] = {"proc": None}
+#: 真机是独占前台的动作，所以「本轮跑的是谁、可能留下什么」挂在这一处状态上，
+#: 不另起全局：`action`/`evo` 供取消链报残留，`residual` 供成功回执补字段。
+_ACTIVE: Dict[str, Any] = {"proc": None, "action": "", "evo": None, "residual": []}
 
 
 def set_step_sink(fn: Optional[Callable[[Dict[str, Any]], None]]) -> None:
     """壳侧安装 STEP 流回调（进度条/日志）；传 None 卸载。线程内回调，壳负责回主线程。"""
     global _STEP_SINK
     _STEP_SINK = fn
+
+
+# posted 半点击只清左键：`click()` 的默认按钮，也是本仓唯一在用的。
+# 同时清 right/middle 会给「这一轮没点过」的窗口发孤立 WM_RBUTTONUP，
+# DefWindowProc 据此生成 WM_CONTEXTMENU（见 cancel_posted_click docstring），
+# 代价大于收益。真要用右键，往这个元组里加一个字符串即可。
+_POSTED_CLEAR_BUTTONS = ("left",)
+
+
+#: 失败/取消时这个动作**可能在 DIALux 里留下什么**——逐动作写，不写一句通用话。
+#: 依据是该动作实际做的事：导入向导、自动排布、计算模态、打印对话框留下的东西不同。
+#: 本工具**不回滚**，这份清单就是「如实代价」的正文；写不出来的动作宁可说「无法判断」。
+_RESIDUAL_BY_ACTION: Dict[str, tuple] = {
+    "launch_dialux": ("DIALux 可能停在启动/加载中途：窗口在，工程未必就绪",),
+    "import_stf": ("可能有只导入一半的空间/房间结构（STF 部分生效）",
+                   "可能有未走完的导入向导窗口",
+                   ".evo 可能已保存到中途版本的修改"),
+    "import_luminaire": ("型号可能已进工程灯具目录，但导入向导没走完",
+                         "可能有未关闭的导入文件对话框"),
+    "place_luminaires": ("工程灯具目录可能多出本轮导入、但没排布出去的型号",
+                         "可能有排布到一半的灯具（数量/坐标不完整）",
+                         ".evo 可能未保存：屏幕上的灯在、文件里没有"),
+    "replace_luminaires": ("可能有只换了一部分灯具的配光（新旧型号混在工程里）",
+                           ".evo 可能未保存"),
+    "place_luminaire_at": ("可能只落了部分灯位（少于清单数量）",
+                           "已落的灯留在工程里，尚未与图纸核对",
+                           ".evo 可能未保存"),
+    "calc_surfaces": ("可能只建了部分计算面（面清单不完整）", ".evo 可能未保存"),
+    "calc_points": ("可能只放了部分计算点（点清单不完整）", ".evo 可能未保存"),
+    "place_furniture": ("可能有已放置、但未与 IR 记录核对的家具", ".evo 可能未保存"),
+    "calculate": ("计算可能停在中途：读数仍是上一次的，不能当本轮结果",
+                  "DIALux 可能停在计算模态窗口，主界面暂时不可操作"),
+    "ugr": ("UGR 可能只测了部分测点/视角（读数不完整）",
+            "DIALux 可能停在计算模态窗口"),
+    "export_report": ("可能生成了不完整的报告文件（页数/文本层不足）",
+                      "可能有未关闭的打印/保存对话框"),
+}
+#: 表里没有的动作：宁可说不知道，也不给一句假的「无残留」。
+_RESIDUAL_UNKNOWN = ("未知动作：无法判断 DIALux 内可能留下什么，请人工检查工程",)
+
+
+class RealActionError(RuntimeError):
+    """真机动作失败：除了人话消息，还带 `action` 与 `residual`。
+
+    成功路径把残留写进回执；失败路径没有回执可挂，就挂在这里——「DIALux 里可能留下
+    什么」不该只活在日志里，也不该因为本轮抛了异常就消失。
+    """
+
+    def __init__(self, message: str, action: str = "",
+                 residual: Optional[List[str]] = None) -> None:
+        super().__init__(message)
+        self.action = action
+        self.residual: List[str] = list(residual or [])
+
+
+def _dedupe(items: List[str]) -> List[str]:
+    return list(dict.fromkeys(items))
+
+
+def _residual_for(action: str, ok: bool = False) -> List[str]:
+    """这个动作失败/取消后可能留下什么；`ok=True`（干净成功）回空表。"""
+    if ok:
+        return []
+    return list(_RESIDUAL_BY_ACTION.get(action, _RESIDUAL_UNKNOWN))
+
+
+def _residual_from_cleanup(rec: Dict[str, Any], strict_unknown: bool = False) -> List[str]:
+    """输入层留下的。三种情况必须分开，不许混成一句「可能有」：
+
+    * 收掉了（`posted_cleared`）→ 空；
+    * 有窗口、PostMessage 返回 0 → **真残留**；
+    * hwnd=0（no-process/no-window/ambiguous…）→ 既不能断言有、也不能断言没有：
+      干净成功时不提（否则每轮一条假红），失败/取消时（`strict_unknown=True`）明说「无法确认」。
+    """
+    if not rec or rec.get("reason") == "non-win32" or rec.get("posted_cleared"):
+        return []
+    why = rec.get("reason") or "unknown"
+    if rec.get("hwnd"):
+        return [f"可能有半截点击的按下态（posted 未清除：hwnd={rec['hwnd']} {why}）"]
+    if strict_unknown:
+        return [f"无法确认 posted 半点击是否清除（{why}，hwnd=0）"]
+    return []
+
+
+def _emit_residual_step(name: str, title: str, residual: List[str],
+                        prefix: str = "") -> None:
+    """残留清单进 STEP 流；空表也发一条，让「没有」和「没人说」长得不一样。"""
+    if _STEP_SINK is None:
+        return
+    body = "；".join(residual) if residual else "无已知残留"
+    try:
+        _STEP_SINK({"type": "step", "name": name, "title": title,
+                    "ok": not residual, "detail": (prefix + body)[:400], "progress": None})
+    except Exception:                       # noqa: BLE001 - 回调是壳侧的，别让它攆死本轮
+        pass
+
+
+def _emit_cancel_residual_step(rec: Dict[str, Any]) -> None:
+    """取消链的如实代价：**不回滚**，逐条说清可能留下什么，绝不说成「取消成功」。
+
+    措辞按「本轮到底有没有真机动作在跑」分岔，**不按清单是否为空**：没有动作时
+    `_residual_for("")` 会落进「未知动作」分支，把「什么都没跑」说成「有个未知动作
+    留了一地」。而用户点晚了一秒的取消（动作刚结束）正是这条路径——那是常亮的假红。
+    """
+    action = str(_ACTIVE.get("action") or "")
+    proc = _ACTIVE.get("proc")
+    alive = callable(getattr(proc, "poll", None)) and proc.poll() is None
+    if not action and not alive:
+        _emit_residual_step("cancel-residual", "取消后的残留（不回滚）", [],
+                            prefix="不回滚：当前没有真机动作在跑，")
+        return
+    residual = _dedupe(_residual_for(action) + _residual_from_cleanup(rec, strict_unknown=True))
+    _emit_residual_step("cancel-residual", "取消后的残留（不回滚）", residual,
+                        prefix=f"不回滚：DIALux 内为半成品（{action or '动作未知'}），可能留下：")
+
+
+def _input_cleanup(phase: str, hwnd: Optional[int] = None,
+                   evo: Optional[str] = None) -> Dict[str, Any]:
+    """收两处输入残留，返回可进 STEP 的 dict（不抛，不改业务结果）。
+
+    1. posted 半点击：`WM_*BUTTONUP` 进同一个 hwnd。只有它收得掉「取消正好落在
+       `WM_LBUTTONDOWN` 与 `WM_LBUTTONUP` 之间」的那半个点击——`release_all()`
+       读的是 `GetAsyncKeyState`，对 posted 消息一无所知；
+    2. 系统层按下态：`release_all()`，收崩溃/取消留下的 Shift、W。
+
+    hwnd 没给就现场解析（`optiflow.uia.window.find_dialux_hwnd`，plan A）。解析失败
+    返回 0 + 原因码，**不猜**：此时 posted 半点击明确「未清除」，`release_all` 照跑。
+    原因码：found / no-process / no-window / no-evo-match / ambiguous，外加
+    no-uia（平台仓没装好）与 error=<Type>: <msg>；下游不许把后三个读成成功。
+
+    **跨进程限制**：DOWN 的 lParam 记账在 runner 子进程里，壳侧这个实例没有记录，
+    `cancel_posted_click` 于是退回 `make_mouse_lparam(0, 0)`——UP 清得掉按下态，
+    清不掉原坐标。要连坐标一起还，得让 runner 回报它最后一次 DOWN 的 lParam。
+    """
+    try:
+        hwnd_i = int(hwnd or 0)             # 传进来的不是数字也不许让清扫炸掉整轮 job
+    except (TypeError, ValueError):
+        hwnd_i = 0
+    rec: Dict[str, Any] = {"phase": phase, "hwnd": hwnd_i,
+                           "posted_cleared": False, "keys_released": False,
+                           "reason": ""}
+    if sys.platform != "win32":
+        rec["reason"] = "non-win32"
+        return rec
+    try:
+        from optiflow.uia.input import Win32Input
+    except Exception as exc:                # noqa: BLE001 - 清扫不该拉垮真机链
+        rec["reason"] = f"no-uia: {type(exc).__name__}"
+        return rec
+    try:
+        if not rec["hwnd"]:
+            from optiflow.uia.window import find_dialux_hwnd
+            h, why = find_dialux_hwnd(evo)
+            rec["hwnd"], rec["reason"] = int(h or 0), why
+        else:
+            rec["reason"] = "found"     # 调用方已经解析好了，不再猜第二次
+        inp = Win32Input(rec["hwnd"])
+        if rec["hwnd"]:
+            cleared = [inp.cancel_posted_click(b) for b in _POSTED_CLEAR_BUTTONS]
+            rec["posted_cleared"] = all(cleared)
+        inp.release_all()
+        rec["keys_released"] = True
+    except Exception as exc:                # noqa: BLE001 - 同上
+        rec["reason"] = f"error={type(exc).__name__}: {exc}"[:200]
+    return rec
+
+
+def _emit_input_step(rec: Dict[str, Any]) -> None:
+    """把 `_input_cleanup` 的结果送进 STEP 流。
+
+    `_STEP_SINK` 为 None 时不发（壳没装进度窗），**但清扫已经跑完**——这里改的只是
+    「有没有人看见」，不是「有没有做」。三条分支零静默：hwnd 为 0 必须写明
+    posted 半点击未清除，不能与「清干净了」在日志里长得一样。
+    """
+    if _STEP_SINK is None:
+        return
+    keys = "已跑" if rec["keys_released"] else "失败"
+    if rec["reason"] == "non-win32":
+        ok, detail = False, "非 Windows，跳过输入清扫"
+    elif rec["posted_cleared"] and rec["keys_released"]:
+        ok, detail = True, "posted 半点击已清除，系统层按下的键已抬"
+    elif rec["hwnd"]:
+        why = "PostMessage 返回 0" if rec["reason"] == "found" else rec["reason"]
+        ok, detail = False, f"posted 半点击未清除（{why}）；release_all {keys}"
+    else:
+        ok, detail = False, (f"hwnd=0（{rec['reason']}），posted 半点击未清除；"
+                             f"release_all {keys}")
+    try:
+        _STEP_SINK({"type": "step", "name": f"input-{rec['phase']}",
+                    "title": f"清理输入状态（{rec['phase']}）", "ok": ok,
+                    "detail": detail, "progress": None})
+    except Exception:                       # noqa: BLE001 - 回调是壳侧的，别让它攆死清扫
+        pass
 
 
 def cancel_active() -> bool:
@@ -59,6 +257,13 @@ def cancel_active() -> bool:
     if proc is not None and proc.poll() is None:
         core.kill_tree(proc)
         cancelled = True
+    # 先杀再清扫：`/F` 把 runner 的 finally 掐掉了，抬键与 posted 半点击只能由壳补。
+    # 顺序不能反——活着的进程随时能再按下去；清对话框排最后，它只关 #32770。
+    rec = _input_cleanup("cancel", evo=_ACTIVE.get("evo"))
+    _emit_input_step(rec)
+    # 取消 = 报残留，不是「取消成功」：先说清这个动作可能在 DIALux 里留下什么（不回滚），
+    # 再说对话框清了几个。两条都在 STEP 流里，静默零。
+    _emit_cancel_residual_step(rec)
     n, note = _cancel_leftover_dialogs()
     # 2026-10-20 真机复核：`cancel-dialogs` 三处全缺。旧码只在 n>0 时发事件，
     # 於是「没清到」「根本没跑」「import 就炸」在日志里长得一模一样；
@@ -166,18 +371,78 @@ def _guard_real() -> None:
             "离线链（解析/指标/报告）不受影响。")
 
 
-def _run(action: str, params: Dict[str, Any]) -> Dict[str, Any]:
-    """守卫 → 子进程执行 → 成功回 receipt、失败抛人话（注册表纪律）。"""
-    _guard_real()
-    r = core.run_real(
-        action, params,
-        on_step=(lambda ev: _STEP_SINK(ev)) if _STEP_SINK else None,
-        proc_cb=lambda p: _ACTIVE.update(proc=p),
-    )
-    if not r.get("ok"):
-        raise RuntimeError(str(r.get("err") or "真机动作失败（runner 未给原因）"))
-    return r["receipt"]
+def _cleanup_safely(phase: str, evo: Optional[str]) -> Dict[str, Any]:
+    """清扫是尽力而为：它自己炸了只记日志，绝不影响本轮结果；返回清扫记录。
 
+    `finally` 里抛出的异常会**替换**已有返回值与正在传播的异常——成功回执变成
+    RuntimeError，runner 的真错误被盖成「清扫失败」。job-start 同理更糟：它会把一个
+    本来就该跑的动作整个挡住。两条路都在这里吞掉，不设 r、不重抛。
+
+    返回 `_input_cleanup` 的 dict（炸了回空 dict）：残留清单要靠它判断 posted 半点击
+    有没有收掉——清扫失败本身也是一条残留。
+    """
+    try:
+        rec = _input_cleanup(phase, evo=evo)
+        _emit_input_step(rec)
+        return rec
+    except Exception as exc:        # noqa: BLE001
+        logger.warning("%s 输入清扫失败（本轮结果不受影响）：%s", phase, exc)
+        return {}
+
+
+def _run(action: str, params: Dict[str, Any]) -> Dict[str, Any]:
+    """守卫 → 清扫 → 子进程执行 → 清扫 → 成功回 receipt、失败抛人话（注册表纪律）。
+
+    job 前后各清一次输入状态：前一次收**上一轮**崩溃/取消留下的按下态（否则这一轮
+    第一次点击就已经错），后一次收这一轮的；未捕获异常也要走到 `finally`。
+
+    `residual`：回执里的 `list[str]`，说清「DIALux 里可能留下什么」。干净成功是空表；
+    失败时挂在 `RealActionError.residual` 上（失败没有回执可挂）并另发一条 STEP。
+    本工具不回滚，这份清单就是如实代价——所以它按动作算，不是一句「可能有半成品」。
+    """
+    _guard_real()
+    # launch_dialux 之前没有窗口、也没有按键，清扫必然全假（no-process）——常亮的红
+    # STEP 会训练人忽略真红。只跳过这一个动作，其余一律照清（@coordinator 11:50 定的）。
+    skip_cleanup = action == "launch_dialux"
+    evo = params.get("evo")
+    _ACTIVE.update(action=action, evo=evo, residual=[])
+    if not skip_cleanup:
+        _cleanup_safely("job-start", evo)
+    receipt: Dict[str, Any] = {}
+    err: Optional[BaseException] = None
+    residual: List[str] = []
+    try:
+        r = core.run_real(
+            action, params,
+            on_step=(lambda ev: _STEP_SINK(ev)) if _STEP_SINK else None,
+            proc_cb=lambda p: _ACTIVE.update(proc=p),
+        )
+        if not r.get("ok"):
+            raise RealActionError(str(r.get("err") or "真机动作失败（runner 未给原因）"),
+                                  action=action, residual=_residual_for(action))
+        receipt = r.get("receipt") or {}
+        if not isinstance(receipt, dict):        # runner 回了个非 dict：包一层，不丢内容
+            receipt = {"data": receipt}
+    except BaseException as exc:      # noqa: BLE001 - 只为在 finally 里补残留，随后原样抛出
+        err = exc
+        raise
+    finally:
+        end = _cleanup_safely("job-end", evo) if not skip_cleanup else {}
+        residual = _dedupe(_residual_for(action, ok=err is None)
+                           + _residual_from_cleanup(end, strict_unknown=err is not None))
+        _ACTIVE["residual"] = list(residual)
+        # 本轮收尾：清掉「正在跑」的标记（残留清单已经算完）。否则点晚了一秒的取消会把
+        # 上一轮的动作当成正在跑，再报一次「半成品」——正是要避免的那种假红。
+        _ACTIVE.update(action="", evo=None)
+        if err is not None:
+            try:                                  # 异常类若不可写属性，就只靠 STEP 说
+                setattr(err, "residual", list(residual))
+            except Exception:                     # noqa: BLE001
+                pass
+            _emit_residual_step("residual", f"失败残留（{action}）", residual,
+                                prefix="不回滚：DIALux 内可能留下：")
+    receipt["residual"] = list(residual)
+    return receipt
 
 # ---------------------------------------------------------------- handlers
 def _cmd_import_stf(*, stf: str) -> Dict[str, Any]:
@@ -469,8 +734,26 @@ def _cmd_export_report(*, pdf: str, ids: Any = None) -> Dict[str, Any]:
 
 # ---------------------------------------------------------------- 登记
 def _reg(cmd: Command) -> None:
-    if cmd.id not in COMMANDS:          # 幂等：壳被重复 import 不炸
-        register(cmd)
+    """登记动作，并给**每个**回执补上 `residual`（一处改，13 个动作都带）。
+
+    `_run` 已经把本轮残留算好放在 `_ACTIVE["residual"]`：成功且清扫干净是空表。
+    失败路径没有回执可补，残留挂在 `RealActionError.residual` 上 + 一条 STEP。
+    这样「DIALux 里可能留下什么」不取决于哪个 handler 记得写。
+    """
+    if cmd.id in COMMANDS:          # 幂等：壳被重复 import 不炸
+        return
+    handler = cmd.handler
+
+    # `wraps` 保留 `__name__`/`__doc__`/**`__wrapped__`**：以后若有人按 handler 签名推导
+    # schema，看到的是原签名，不是 (*args, **kwargs)。
+    @wraps(handler)
+    def _with_residual(*args: Any, **kwargs: Any) -> Dict[str, Any]:
+        out = handler(*args, **kwargs)
+        if isinstance(out, dict):
+            out.setdefault("residual", list(_ACTIVE.get("residual") or []))
+        return out
+
+    register(replace(cmd, handler=_with_residual))
 
 
 _reg(Command(

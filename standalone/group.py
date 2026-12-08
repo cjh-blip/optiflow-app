@@ -6,7 +6,9 @@
 1. **从第 N 步开始 = 切片，不是状态恢复。** 跳过的行动不重放，也不假装做过。
    借鉴的是 BetterGI 的 `SkipToStartTask`：指针 + 切片，不校验前半段。
 2. **`need` 必须机器可验。** 验不了就记 `warn`，不记 `ok`——「进程在」不等于
-   「工程已加载」，这事在 2026-11-30 的 120 秒里已经吃过一次。
+   「工程已加载」，这事在 2026-11-30 的 120 秒里已经吃过一次。2026-12-08 把这条
+   拆成两个事实：`window`（主窗口在，可由 `find_dialux_hwnd` 验）与 `project`
+   （工程真载入，**永远验不了**，只会是 warn）。
 3. **跳过的行动在回执里标 `skipped`，绝不标 `done`。** 交付物要能看出「本次从哪接入」。
 
 本模块只做判定（纯函数），不碰 HTTP、不碰 DIALux：给一份 facts，回一份体检单。
@@ -35,13 +37,13 @@ ACTIONS: tuple[Action, ...] = (
            "先填布局图路径（.dxf）"),
     Action("inputs", "生成 DIALux 输入", ("ir",), "stf",
            "先解析：没有 IR 就拿不到房间轮廓与净高"),
-    Action("launch", "启动 DIALux", ("evo",), "dialux_ready",
+    Action("launch", "启动 DIALux", ("evo",), "window",
            "先填 DIALux 工程路径（.evo）"),
-    Action("import", "导入型号", ("dialux_ready", "ies"), "model",
+    Action("import", "导入型号", ("window", "project", "ies"), "model",
            "DIALux 要开着工程，并且填了要导入的 .ies"),
-    Action("place", "按坐标落灯", ("dialux_ready", "ir"), "placed",
+    Action("place", "按坐标落灯", ("window", "project", "ir"), "placed",
            "先解析出灯位；DIALux 要开着工程"),
-    Action("readout", "算完读数", ("dialux_ready",), "metrics",
+    Action("readout", "算完读数", ("window", "project"), "metrics",
            "DIALux 没开：先启动并打开工程"),
     Action("deliver", "出报告交付", ("metrics",), "zip",
            "还没有实测数据：先算完读数"),
@@ -56,7 +58,9 @@ FACT_LABELS: Dict[str, str] = {
     "ies": "灯型号（.ies）",
     "ir": "解析产物 IR",
     "stf": "DIALux 输入（STF）",
-    "dialux_ready": "DIALux 已开着工程",
+    "dialux_ready": "DIALux 已开着工程",      # 旧复合事实，壳仍在喂它（见下面的桥）
+    "window": "DIALux 主窗口在",
+    "project": "工程已载入（.evo 真的开着）",
     "model": "型号已进灯具目录",
     "placed": "灯已落在图纸坐标",
     "metrics": "实测数据",
@@ -64,7 +68,14 @@ FACT_LABELS: Dict[str, str] = {
 }
 
 #: 这些事实当前**无法机器验证**。它们只会是 warn，永远不该是 ok。
-UNVERIFIABLE: frozenset[str] = frozenset({"model", "placed"})
+#: `project` 在这里是刻意的：能查到 hwnd 只证明窗口在，证不了工程真载入——
+#: 2026-11-30 那 120 秒就是「进程在」被当成「就绪」。
+UNVERIFIABLE: frozenset[str] = frozenset({"model", "placed", "project"})
+
+#: 新事实 ← 旧键的桥：壳（`app.py._group_facts`）今天只喂 `dialux_ready`。
+#: 旧键只在调用方**没给**新键时才生效，语义按同一份证据解释（None＝没验，False＝没有）。
+_LEGACY_FACT_ALIASES: Dict[str, str] = {"window": "dialux_ready",
+                                        "project": "dialux_ready"}
 
 
 def action(action_id: str) -> Action:
@@ -118,7 +129,10 @@ def preflight(a: Action, facts: Dict[str, Optional[bool]],
             checks.append(verdict(fact, None, details.get(fact, "无法机器验证")))
             continue
         state = facts.get(fact)
-        checks.append(verdict(fact, state, details.get(fact, "")))
+        legacy = _LEGACY_FACT_ALIASES.get(fact)
+        if fact not in facts and legacy:      # 老调用方只给复合事实，别让它变成「没填」
+            state = facts.get(legacy)
+        checks.append(verdict(fact, state, details.get(fact) or details.get(legacy or "", "")))
         if state is False:
             missing.append(fact)
     return {"ok": not missing, "checks": checks, "missing": missing}
