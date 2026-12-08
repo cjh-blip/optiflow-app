@@ -207,13 +207,28 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
 @media (max-width:720px){
   body{padding:18px 16px 16px}
 }
+.ver{font-size:11.5px;color:var(--fg-dim);font-weight:400;margin-left:6px;letter-spacing:.02em}
+.help-btn{position:fixed;right:16px;bottom:16px;z-index:30;width:34px;height:34px;border-radius:50%;
+  border:1px solid var(--line);background:#fff;color:var(--fg-dim);font-size:15px;line-height:1;cursor:pointer}
+.help-btn:hover{color:var(--fg);border-color:var(--accent)}
+.tour-mask{position:fixed;inset:0;background:rgba(28,25,20,.45);display:flex;align-items:center;
+  justify-content:center;z-index:60;padding:20px}
+.tour-mask[hidden]{display:none}
+.tour{background:#fff;border-radius:14px;max-width:540px;width:100%;padding:22px 24px 18px;
+  box-shadow:0 18px 50px rgba(0,0,0,.18)}
+.tour h3{margin:0 0 12px;font-size:16px}
+.tour ol{margin:0 0 12px;padding-left:20px;display:grid;gap:10px}
+.tour li{font-size:13px;line-height:1.6}
+.tour li span{display:block;color:var(--fg-dim);font-size:12px;margin-top:2px}
+.tour-remember{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--fg-dim)}
+.tour-act{margin-top:14px;display:flex;justify-content:flex-end}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="head">
     <div class="mark"></div>
-    <div class="who"><h1>光枢 · 独立版</h1><p class="sub" id="status">填两张 DXF，先解析出房间、家具与灯位。</p></div>
+    <div class="who"><h1>光枢 · 独立版 <span class="ver" id="ver"></span></h1><p class="sub" id="status">填两张 DXF，先解析出房间、家具与灯位。</p></div>
     <ol class="rail" id="rail">
       <li data-k="1">选图纸</li>
       <li data-k="2">认图</li>
@@ -337,6 +352,23 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
     </section>
   </div>
 </div>
+
+<button class="help-btn" id="tour-open" type="button" title="再看一次新手引导">?</button>
+
+<div class="tour-mask" id="tour" hidden>
+  <div class="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+    <h3 id="tour-title">第一次用？照这四步走</h3>
+    <ol>
+      <li><b>点右上角「填入示例路径」</b><span>包里自带两张示例图纸，不用自己准备。</span></li>
+      <li><b>点橙色的「一条龙（解析 + 核对 + 输入）」</b><span>等十几秒：解析图纸 → 核对 → 生成 DIALux 输入。</span></li>
+      <li><b>看两处：7 项检查是否全绿、核对图里的轮廓是不是你的房间</b><span>这一步是肉眼验，不是只看绿点。</span></li>
+      <li><b>换自己的图时，只改前两格</b><span>「房间布局」必填；「灯具布置」「报告 PDF」可以先空着。</span></li>
+    </ol>
+    <label class="tour-remember"><input type="checkbox" id="tour-never"> 下次不再显示</label>
+    <div class="tour-act"><button class="btn primary" id="tour-ok" type="button">知道了，开始</button></div>
+  </div>
+</div>
+
 <script>
 // 壳注入 window.__GS_TOKEN（每次启动随机生成）；浏览器直开（开发态）没有它，后端也不校验。
 // 包一层 fetch 自动带 Bearer，页面里其余代码不用关心鉴权。
@@ -1171,6 +1203,22 @@ setInterval(() => { fetch('/api/ping').catch(() => {}); }, 5000);
 renderRail();
 refreshReal();
 setInterval(refreshReal, 8000);
+
+// ── 版本号：从后端读，界面不写死（2026-12-08 之前 /api/ping 里写死 0.1.0，改了十几次版本都没动）
+fetch('/api/ping').then((r) => r.json())
+  .then((s) => { if (s && s.version) $('ver').textContent = 'v' + s.version; })
+  .catch(() => {});
+
+// ── 新手引导：第一次打开自动出现；勾「不再显示」就记住；右下角 ? 随时再看
+const TOUR_KEY = 'gs.tour.seen';
+const tour = $('tour');
+$('tour-open').onclick = () => { tour.hidden = false; };
+$('tour-ok').onclick = () => {
+  if ($('tour-never').checked) { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) {} }
+  tour.hidden = true;
+};
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') tour.hidden = true; });
+try { if (!localStorage.getItem(TOUR_KEY)) tour.hidden = false; } catch (e) { tour.hidden = false; }
 </script>
 </body>
 </html>

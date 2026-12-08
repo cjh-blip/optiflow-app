@@ -3,7 +3,10 @@
 # 产物：D:\homework\optiflow-app\dist\_交付\光枢图纸导入_v0.1_win64.zip
 
 $ErrorActionPreference = "Stop"
-$VERSION = "0.6.0"          # 与 build_exe.ps1 的 VERSION 对齐；改版本只改这里和那里
+$VER_FILE = "D:\homework\optiflow-app\standalone\version.py"   # 单一版本来源（同 build_exe.ps1）
+$m = Select-String -Path $VER_FILE -Pattern 'VERSION\s*=\s*"([^"]+)"' -ErrorAction Stop
+if (-not $m) { throw "读不到版本号：$VER_FILE" }
+$VERSION = $m.Matches[0].Groups[1].Value
 $APP   = "D:\homework\optiflow-app"
 $SRC   = "$APP\dist\光枢图纸导入"
 $HAND  = "$APP\dist\_交付"
