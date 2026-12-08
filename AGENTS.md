@@ -114,6 +114,7 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
     共性：它们都发生在**代码与真实产物的交界处**——测试里一切都被 mock，而边界上没人看。
     所以规矩是：**声称「从产物验证过」时，验证对象必须是产物本身**（包内路径、产物内文件、真实进程），
     而不是源仓；并且**一条跑不了就跳过的检查，比没有这条检查更危险**。
+12. **真机验证必须由用户在桌面上双击 exe，不能在 Agent 会话里起后端。** Agent 的运行会话与用户桌面隔开：文件能读写、进程能起、HTTP 能调，但**看不见用户桌面上的窗口**（EnumWindows 空、`MainWindowHandle=0`、UIA 树跨桌面隔离）。Agent 起的后端会继承这个隔离，dc 驱动于是报 `no-window-process` / `main-window-not-found`，而且用户那边 DIALux 明明开着——2026-12-08 晚为此绕了 20 分钟。正确姿势：交付 exe 给用户双击（后端跑在用户桌面）→ Agent 用 urllib（`ProxyHandler({})`）调 `/api/real/*` 指挥。**另两条同期待修**：① 导入型号卡死在 File 菜单 UIA 调用（150 s 超时，`lum-clean` 后无 STEP）；② 驱动没有「把 DIALux 置前」——坐标类点击会被挡在前面的窗口吃掉（纯 UIA 控件操作不受遮挡影响）。
 
 ## 当前状态与下一步
 

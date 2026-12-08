@@ -11,9 +11,9 @@
 
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
-| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `fbb8b80` |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `a1f0a2e` |
-| DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `b1f9e47` |
+| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `ae45634` |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `d303a85` |
+| DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `7682943` |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
 另有 `D:\dev\OptiFlow-p0-progress`：**同一个 optiflow 远端的第二条克隆**，分支 `feat/p0-progress-visible`、`872f1dc`（11-03，已旧），入口叫 `P0工作区_OptiFlow-p0-progress`。别和平台仓改混。
@@ -57,6 +57,9 @@
 
 ## 四、尚未解决
 
+- **导入型号 File 菜单卡死（12-08 晚新证据）**：点「文件 → 导入灯具」的 UIA 调用挂起，
+  150 s 超时被杀，`lum-clean` 后无任何 STEP。与下面「target-not-in-dialog」是两码事
+  （那个是对话框里选不中，这个是菜单都点不到）。`target_pid` 修复后仍卡，已排除窗口定位。
 - **全新型号导入 IES 仍失败**（`target-not-in-dialog`）。文本输入只渲染、不注册进
   对话框内部状态。下一步：从地址栏 `ToolbarWindow32 id=1001` 读当前目录 → 把文件
   复制进去 → 按名选中。在此之前只用"工程目录已含该型号"的场景。
@@ -69,6 +72,18 @@
 - `standalone/ui.html` **五步导航仍未做**（界面现归本会话维护，2026-11-26 起；`design.md` / `ui.html` 不再算"他人未提交改动"）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-08 晚（本会话）：国标判据可编辑 v0.6.5 ＋ 运行区真机首跑，挖出 WMI 窗口句柄 bug**：
+  - **【做了什么】** 壳 `f9b583c`（国标判据：内置复核表＋用户覆盖＋PDF 导入识别候选＋达标显示；
+    「从 PDF 取指标」改名「从 PDF 取实测」）→ `d303a85`（launch 后透传 target_pid）；
+    dc `7682943`（四个 UIA 驱动支持 `-TargetPid`）。平台仓今晚未动（仍 `ae45634`）。**全部未 push。**
+  - **【真机】** 运行区四步首跑：launch ✅（`Project: Loaded`）→ import ❌（File 菜单 UIA 挂起，
+    三次复现，150 s 超时）→ place ❌（`no-window-process`，WMI 拉起的 DIALux 无 `MainWindowHandle`，
+    驱动按句柄非零过滤必挂）→ readout 未跑到。根因：12-07/08 的真机验证全是**手工开着的 DIALux**
+    （有句柄），WMI launch 路径从未与后续步骤连跑过。已修 target_pid；import 卡死与「置前缺失」待修。
+  - **【环境教训】** Agent 会话与用户桌面隔开（看不见窗口、UIA 跨桌面隔离）——真机验证必须
+    用户双击 exe（后端跑在用户桌面），Agent 只调 HTTP。为此今晚已交付桌面 v0.6.5。
+  - **【打包】** v0.6.5 已出包（155.9 MB），21:41 复制到桌面 `光枢图纸导入\`。
 
 - **▶ 2026-12-08 四块并行（真机 / MCP / 灯库 / 交付）；anaconda 打包产出 2298 MB，当天下午换干净环境修正为 155.9 MB**：
   - **【做了什么】** OptiFlow `a14215a`(uia 输入层) `9f605e6`(MCP 换官方 SDK) `ad860a8`(26 份 IES)
