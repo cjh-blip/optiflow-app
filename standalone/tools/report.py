@@ -12,8 +12,15 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from datetime import date
 from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent          # standalone/
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+import criteria as criteria_mod  # noqa: E402
 
 OLD_ACCOUNT = {"avg": 856, "min": 329, "max": 1079, "u0": 0.38}   # 09-10 那次，禁止当本轮
 
@@ -104,24 +111,35 @@ def parse_numbers(text: str) -> dict:
     return d
 
 
-def judge(d: dict) -> list:
-    """对标国标（阈值来自 JGJ 57-2016 会议室口径 + 我们的判据表）"""
+def judge(d: dict, rules: dict | None = None) -> list:
+    """对标国标。rules 缺省用内置复核表；每行 (名称, 判据串, 实测串, 达标?)。
+
+    判据不再写死：内置 GB/T 50034-2024 复核表 + 本机覆盖（criteria.py），
+    覆盖来自用户在界面手改或「导入国标 PDF」识别确认。
+    """
+    if rules is None:
+        rules, _src = criteria_mod.effective(HERE)
     rows = []
-    if d["avg_lx"] is not None:
-        rows.append(("维持平均照度 Ē", "≥ 500 lx", f"{d['avg_lx']:.0f} lx", d["avg_lx"] >= 500))
-    if d["u0"] is not None:
-        rows.append(("照度均匀度 U₀", "≥ 0.60", f"{d['u0']:.2f}", d["u0"] >= 0.60))
-    if d["lpd_w_m2"] is not None:
-        rows.append(("照明功率密度 LPD", "参照 GB 55015 限值", f"{d['lpd_w_m2']:.2f} W/m²", None))
-    if d["cri"] is not None:
-        rows.append(("显色指数 Ra", "≥ 80", f"{d['cri']}", d["cri"] >= 80))
+    checks = (
+        ("illuminance_avg", "维持平均照度 Ē", d["avg_lx"], lambda v: f"{v:.0f} lx"),
+        ("uniformity_u0", "照度均匀度 U₀", d["u0"], lambda v: f"{v:.2f}"),
+        ("ugr", "统一眩光值 UGR", d.get("ugr"), lambda v: f"{v:.1f}"),
+        ("ra", "显色指数 Ra", d["cri"], lambda v: f"{v}"),
+        ("lpd_target", "照明功率密度 LPD", d["lpd_w_m2"], lambda v: f"{v:.2f} W/m²"),
+    )
+    for metric, label, val, fmt in checks:
+        if val is None:
+            rows.append((label, criteria_mod.clause_of(rules.get(metric)), "未取到", None))
+            continue
+        ok, clause = criteria_mod.judge(metric, val, rules)
+        rows.append((label, clause, fmt(val), ok))
     if d["cct_k"] is not None:
-        rows.append(("相关色温 CCT", "3300–5300 K", f"{d['cct_k']} K", 3300 <= d["cct_k"] <= 5300))
-    rows.append(("眩光 UGR", "≤ 19", "未取到（DIALux 已算，报告无带标签值）", None))
+        ok = 3300 <= d["cct_k"] <= 5300
+        rows.append(("相关色温 CCT", "3300–5300 K", f"{d['cct_k']} K", ok))
     return rows
 
 
-def render_html(d: dict, rows: list, src: Path) -> str:
+def render_html(d: dict, rows: list, src: Path, criteria_src: str = "") -> str:
     def cell(v, unit="", nd=0):
         return "未取到" if v is None else (f"{v:.{nd}f}{unit}" if isinstance(v, float) else f"{v}{unit}")
 
@@ -161,7 +179,7 @@ td.t{{color:#6b625a}}
   <div class="card"><div class="k">功率密度</div><div class="v">{cell(d['lpd_w_m2'],' W/m²',2)}</div></div>
 </div>
 
-<h2>二、对标国标（JGJ 57-2016 会议室口径）</h2>
+<h2>二、对标国标（判据：{criteria_src or '内置复核表'}）</h2>
 <table><tr><th>项目</th><th>要求</th><th>实测</th><th>判定</th></tr>{trs}</table>
 
 <h2>三、灯具与配置</h2>
@@ -199,6 +217,8 @@ def main() -> int:
     ap.add_argument("--pdf", required=True)
     ap.add_argument("--out-html", default=None)
     ap.add_argument("--out-json", default=None)
+    ap.add_argument("--criteria-dir", default=None,
+                    help="判据覆盖目录（criteria_overrides.json 所在）；缺省用内置复核表")
     a = ap.parse_args()
     src = Path(a.pdf)
     if not src.exists():
@@ -226,9 +246,10 @@ def main() -> int:
         }, ensure_ascii=False))
         return 2
 
-    rows = judge(d)
+    rules, criteria_src = criteria_mod.effective(a.criteria_dir or HERE)
+    rows = judge(d, rules)
     if a.out_html:
-        Path(a.out_html).write_text(render_html(d, rows, src), encoding="utf-8")
+        Path(a.out_html).write_text(render_html(d, rows, src, criteria_src), encoding="utf-8")
     if a.out_json:
         Path(a.out_json).write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({"ok": True, "pages": d.get("pages"), "values": d,

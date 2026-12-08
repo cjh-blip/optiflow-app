@@ -83,6 +83,19 @@ h1{margin:0;font-size:16px;font-weight:650}
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cu{font-size:10.5px;font-weight:400;color:var(--fg-dim);margin-left:3px}
 .note{margin:8px 0 0;font-size:11px;color:var(--fg-dim);line-height:1.5}
+/* 国标判据卡（更多输入里）：数值行 + 候选条 + 达标标记 */
+.crit{margin-top:8px;padding:8px 10px;border:1px dashed var(--line-strong);border-radius:9px}
+.crit .row{margin-top:5px}
+.crit .lbl{width:auto;min-width:96px}
+.crit .num{flex:0 0 84px}
+.crit .unit{flex:none;font-size:11px;color:var(--fg-dim)}
+.crit .ov{flex:none;font-size:11px;color:var(--accent-deep)}
+.cand{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-top:6px}
+.cand .ck{font-size:11px;color:var(--accent-deep)}
+.cand .qt{display:block;font-size:11.5px;color:var(--fg-dim);margin:2px 0 4px}
+.cand .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.mark{font-style:normal;font-weight:640;margin-left:5px;font-size:12px}
+.mark.ok{color:var(--ok)} .mark.bad{color:var(--warn)}
 ul.checks{list-style:none;margin:9px 0 0;padding:8px 0 0;border-top:1px solid var(--line);display:grid;gap:3px}
 ul.checks li{display:flex;align-items:baseline;gap:7px;font-size:12px}
 ul.checks li.muted{color:var(--fg-dim);font-size:11.5px}
@@ -250,16 +263,28 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
         <input id="dxf" class="path" spellcheck="false" placeholder="布局图.dxf 的完整路径"><button class="btn sm pick" data-kind="dxf" type="button" title="打开文件选择器">…</button></div>
       <div class="row"><label class="lbl" for="dxf-lum">灯具布置</label>
         <input id="dxf-lum" class="path" spellcheck="false" placeholder="灯具图.dxf（不给则从布局图里找灯）"><button class="btn sm pick" data-kind="dxf_lum" type="button" title="打开文件选择器">…</button></div>
-      <div class="row"><label class="lbl" for="pdf">报告 PDF</label>
-        <input id="pdf" class="path" spellcheck="false" placeholder="DIALux 导出的报告 PDF（可后填）"><button class="btn sm pick" data-kind="pdf" type="button" title="打开文件选择器">…</button></div>
+      <div class="row"><label class="lbl" for="pdf">DIALux 报告 PDF</label>
+        <input id="pdf" class="path" spellcheck="false" placeholder="DIALux 算完导出的报告（抽实测值；国标判据已内置）"><button class="btn sm pick" data-kind="pdf" type="button" title="打开文件选择器">…</button></div>
       <div class="row adv" hidden><label class="lbl" for="ies">灯型号 IES</label>
         <input id="ies" class="path" spellcheck="false" placeholder="要送进 DIALux 的 .ies 文件"><button class="btn sm pick" data-kind="ies" type="button" title="打开文件选择器">…</button></div>
       <div class="row adv" hidden><label class="lbl" for="evo">工程 evo</label>
         <input id="evo" class="path" spellcheck="false" placeholder="DIALux 工程（打包交付用，可空）"><button class="btn sm pick" data-kind="evo" type="button" title="打开文件选择器">…</button></div>
+      <div class="row adv" hidden><label class="lbl" for="gb">国标 PDF</label>
+        <input id="gb" class="path" spellcheck="false" placeholder="国标文件（如 GB/T 50034），导入后识别判据候选"><button class="btn sm pick" data-kind="pdf" data-target="gb" type="button" title="打开文件选择器">…</button>
+        <button class="btn sm" id="gb-ingest" type="button">识别判据</button></div>
+      <div class="adv crit" hidden>
+        <p class="note" id="crit-note">国标判据：内置 GB/T 50034-2024 复核表（会议室口径，人工核对过），只用于「达标/未达标」显示，不影响解析与真机。可直接改数字后「保存判据」，或导入国标 PDF → 识别 → 点候选「应用」。</p>
+        <div id="crit-grid"></div>
+        <div class="acts">
+          <button class="btn sm" id="crit-save" type="button">保存判据</button>
+          <button class="btn sm" id="crit-reset" type="button">恢复默认</button>
+        </div>
+        <div id="crit-cand"></div>
+      </div>
       <div class="row"><label class="lbl" for="ceil">净高 m</label>
         <input id="ceil" class="num" type="number" step="0.1" min="0" value="4.0"></div>
       <div class="note">第一次用？点右上角「填入示例路径」——两张示例图纸就在包里，不用自己准备。
-        房间布局<b>必填</b>；灯具布置、报告 PDF 可以先空着（不填灯图就从布局图里找灯）。</div>
+        房间布局<b>必填</b>；灯具布置、DIALux 报告 PDF 可以先空着（不填灯图就从布局图里找灯）。国标判据（Ē ≥ 目标照度、U₀ ≥ 0.60 等）已内置，不用提供文件。</div>
     </section>
 
     <section class="card act">
@@ -269,7 +294,7 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
         <button id="run" class="btn" type="button">解析</button>
         <button id="overlay" class="btn" type="button">叠加核对</button>
         <button id="inputs" class="btn" type="button">生成 DIALux 输入</button>
-        <button id="report" class="btn" type="button">从 PDF 取指标</button>
+        <button id="report" class="btn" type="button">从 PDF 取实测</button>
         <button id="deliver" class="btn" type="button">打包交付</button>
       </div>
       <div class="act-foot">
@@ -280,6 +305,7 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
     <section class="card">
       <div class="card-head"><span class="k">R</span><h2>运行</h2>
         <span class="hint" id="run-stage">未开始</span></div>
+      <p class="note">真机四步按顺序点：启动 DIALux → 导入型号 → 按坐标落灯 → 算完读数。缺什么会自己弹出输入框；跑起来后别动鼠标（它在替你操作 DIALux）。</p>
       <div class="prog-meta"><span id="run-msg">点「开始跑流水线」</span><b id="run-pct">—</b></div>
       <div class="prog" id="prog"><div class="prog-fill" id="prog-fill"></div></div>
       <p class="run-age" id="run-age" hidden></p>
@@ -362,7 +388,7 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
       <li><b>点右上角「填入示例路径」</b><span>包里自带两张示例图纸，不用自己准备。</span></li>
       <li><b>点橙色的「一条龙（解析 + 核对 + 输入）」</b><span>等十几秒：解析图纸 → 核对 → 生成 DIALux 输入。</span></li>
       <li><b>看两处：7 项检查是否全绿、核对图里的轮廓是不是你的房间</b><span>这一步是肉眼验，不是只看绿点。</span></li>
-      <li><b>换自己的图时，只改前两格</b><span>「房间布局」必填；「灯具布置」「报告 PDF」可以先空着。</span></li>
+      <li><b>换自己的图时，只改前两格</b><span>「房间布局」必填；「灯具布置」「DIALux 报告 PDF」可以先空着。国标判据已内置，想换在「更多输入」里改。</span></li>
     </ol>
     <label class="tour-remember"><input type="checkbox" id="tour-never"> 下次不再显示</label>
     <div class="tour-act"><button class="btn primary" id="tour-ok" type="button">知道了，开始</button></div>
@@ -414,17 +440,25 @@ async function post(p, b) {
 //   还没跑   →「—」
 //   跑了但缺 →「缺」（悬停给 why）
 //   有数     → 数字 + 单位
-const RES = { est: null, real: null };
+const RES = { est: null, real: null, crit: null };
 const rnum = (v, d = 1) => {
   const n = Number(v);
   if (v === null || v === undefined || v === '' || !Number.isFinite(n)) return null;
   return Number.isInteger(n) ? String(n) : n.toFixed(d);
 };
+// 六项指标 key → 判据表 metric；达标标记只做显示，不拦任何流程
+const RULE_OF = { e_avg: 'illuminance_avg', u0: 'uniformity_u0', ugr: 'ugr', ra: 'ra', lpd: 'lpd_target' };
+const judgeMark = (k, v) => {
+  const c = (RES.crit || {})[RULE_OF[k]];
+  if (!c || v == null || c.value == null || c.op == null) return '';
+  const ok = (c.op === '>=' || c.op === '≥') ? v >= c.value : v <= c.value;
+  return `<em class="mark ${ok ? 'ok' : 'bad'}" title="判据：${esc(c.clause_text || '')}">${ok ? '✓' : '✗'}</em>`;
+};
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g,
   (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const resCell = (label, v, unit) => (v == null
+const resCell = (label, v, unit, mark = '') => (v == null
   ? `<span class="na">${label} —</span>`
-  : `<span>${label} <b>${v}</b><i>${unit || ''}</i></span>`);
+  : `<span>${label} <b>${v}</b><i>${unit || ''}</i>${mark}</span>`);
 // 「缺」不是 0、也不是留白：说明白是哪一个数没拿到、为什么没拿到。
 const missCell = (label, whyText) =>
   `<span class="na miss" title="${esc(whyText || '报告里没有这个数')}">${label} 缺</span>`;
@@ -450,7 +484,7 @@ function renderRes() {
     const miss = RES.real.missing || [];
     const whyOf = (k) => { const x = miss.find((i) => i.key === k); return x ? x.why : ''; };
     const cell = (k, label, d, unit) => (m[k]
-      ? resCell(label, rnum(m[k].value, d), m[k].unit != null ? m[k].unit : unit)
+      ? resCell(label, rnum(m[k].value, d), m[k].unit != null ? m[k].unit : unit, judgeMark(k, m[k].value))
       : missCell(label, whyOf(k)));
     $('res-real').innerHTML = [
       cell('e_avg', 'Ē', 0, 'lx'), cell('u0', 'U₀', 2, ''),
@@ -629,7 +663,7 @@ $('inputs').onclick = async () => {
   hint($('act-hint'), '已生成 DIALux 输入', 'ok');
 };
 $('report').onclick = async () => {
-  if (!body().pdf) return hint($('act-hint'), '先填报告 PDF 路径', 'warn');
+  if (!body().pdf) return hint($('act-hint'), '先填 DIALux 报告 PDF 路径', 'warn');
   hint($('act-hint'), '抽数中（大报告要等一两分钟）…');
   const r = await post('/report', body());
   if (!r.ok) return hint($('act-hint'), '没做成：' + why(r), 'warn');
@@ -638,6 +672,7 @@ $('report').onclick = async () => {
   if (r.actual) {
     RES.real = r.actual;
     if (r.estimate) RES.est = r.estimate;
+    if (r.criteria) RES.crit = r.criteria;
   } else {                                  // 旧后端兜底：把 values 拼成同形状
     const v = r.values || {};
     const mk = (k, label, val, unit) => (val == null ? null : { label, value: val, unit });
@@ -915,6 +950,7 @@ function finish(s) {
       && s.receipt.actual.metrics && Object.keys(s.receipt.actual.metrics).length) {
     RES.real = s.receipt.actual;
     if (s.receipt.estimate) RES.est = s.receipt.estimate;
+    if (s.receipt.criteria) RES.crit = s.receipt.criteria;
     renderRes();
   }
 }
@@ -1019,7 +1055,7 @@ async function startJob(path, payload, waitText) {
 
 // 高级输入默认收起：IES 与 evo 只在导入型号、打包交付时用得到，
 // 常驻会把卡片 1 撑高 76px，下排核对图跟着矮一截。
-const advRows = () => document.querySelectorAll('.row.adv');
+const advRows = () => document.querySelectorAll('.adv');
 let advOpen = false;
 function setAdv(on) {
   advOpen = on;
@@ -1232,7 +1268,7 @@ document.querySelectorAll('.pick').forEach((b) => {
     try {
       const r = await (await fetch('/api/pick?kind=' + kind)).json();
       if (r.ok && r.path) {
-        const id = kind === 'dxf_lum' ? 'dxf-lum' : kind;
+        const id = b.dataset.target || (kind === 'dxf_lum' ? 'dxf-lum' : kind);
         $(id).value = r.path;
         hint($('act-hint'), '已选：' + r.path);
       } else if (!r.ok) {
@@ -1245,6 +1281,84 @@ document.querySelectorAll('.pick').forEach((b) => {
     b.disabled = false;
   };
 });
+
+// ── 国标判据：内置复核表 + 手改覆盖 + 导入国标 PDF 识别候选 ──
+// 判据只用于「达标/未达标」显示，不影响解析、落灯、计算。
+let CRIT = null;
+async function loadCriteria() {
+  try {
+    const r = await (await fetch('/api/criteria')).json();
+    if (!r.ok) return;
+    CRIT = r.criteria || {};
+    RES.crit = CRIT;
+    renderCrit();
+  } catch { /* 服务没起就不画，别挡主界面 */ }
+}
+function renderCrit() {
+  if (!CRIT) return;
+  $('crit-grid').innerHTML = Object.entries(CRIT).map(([m, c]) => {
+    const v = c.value == null ? '' : c.value;
+    const src = `${c.standard || ''} ${c.table || ''} 第 ${c.clause || ''} 条`.trim();
+    return `<div class="row"><label class="lbl">${esc(c.label || m)}</label>
+      <input class="num" data-metric="${esc(m)}" type="number" step="any" value="${esc(String(v))}" title="${esc(src)}">
+      <span class="unit">${esc(c.unit || '')} ${esc(c.op || '')}</span>
+      ${c.overridden ? '<span class="ov">已改</span>' : ''}</div>`;
+  }).join('');
+}
+function readCritInputs() {
+  const out = {};
+  document.querySelectorAll('#crit-grid input').forEach((i) => {
+    const v = i.value.trim();
+    out[i.dataset.metric] = v === '' ? null : Number(v);
+  });
+  return out;
+}
+$('crit-save').onclick = async () => {
+  const r = await post('/criteria', { values: readCritInputs() });
+  if (!r.ok) return hint($('act-hint'), '判据没存上：' + why(r), 'warn');
+  CRIT = r.criteria || {};
+  RES.crit = CRIT;
+  renderCrit();
+  renderRes();
+  hint($('act-hint'), '判据已保存（只影响达标显示）', 'ok');
+};
+$('crit-reset').onclick = async () => {
+  const r = await post('/criteria/reset', {});
+  if (!r.ok) return hint($('act-hint'), '没恢复成：' + why(r), 'warn');
+  CRIT = r.criteria || {};
+  RES.crit = CRIT;
+  renderCrit();
+  renderRes();
+  hint($('act-hint'), '判据已恢复内置默认', 'ok');
+};
+$('gb-ingest').onclick = async () => {
+  const pdf = $('gb').value.trim();
+  if (!pdf) return hint($('act-hint'), '先填国标 PDF 路径（点「…」选文件）', 'warn');
+  hint($('act-hint'), '识别中（切条文＋抽数值，大文件要等一会）…', 'busy');
+  const r = await post('/criteria/ingest', { pdf });
+  if (!r.ok) return hint($('act-hint'), '没识别成：' + why(r), 'warn');
+  const cands = r.candidates || [];
+  if (!cands.length) {
+    $('crit-cand').innerHTML = `<p class="note">${esc(r.note || '没抽出条文。国标若是扫描件（没有文本层），识别不了；可手改上方数字。')}</p>`;
+    return hint($('act-hint'), '没抽出数值候选', 'warn');
+  }
+  const labelOf = (m) => ((CRIT || {})[m] || {}).label || m;
+  $('crit-cand').innerHTML = `<p class="note">入库 ${r.clauses} 条条文，抽到 ${cands.length} 条数值候选——逐条核对再点「应用」（只填进上方输入框，点「保存判据」才生效）：</p>`
+    + cands.map((c, i) => `<div class="cand"><span class="ck">第 ${esc(c.clause_no || '?')} 条 · 第 ${esc(String(c.page || '?'))} 页</span>
+        <span class="qt">${esc(c.quote)}</span>
+        <div class="acts">${Object.entries(c.values).map(([m, v]) =>
+          `<button class="btn sm" data-app="${i}:${esc(m)}:${v}">${esc(labelOf(m))} = ${v}</button>`).join(' ')}</div></div>`).join('');
+  hint($('act-hint'), `国标入库 ${r.clauses} 条，抽到 ${cands.length} 条候选`, 'ok');
+};
+$('crit-cand').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-app]');
+  if (!btn) return;
+  const [i, m, v] = btn.dataset.app.split(':');
+  const inp = document.querySelector(`#crit-grid input[data-metric="${CSS.escape(m)}"]`);
+  if (inp) inp.value = v;
+  hint($('act-hint'), `候选 ${Number(i) + 1} 已填进「${m}」输入框——核对无误后点「保存判据」生效`, 'ok');
+});
+loadCriteria();
 
 // ── 拖放：壳把落下的文件路径塞进来（网页自己拿不到路径） ──
 window.__gsDropFiles = (paths) => {

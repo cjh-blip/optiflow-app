@@ -1024,7 +1024,8 @@ def extract_report(pdf: str, out_html: Path, out_json: Path) -> dict:
             pass
     try:
         r = _run(_script_cmd("tools/report.py", ["--pdf", pdf,
-                                                 "--out-html", str(out_html), "--out-json", str(out_json)]))
+                                                 "--out-html", str(out_html), "--out-json", str(out_json),
+                                                 "--criteria-dir", str(out_json.parent)]))
     except Exception as exc:  # noqa: BLE001 - 起不来也要落成 ok=False，不甩栈
         msg = f"抽数脚本起不来：{exc}"
         return {"ok": False, "code": "report.runner_failed", "message": msg, "error": msg}

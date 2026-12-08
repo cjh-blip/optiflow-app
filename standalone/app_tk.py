@@ -460,7 +460,7 @@ class App:
 
         self._row(box, "房间布局", self.v_dxf, 0)
         self._row(box, "灯具布置", self.v_lum, 1)
-        self._row(box, "报告 PDF", self.v_pdf, 2)
+        self._row(box, "DIALux 报告 PDF", self.v_pdf, 2)
 
         row = tk.Frame(box, bg=SURFACE)
         row.grid(row=3, column=0, columnspan=3, sticky="w", padx=12, pady=(3, 8))
@@ -665,7 +665,7 @@ class App:
     def do_report(self):
         pdf = self.v_pdf.get().strip()
         if not pdf:
-            return self.say("先填报告 PDF 路径", "warn")
+            return self.say("先填 DIALux 报告 PDF 路径", "warn")
         self._work("抽数中（大报告要等一两分钟）…", lambda: self._pdf_report(pdf))
 
     def do_lamp_pick(self):
