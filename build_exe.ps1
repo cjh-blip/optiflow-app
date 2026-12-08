@@ -9,7 +9,13 @@ param([switch]$AllowDirtySnapshot)   # 默认拒绝脏树构建；显式放行�
 
 $ErrorActionPreference = "Stop"
 
-$VERSION = "0.6.0"   # 与交付单/Release 对齐，只用于日志与产物追溯；0.6.0 = 界面壳换到 WebView2
+# 版本号只有一个来源：standalone/version.py（改版本只改那一行）。
+# 2026-12-08 之前版本散在三处（本脚本、交付脚本、/api/ping 里还写死 0.1.0），
+# 结果改了一堆代码、版本一个都没动；现在统一正则读。
+$VER_FILE = "D:\homework\optiflow-app\standalone\version.py"
+$m = Select-String -Path $VER_FILE -Pattern 'VERSION\s*=\s*"([^"]+)"' -ErrorAction Stop
+if (-not $m) { throw "读不到版本号：$VER_FILE" }
+$VERSION = $m.Matches[0].Groups[1].Value
 
 # 解释器：默认用干净打包环境（3.11.15，只装运行时依赖 + PyInstaller），不再用 anaconda 基座。
 # 为什么必须换：anaconda 把整个 ML 栈拖进包（2,298 MB / 18,569 文件 / 203 DLL，v0.5 是 158 MB / 63 DLL）。

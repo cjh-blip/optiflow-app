@@ -77,6 +77,7 @@ _prescan_env()
 _trace("module_enter", _BOOT_T0)          # 能记到的最早时刻：Python 解释器已起来、本模块开始执行
 import core  # noqa: E402
 _trace("core_imported")
+from version import VERSION as APP_VERSION  # noqa: E402  单一版本来源（standalone/version.py）
 
 BASE = core.BASE          # 工作根与产物目录：可写性判定统一在 core，两种壳共用一份
 WORK = core.WORK
@@ -1705,7 +1706,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.split("?", 1)[0] != "/api/ping":                       # 心跳不记，其余都记（出事时能看出浏览器到底来没来）
             print(f"[req] GET {self.path}", flush=True)
         if self.path == "/api/ping":                       # 探针：给“是否已有实例在跑”用
-            return self._json({"ok": True, "app": APP_ID, "version": "0.1.0"})
+            return self._json({"ok": True, "app": APP_ID, "version": APP_VERSION})
         if self.path == "/api/samples":                    # 示例图纸（随包携带，到别人机器上也存在）
             return self._json(core.sample_paths())
         if self.path == "/api/group":                      # 行动表（只读；事实依赖路径，走 POST preflight）
