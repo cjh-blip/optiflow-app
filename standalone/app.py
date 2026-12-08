@@ -383,7 +383,7 @@ def _dialux_pids() -> list[int]:
         r = subprocess.run(
             ["tasklist", "/FI", "IMAGENAME eq DIALux_x64.exe",
              "/NH", "/FO", "CSV"],
-            capture_output=True, timeout=5)
+            capture_output=True, timeout=5, **core.NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return []
     text = (r.stdout or b"").decode("mbcs", "replace")
@@ -541,7 +541,7 @@ def _count_evo_luminaires(evo: str | None) -> int | None:
     )
     try:
         r = subprocess.run([sys.executable, "-c", code], capture_output=True,
-                           text=True, timeout=90, encoding="utf-8", errors="replace")
+                           text=True, timeout=90, encoding="utf-8", errors="replace", **core.NO_WINDOW)
         if r.returncode != 0:
             return None
         return int((r.stdout or "").strip().splitlines()[-1])
