@@ -777,6 +777,26 @@ class App:
         md = res.get("markdown") or ""
         if not md.strip():
             raise RuntimeError("抽数结果为空（markdown 无内容）")
+        # 层高来源只有壳知道（IR 的 `_meta.ceil_h_source`）：平台那条 PDF 通道不该知道
+        # 解析器状态，所以在这一处把它补进结果包的 meta，报告才印得出「层高未提供」那句。
+        # IR 里没有这枚键就**不补**——报告层「无旗标不印假设」的规矩靠这个不补成立。
+        pkg = res.get("package")
+        if isinstance(pkg, dict):
+            ir_path = getattr(self, "last_ir", None)
+            ir_meta = {}
+            if ir_path:
+                try:
+                    ir_meta = (json.loads(Path(ir_path).read_text(encoding="utf-8"))
+                               .get("_meta") or {})
+                except (OSError, ValueError, AttributeError):
+                    ir_meta = {}
+            source = ir_meta.get("ceil_h_source") if isinstance(ir_meta, dict) else None
+            if isinstance(source, str) and source:
+                meta = pkg.get("meta")
+                if not isinstance(meta, dict):
+                    meta = {}
+                    pkg["meta"] = meta
+                meta["ceil_h_source"] = source
         pkg_path = ""
         if isinstance(res.get("package"), dict):
             try:

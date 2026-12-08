@@ -22,6 +22,9 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -114,3 +117,94 @@ def test_both_samples_declare_the_field() -> None:
         assert "ceiling_height" in d, p
         assert isinstance(d.get("ceiling_height_source"), str) and d["ceiling_height_source"]
         assert d["ceiling_height_verified"] is False, p
+
+# ------------------------------------------------------------------ 壳侧的「不猜」保证
+# 解析器的缺省层高现在是 4.0（dc，2026-12-08 用户定；此前是 2.8，与壳侧 4.0 不一致——
+# 两个缺省值就是两处看不见的假设），且解析时会把它标进 `_meta.ceil_h_source`
+# （"default" = 吃了缺省，"config" = 调用方给了数）。壳侧这一层管的是另一件事：
+# **别把缺省值当用户输入**。`_run_parse_config(None)` 把 `default_ceil_h` 从配置里 pop 掉
+# （解析器于是吃缺省 4.0 并在 _meta 里记 "default"），`_task_from_ir` 再按
+# `core.DEFAULT_CEIL_H` 记一条「按 X m 假设」——假设必须写进 TaskSpec，不能只活在默认值里。
+# 两条各钉一个测试。
+# 用子进程跑：本仓顶层也有一个 `core` 包（平台仓 src/core），同进程里谁先 import 谁占坑，
+# 这种顺序依赖不该让测试去猜。
+
+STANDALONE = Path(__file__).resolve().parent.parent / "standalone"
+
+_CONFIG_RUNNER = """
+import json, sys
+sys.path.insert(0, {standalone!r})
+import core
+assert str(core.__file__).endswith("core.py"), core.__file__
+import app
+out = {{
+    "default": core.DEFAULT_CEIL_H,
+    "none_cfg_has_key": "default_ceil_h" in app._run_parse_config(None),
+    "given_cfg_value": app._run_parse_config(3.98).get("default_ceil_h"),
+}}
+print(json.dumps(out, ensure_ascii=False))
+"""
+
+_TASK_RUNNER = """
+import json, sys
+sys.path.insert(0, {platform_src!r})
+sys.path.insert(0, {standalone!r})          # 必须在平台 src 之前：两边都有 core 包
+import core
+assert str(core.__file__).endswith("core.py"), core.__file__
+import app
+ir_path = {ir_path!r}
+def spec(**kw):
+    s = app._task_from_ir(ir_path, flux=3000.0, target_lux=300.0, **kw)
+    return {{"height": s.spaces[0].geometry.height,
+             "assumptions": list(s.extra["assumptions"])}}
+print(json.dumps({{"no_hint": spec(), "explicit": spec(ceil_h=3.98)}}, ensure_ascii=False))
+"""
+
+
+def _subprocess_json(code: str) -> dict:
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"        # 子进程按本机 locale 输出会解码失败（同 cross_parser_parity 的教训）
+    env["PYTHONIOENCODING"] = "utf-8"
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=180, env=env)
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    return json.loads(proc.stdout.strip().splitlines()[-1])
+
+
+def test_parse_config_hands_no_default_ceiling_to_the_parser() -> None:
+    """不给层高时，交给解析器的配置里**没有** default_ceil_h；给了，只有调用方那个数。
+
+    「没有这个键」是关键：解析器因此吃自己的缺省（4.0）并在 `_meta.ceil_h_source` 记
+    "default"，与「用户显式给了 4.0」（记 "config"）分得开——两个来源的值可以相同，能把
+    它们分开的只有这个标记。而「按 X m 假设」那句由 `_task_from_ir` 按
+    `core.DEFAULT_CEIL_H` 写进 `TaskSpec.extra["assumptions"]`（见下一条），报告才说得出口径。
+    """
+    got = _subprocess_json(_CONFIG_RUNNER.format(standalone=str(STANDALONE)))
+    assert got["default"] == pytest.approx(4.0)
+    assert got["none_cfg_has_key"] is False
+    assert got["given_cfg_value"] == pytest.approx(3.98)
+
+
+def test_task_spec_carries_the_ceiling_assumption(tmp_path: Path) -> None:
+    """按假设算出来的层高必须带出任务（TaskSpec.extra["assumptions"]），不许藏在默认值里。"""
+    if not os.environ.get("GUANGSHU_OPTIFLOW"):
+        pytest.skip("需要 GUANGSHU_OPTIFLOW 指向平台仓（import optiflow.ir）")
+    ir = {"storeys": [{"spaces": [{
+        "id": "R1", "name": "WALLRING_000_E18_2DF7",
+        "polygon": [[0.0, 0.0], [8.0, 0.0], [8.0, 6.0], [0.0, 6.0]],
+    }]}]}
+    ir_path = tmp_path / "ir.json"
+    ir_path.write_text(json.dumps(ir), encoding="utf-8")
+
+    got = _subprocess_json(_TASK_RUNNER.format(
+        standalone=str(STANDALONE),
+        platform_src=os.path.join(os.environ["GUANGSHU_OPTIFLOW"], "src"),
+        ir_path=str(ir_path),
+    ))
+    # IR 没写 ceil_h（正确路径：解析器没被塞缺省值）→ 按 core.DEFAULT_CEIL_H 假设，且留痕
+    assert got["no_hint"]["height"] == pytest.approx(4.0)
+    assert any("未指定层高" in a and "4.0 m" in a for a in got["no_hint"]["assumptions"])
+    # 用户显式给 3.98 → 用它，且不再假装是假设
+    assert got["explicit"]["height"] == pytest.approx(3.98)
+    assert not any("未指定层高" in a for a in got["explicit"]["assumptions"])
+

@@ -75,7 +75,9 @@ def test_shell_shape_compatible_with_existing_readers(core):
     # app_commands._cmd_parse 的 state 五键来源，逐项可用
     assert isinstance(r["room"]["points"], int) and r["room"]["points"] == 17
     assert r["room"]["area_m2"] == 116.035
-    assert r["furniture"]["count"] == 26 and r["furniture"]["adopted"] == 19
+    # 26→25 / 19→18：2026-12-08 平台收编副本与解析器真相源同步后，0.00 m² 的退化环
+    # （LINEARC_035_E8_4009）记进 _meta.degenerate_rings，不再冒充一件家具
+    assert r["furniture"]["count"] == 25 and r["furniture"]["adopted"] == 18
     assert r["luminaires"]["total"] == 28
     assert isinstance(r["ok"], bool)
 
@@ -90,7 +92,7 @@ def test_checks_are_union_seven_with_pass_key(core):
     assert r["ok"] is True
     # summary_line 仍能拼出候选与采用（他们 mjs 的断言习惯）
     line = core.summary_line(r)
-    assert "候选 26" in line and "采用 19" in line and "7/7" in line
+    assert "候选 25" in line and "采用 18" in line and "7/7" in line   # 同上：退化环不再算家具
 
 
 def test_missing_platform_gives_human_error():
