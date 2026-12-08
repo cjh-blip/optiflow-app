@@ -533,9 +533,10 @@ $('demo').onclick = async () => {
     $('dxf').value = s.dxf; $('dxf-lum').value = s.dxf_lum || '';
     hint($('act-hint'), '已填入示例路径');
   } catch {
-    $('dxf').value = 'D:\\dev\\dialux-compiler\\build\\_cache\\dwg_converted\\布局图.dxf';
-    $('dxf-lum').value = 'D:\\dev\\dialux-compiler\\build\\_cache\\dwg_converted\\灯具图.dxf';
-    hint($('act-hint'), '已填入本机示例路径');
+    // 不再回落到本机开发路径：写死的 D:\dev\... 在别人电脑上必然指向不存在的位置，
+    // 而且界面还会说「已填入」，看起来一切正常。查不到就说查不到。
+    $('dxf').value = ''; $('dxf-lum').value = '';
+    hint($('act-hint'), '示例图纸没找到——请手动填你的 .dxf 完整路径');
   }
 };
 $('run').onclick = async () => {
