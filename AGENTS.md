@@ -56,6 +56,10 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 - **`D:\homework` 的映像加载限制（2026-12-08）**：这棵树里启动 PyInstaller 产物 / venv 解释器会 `0xC0000142` / `_ctypes` 1114；同一份 10 月打的 v0.5 整目录复制到 `D:\dev\gs_v05_probe` 就正常启动。**打包环境与冒烟副本都放 `D:\dev`**，验收在副本上跑，不在原地跑。
 - **黑框闸（2026-12-08）**：所有控制台子进程带 `**NO_WINDOW`（dc `src/core/env.py`、壳 `standalone/core.py`；Rust `kill_tree` 的 taskkill 也带 `creation_flags`）。`tests/test_no_console_spawn.py`、`tests/test_no_console_window.py` 是静态闸，新增调用绕不过去。
 - **出包验收口径**：`scripts/accept_packaged.py <dist> --smoke-port <port>`，**静态 + 冒烟都绿**才算「能跑」；「目录看着对 / 体积正常」不算证据。
+- **交付前必做「换位置」实验（2026-12-08 起）**：把 `dist\_交付\…zip` 解到**陌生路径**（带中文和空格，如 `D:\dev\模拟别人的电脑\桌面\新建文件夹`）→ 直接从解压后的 `backend\GuangshuBackend.exe --serve --no-open --port 8797` 起服务 → `GET /api/samples`：
+  - 返回的 `dxf` / `dxf_lum` 必须**指向解压后的新位置**，且 `Test-Path` 为真；
+  - `/api/real/status` 要 200。
+  2026-12-08 实测通过（`…\新建文件夹\光枢图纸导入\backend\_internal\samples\会议室_规则8x6_300lx\布局图.dxf`）。理由是示例路径由 `/api/samples` 运行时按 exe 位置算，**不是写死配置**；这个实验就是证明它没退化成写死。
 - 窗口壳：**Rust + wry + 系统 WebView2**（`shell/src/main.rs`，release 1.03 MB），承载 `standalone/ui.html`。
   回落路线：**tkinter**（`app_tk.py`），WebView2 预探测失败或 `builder.build()` 真失败时自动启用，**回落路径已演练过**（不是只看探测返回 false）。核对图在窗口里是 PNG（`tools/overlay_png.py`，几何仍复用 `overlay.py`）。
   ⚠️ **不要再用 pywebview** —— 它靠 pythonnet/.NET，开发态就崩 `Python.Runtime.Loader.Initialize`，已彻底移除。Edge `--app` 同样不行（页面能取走但脚本不执行），这两条 2026-10-30 实测都死了。
