@@ -237,6 +237,13 @@ def _sample_ceiling_height(dxf: str) -> float | None:
         return None
 
 
+def _q(path: str, key: str, default: str = "") -> str:
+    """URL query 参数取值（无值回 default）。"""
+    from urllib.parse import parse_qs, urlparse
+
+    return (parse_qs(urlparse(path).query).get(key) or [default])[0]
+
+
 def _resolve_ceil(b: dict) -> float | None:
     """净高只认显式输入或样本元数据，不再用 2.8 之类的隐藏默认值。"""
     raw = b.get("ceil_h")
@@ -1709,6 +1716,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "app": APP_ID, "version": APP_VERSION})
         if self.path == "/api/samples":                    # 示例图纸（随包携带，到别人机器上也存在）
             return self._json(core.sample_paths())
+        if self.path.startswith("/api/pick"):              # 文件选择器：起子进程弹原生对话框
+            kind = _q(self.path, "kind", "dxf")
+            if kind not in ("dxf", "dxf_lum", "pdf", "ies", "evo"):
+                return self._json(_fail("bad_request", f"不认识的 kind：{kind}"), 400)
+            try:
+                r = core.run_pick(kind, timeout=600)
+            except Exception as exc:  # noqa: BLE001
+                return self._json(_fail("pick_failed", str(exc)[-300:]))
+            if not r.get("ok"):
+                return self._json(_fail("pick_failed", r.get("err", "选择失败")))
+            return self._json({"ok": True, "path": r["path"], "cancelled": r.get("cancelled", False)})
         if self.path == "/api/group":                      # 行动表（只读；事实依赖路径，走 POST preflight）
             import group as G
             return self._json({

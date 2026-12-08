@@ -247,15 +247,15 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
           <button class="btn sm" id="demo" type="button">填入示例路径</button></span>
       </div>
       <div class="row"><label class="lbl" for="dxf">房间布局</label>
-        <input id="dxf" class="path" spellcheck="false" placeholder="布局图.dxf 的完整路径"></div>
+        <input id="dxf" class="path" spellcheck="false" placeholder="布局图.dxf 的完整路径"><button class="btn sm pick" data-kind="dxf" type="button" title="打开文件选择器">…</button></div>
       <div class="row"><label class="lbl" for="dxf-lum">灯具布置</label>
-        <input id="dxf-lum" class="path" spellcheck="false" placeholder="灯具图.dxf（不给则从布局图里找灯）"></div>
+        <input id="dxf-lum" class="path" spellcheck="false" placeholder="灯具图.dxf（不给则从布局图里找灯）"><button class="btn sm pick" data-kind="dxf_lum" type="button" title="打开文件选择器">…</button></div>
       <div class="row"><label class="lbl" for="pdf">报告 PDF</label>
-        <input id="pdf" class="path" spellcheck="false" placeholder="DIALux 导出的报告 PDF（可后填）"></div>
+        <input id="pdf" class="path" spellcheck="false" placeholder="DIALux 导出的报告 PDF（可后填）"><button class="btn sm pick" data-kind="pdf" type="button" title="打开文件选择器">…</button></div>
       <div class="row adv" hidden><label class="lbl" for="ies">灯型号 IES</label>
-        <input id="ies" class="path" spellcheck="false" placeholder="要送进 DIALux 的 .ies 文件"></div>
+        <input id="ies" class="path" spellcheck="false" placeholder="要送进 DIALux 的 .ies 文件"><button class="btn sm pick" data-kind="ies" type="button" title="打开文件选择器">…</button></div>
       <div class="row adv" hidden><label class="lbl" for="evo">工程 evo</label>
-        <input id="evo" class="path" spellcheck="false" placeholder="DIALux 工程（打包交付用，可空）"></div>
+        <input id="evo" class="path" spellcheck="false" placeholder="DIALux 工程（打包交付用，可空）"><button class="btn sm pick" data-kind="evo" type="button" title="打开文件选择器">…</button></div>
       <div class="row"><label class="lbl" for="ceil">净高 m</label>
         <input id="ceil" class="num" type="number" step="0.1" min="0" value="4.0"></div>
       <div class="note">第一次用？点右上角「填入示例路径」——两张示例图纸就在包里，不用自己准备。
@@ -1223,6 +1223,46 @@ $('tour-ok').onclick = () => {
 };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') tour.hidden = true; });
 try { if (!localStorage.getItem(TOUR_KEY)) tour.hidden = false; } catch (e) { tour.hidden = false; }
+
+// ── 文件选择器：每个路径框后面的「…」 → 后端弹原生对话框 ──
+document.querySelectorAll('.pick').forEach((b) => {
+  b.onclick = async () => {
+    const kind = b.dataset.kind;
+    b.disabled = true;
+    try {
+      const r = await (await fetch('/api/pick?kind=' + kind)).json();
+      if (r.ok && r.path) {
+        const id = kind === 'dxf_lum' ? 'dxf-lum' : kind;
+        $(id).value = r.path;
+        hint($('act-hint'), '已选：' + r.path);
+      } else if (!r.ok) {
+        hint($('act-hint'), '选择器没开起来：' + (r.error || r.message || '未知错误'), 'warn');
+      }
+      // r.ok && cancelled：用户取消了，不动
+    } catch (e) {
+      hint($('act-hint'), '连不上文件选择器', 'warn');
+    }
+    b.disabled = false;
+  };
+});
+
+// ── 拖放：壳把落下的文件路径塞进来（网页自己拿不到路径） ──
+window.__gsDropFiles = (paths) => {
+  const dxf = [], pdf = [], ies = [], evo = [];
+  for (const p of (paths || [])) {
+    const ext = ((p || '').split('.').pop() || '').toLowerCase();
+    if (ext === 'dxf') dxf.push(p);
+    else if (ext === 'pdf') pdf.push(p);
+    else if (ext === 'ies') ies.push(p);
+    else if (ext === 'evo') evo.push(p);
+  }
+  if (dxf.length >= 1) { $('dxf').value = dxf[0]; $('dxf-lum').value = dxf.length >= 2 ? dxf[1] : $('dxf-lum').value; }
+  if (pdf.length >= 1) $('pdf').value = pdf[0];
+  if (ies.length >= 1) $('ies').value = ies[0];
+  if (evo.length >= 1) $('evo').value = evo[0];
+  const n = dxf.length + pdf.length + ies.length + evo.length;
+  hint($('act-hint'), n ? ('已放入 ' + n + ' 个文件（按类型归位）') : '没有认出的文件（要 .dxf / .pdf / .ies / .evo）', n ? '' : 'warn');
+};
 </script>
 </body>
 </html>
