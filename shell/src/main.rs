@@ -499,6 +499,8 @@ fn run_tk_fallback(repo: &Path, packaged: &Option<PathBuf>) -> i32 {
 enum UserEvent {
     Ready(String),
     Failed(String),
+    /// 文件拖进窗口（wry DragDropEvent::Drop 转过来，路径原样带）
+    Dropped(Vec<PathBuf>),
 }
 
 fn main() -> wry::Result<()> {
@@ -645,6 +647,18 @@ fn main() -> wry::Result<()> {
         .with_ipc_handler(|req| {
             log(&format!("[page] {}", req.body()));
         });
+    // 拖放：网页里拿不到文件路径（Chromium 安全限制），必须壳侧接。
+    // 把 DragDropEvent::Drop 的路径经 proxy 送回事件循环，由那里 evaluate_script。
+    {
+        let drop_proxy = proxy.clone();
+        builder = builder.with_drag_drop_handler(move |event| {
+            if let wry::DragDropEvent::Drop { paths, .. } = event {
+                log(&format!("[壳] 拖入 {} 个文件", paths.len()));
+                let _ = drop_proxy.send_event(UserEvent::Dropped(paths));
+            }
+            false
+        });
+    }
     builder = match (&plan, &given_url) {
         (Some(_), _) => builder.with_html(SPLASH),
         (None, Some(u)) => builder.with_url(u),
@@ -715,6 +729,17 @@ fn main() -> wry::Result<()> {
                 let js = format!(
                     "var h=document.getElementById('h'); if(h) h.textContent = {};",
                     serde_js_string(&msg)
+                );
+                let _ = webview.evaluate_script(&js);
+            }
+            Event::UserEvent(UserEvent::Dropped(paths)) => {
+                let parts: Vec<String> = paths
+                    .iter()
+                    .map(|p| serde_js_string(&p.to_string_lossy()))
+                    .collect();
+                let js = format!(
+                    "if(window.__gsDropFiles) window.__gsDropFiles([{}]);",
+                    parts.join(",")
                 );
                 let _ = webview.evaluate_script(&js);
             }

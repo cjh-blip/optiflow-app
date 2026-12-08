@@ -10,4 +10,4 @@
 """
 from __future__ import annotations
 
-VERSION = "0.6.3"
+VERSION = "0.6.4"

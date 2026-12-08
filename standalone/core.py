@@ -92,8 +92,11 @@ if FROZEN:
     os.environ.setdefault("DIALUX_RESOURCE_ROOT", str(BUNDLE / "parser"))
 
 
-#: 随包示例。两套样本各有名字与自己的目录，不靠同一份 DXF 改参数区分。
+#: 随包示例。顺序即默认：第一个是首屏「填入示例路径」填的那套。
+#: 2026-12-08 用户定：默认不能是空房间（0 家具 0 灯像解析失败），也不放 208
+#: （太复杂、净高有历史包袱）——新造「示例_小会议室」：规则房间 + 9 件家具 + 12 盏灯。
 SAMPLE_PRESETS = (
+    ("demo_small_meeting", "示例_小会议室"),
     ("meeting_regular_300", "会议室_规则8x6_300lx"),
     ("meeting_208_real_regression", "208_真实工程回归"),
 )
@@ -496,6 +499,22 @@ def _run(args, timeout=900) -> dict:
     p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
                        env=child_env(), timeout=timeout, **NO_WINDOW)
     return {"code": p.returncode, "out": p.stdout or "", "err": p.stderr or ""}
+
+
+def run_pick(kind: str, timeout: int = 600) -> dict:
+    """起子进程弹原生文件选择器（tkinter），返回所选路径。
+
+    对话框必须放独立进程：HTTP handler 是工作线程，线程里建 Tk 有主线程坑；
+    打包版子进程走 exe 自己的 --tool 分发（tools/pick_file.py）。
+    """
+    if os.name != "nt":
+        return {"ok": False, "err": "文件选择器只在 Windows 上可用"}
+    r = _run(_script_cmd("tools/pick_file.py", ["--kind", kind]), timeout=timeout)
+    if r["code"] != 0:
+        return {"ok": False, "err": (r["err"] or f"选择器退出码 {r['code']}").strip()[-300:]}
+    lines = [ln.strip() for ln in (r["out"] or "").splitlines() if ln.strip()]
+    path = lines[-1] if lines else ""
+    return {"ok": True, "path": path, "cancelled": not path}
 
 
 # ── 真机动作：子进程跑 dc 的 real_action runner，流式回传 STEP ──
