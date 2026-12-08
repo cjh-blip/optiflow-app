@@ -552,7 +552,11 @@ function renderSummary(r) {
     ['外包尺寸', bbox, 'm'],
     ['净高', r.room.ceiling_h_m ?? '?', 'm'],
   ].map(([k, v, u]) => `<div class="cell"><div class="ck">${k}</div><div class="cv">${v}<span class="cu">${u}</span></div></div>`).join('');
-  $('sum-note').textContent = `灯位：线 ${r.luminaires.linear} · 点 ${r.luminaires.point}　｜　家具候选 ${f.count} 件，排除 ${f.excluded} 件柜/架`;
+  // 家具 0 件时要解释一句：默认示例就是空房间，不解释会像"解析坏了"
+  const noFurn = (f.count === 0 && f.excluded === 0)
+    ? '　·　这张图里没有家具实体（只有房间轮廓与灯位），属正常，不是解析失败'
+    : '';
+  $('sum-note').textContent = `灯位：线 ${r.luminaires.linear} · 点 ${r.luminaires.point}　｜　家具候选 ${f.count} 件，排除 ${f.excluded} 件柜/架` + noFurn;
   const passed = r.checks.filter((c) => c.pass).length;
   $('sum-when').textContent = `${passed}/${r.checks.length} 通过 · ${new Date().toLocaleTimeString()}`;
   $('sum-when').dataset.kind = r.ok ? 'ok' : 'warn';
