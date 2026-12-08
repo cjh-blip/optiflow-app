@@ -42,7 +42,13 @@ def is_cjk(text: str) -> bool:
 def ascii_rule(word: str) -> re.Pattern:
     # 词边界升级版：紧邻的字母/数字/下划线/连字符都不算独立词，
     # 数值巧合子串与带连字符的署名、带数字后缀的标识符因此不命中。
-    return re.compile(r"(?<![\w-])" + re.escape(word) + r"(?![\w-])")
+    #
+    # 纯数字词再加一条：**小数点也算「同一个数的一部分」**。词表
+    # `_数字词实现约束` 早就点名要求这一条（"数字词必须词边界匹配：9.1825 内 825 …
+    # 绝不允许命中"），但只写 [\w-] 时 `.` 不在类里，于是 23.825 / 825.03 都被当独立词：
+    # 2026-12-08 实测 .ies 光度数据里 111 处子串命中（18/26 文件），candela 值被改写。
+    edge = r"[\w.\-]" if word.isdigit() else r"[\w\-]"
+    return re.compile(r"(?<!" + edge + r")" + re.escape(word) + r"(?!" + edge + r")")
 
 
 def load_table(path: Path) -> tuple[list, list]:
