@@ -70,7 +70,7 @@
 
 ## 五、最近记录（2026-11-24 起）
 
-- **▶ 2026-12-08 四块并行（真机 / MCP / 灯库 / 交付）；打包以 2298 MB 收场，原因是违背了本文档自己的一条铁律**：
+- **▶ 2026-12-08 四块并行（真机 / MCP / 灯库 / 交付）；anaconda 打包产出 2298 MB，当天下午换干净环境修正为 155.9 MB**：
   - **【做了什么】** OptiFlow `a14215a`(uia 输入层) `9f605e6`(MCP 换官方 SDK) `ad860a8`(26 份 IES)
     `fbb8b80`(灯库候选链)；壳 `c0f86e4`(组级残留) `4ba47da`(交付说明) `f7a4829`+`a1f0a2e`(打包加固/验收脚本)；
     dc `17e77ba` `b1f9e47`(PDF 0 页)。**全部未 push。**
@@ -82,21 +82,31 @@
     **`AGENTS.md` 第 52–54 行早就写着「别用 anaconda 直接打包 —— PyInstaller 会顺着它把所有东西拖进去」。**
     今天违背了这条，撞的正是它描述的坑：包里出现 torch / torchvision / cv2 / tensorflow /
     transformers / panel / notebook / llvmlite / MKL 全套，而我们**一行都没 import**。
-  - **【exe 起不来不是包的错，而且成因 11-26 就记录过】** 打包 exe 启动报 `0xC0000142`
-    （DLL_INIT_FAILED）；拿 10 月的 v0.5 旧包对照，**同样报这个码**，而它只有 1 份 `python311.dll`、
-    没有 torch。→ 失败与今天的改动无关。已知机制见 `dialux-compiler/docs/rootcause_sandbox_dll_20261126.md`：
-    **agent shell 启动的进程会被注入 `tsbx.dll`，计算进程因此 fail-fast（`0xC0000409`）**，
-    走 WMI（`WmiPrvSE.exe` 起）则注入消失。**今天花了一整天重新发现这条已写好的根因。**
-    终局判定仍需人在真实桌面双击，脚本不可替代。
-  - **【`.exe-env` 的真实状态（新事实，明天要修）】** `import ctypes` →
-    `ImportError: DLL load failed while importing _ctypes: DLL 初始化例程失败`，进程退出码 **1**
-    （模块加载期，不是进程启动期）。**与 `0xC0000142` 是两个阶段、两个病因**，别合并。
-    修好它才谈小体积；PyInstaller 依赖 ctypes，故**不能"直接用 `.exe-env` 重打"**。
+  - **【⚠️ 本节 15:50 写的结论已在 18:03 被实测推翻，原文保留在下方供追溯】**
+    ~~exe 起不来是沙箱注入 `tsbx.dll`，终局判定需真实桌面双击~~ —— **两句都不对**。
+    **真因是路径**：`D:\homework` 这棵树在本会话里加载不了 DLL／可执行映像（全局规则实测项）。
+    18:03 用**同一份 0.6.2 包**做对照：
+    ```
+    D:\homework\...\GuangshuBackend.exe   → 0xC0000142（进程没起来）
+    D:\dev\_pkgtest\...\GuangshuBackend.exe → /api/ping 200，2 秒起，version 0.6.2
+                                            /api/samples 200 · /api/real/status 200
+    ```
+    **包是好的，不需要真实桌面双击也能判定。** 今天先后猜过「重复 python311.dll」「沙箱注入」
+    「会话选择性影响」三条机制，全被这一个「换位置再跑」推翻——而这条规则从会话开始就写在
+    全局 `AGENTS.md` 里。教训：**遇到 `0xC0000142` / `_ctypes` 1114，第一个动作是换路径，
+    不是发明机制。**
+  - **【后续（16:50 起，另一条线）】** 同一问题的正解在同一天下午已经落地：
+    新建 `D:\dev\guangshu-packenv`（24 包 / 276 MB，版本固化在 `requirements_exe.txt`），
+    `build_exe.ps1` 默认用它 → **155.9 MB / 2,128 文件 / 63 DLL，构建约 1 分 30 秒**
+    （提交 `2fc419c`），随后 v0.6.1（`ad2b4a4`）、v0.6.2（`752e3c7`）与交付 zip
+    `光枢图纸导入_v0.6.2_win64.zip` 76 MB 均已成。
+    **`.exe-env` 不是「坏了」，是它在 `D:\homework` 下必然 1114**——同一逻辑，无需修它。
   - **【验收脚本差点签字放行】** 新写的 `scripts/accept_packaged.py` 第一版对「只有 1/26 盏灯」的包
     返回 `PASS`：`problems` 算了不入判决、`>0` 代替 `==26`、无逐字节比对。已修（三条 + 源仓不可达判 FAIL），
     并用对抗夹具（删 25/26 + 把 `825` 改成 `800`）验证 PASS→FAIL。
-  - **【明天】** ① 人在真实桌面双击 `dist\光枢图纸导入\光枢图纸导入.exe`；② 修 `.exe-env` 的 ctypes；
-    ③ 剪枝目标写死：**DLL 数回到 63–80**，不是"删几个大目录"；**剪完仍崩是预期**。
+  - **【明天】** 打包与体积问题当天已由 `guangshu-packenv` 解决（155.9 MB / 63 DLL，已在 v0.5 形状），
+    不再是待办。真正遗留：① 灯具算法 `place_luminaire_at` / `given_layout` 从未被真机碰过；
+    ② `.evo` mtime 停在 14:08 与 14:09 的 save 不符；③ 选型能力与 DOCX 跨 Word 版本未验。
 
 
 - **▶ 2026-12-07 超时回执不再丢中止原因（Hanako）**：
