@@ -9,12 +9,12 @@
       /* 旧变量名 → 指回上表同一套琥珀 token（别名，不新增颜色）。运行区用的是这套名字。 */
       --primary:var(--accent);--text:var(--fg);--muted:var(--fg-dim);--btn2:var(--bg-soft);--border:var(--line);--border-strong:var(--line-strong)}
 *{box-sizing:border-box}[hidden]{display:none!important}
-html,body{height:100%}
-body{font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui;color:var(--fg);background:var(--bg);
-     margin:0;padding:16px 24px 26px;display:flex;overflow:auto}
+html{height:100%;overflow:auto}
+body{min-height:100%;font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui;color:var(--fg);background:var(--bg);
+     margin:0;padding:16px 24px 14px;display:flex}
+/* 底部状态栏：固定占窗口最底一条，不随页面滚；JS 会把 --sb-h 写进 body 的 padding-bottom，
+   让滚到底时最后一张卡停在它上方，永不遮挡。 */
 .wrap{flex:1;min-width:0;min-height:0;max-width:1220px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
-/* 底部状态栏 26px：fixed 不占 wrap 的 flex 高度。body 底部留白从 14→14（不变），
-   状态栏叠在最底部空白上；wrap 的内容区仍按 788 视口算，不挤画布。 */
 .statusbar{position:fixed;left:0;right:0;bottom:0;height:26px;z-index:40;
   display:flex;align-items:center;gap:14px;padding:0 20px;
   border-top:1px solid var(--line);background:var(--bg-soft);
@@ -239,7 +239,7 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
   body{padding:18px 16px 16px}
 }
 .ver{font-size:11.5px;color:var(--fg-dim);font-weight:400;margin-left:6px;letter-spacing:.02em}
-.help-btn{position:fixed;right:16px;bottom:16px;z-index:30;width:34px;height:34px;border-radius:50%;
+.help-btn{position:fixed;right:16px;bottom:38px;z-index:30;width:34px;height:34px;border-radius:50%;
   border:1px solid var(--line);background:#fff;color:var(--fg-dim);font-size:15px;line-height:1;cursor:pointer}
 .help-btn:hover{color:var(--fg);border-color:var(--accent)}
 .tour-mask{position:fixed;inset:0;background:rgba(28,25,20,.45);display:flex;align-items:center;
@@ -1439,6 +1439,16 @@ setInterval(() => { fetch('/api/ping').catch(() => {}); }, 5000);
 renderRail();
 refreshReal();
 setInterval(refreshReal, 8000);
+
+// ── 底部状态栏留白：inline style 才会计入 body 的 scrollHeight（CSS 在 height:100% flex 下不计） ──
+// 固定状态栏占窗口最底一条；把等量空间加进可滚动内容，滚到底时最后一张卡正好停在它上方。
+function fitStatusbar() {
+  const sb = document.getElementById('statusbar');
+  if (!sb) return;
+  document.body.style.paddingBottom = (sb.offsetHeight + 14) + 'px';
+}
+fitStatusbar();
+window.addEventListener('resize', fitStatusbar);
 
 // ── 版本号：从后端读，界面不写死（2026-12-08 之前 /api/ping 里写死 0.1.0，改了十几次版本都没动）
 fetch('/api/ping').then((r) => r.json())
