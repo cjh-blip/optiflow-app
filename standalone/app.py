@@ -1845,8 +1845,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(_fail("not_found", str(e)), 404)
         if self.path.startswith("/file/"):                 # 预览产物（SVG / HTML）
             rel = self.path[len("/file/"):].split("?")[0]
+            # 两处落脚：work/ 是旧口径；runs/<run_id>/artifacts/ 是 12-09 起的按 run 隔离。
+            # 只认这两棵树，别把 BASE 下任意文件都放出去。
             target = (WORK / rel).resolve()
-            if WORK.resolve() in target.parents and target.exists():
+            root = WORK.resolve()
+            if rel.startswith("runs/"):
+                target = (BASE / rel).resolve()
+                root = BASE.resolve()
+            if root in target.parents and target.exists():
                 data = target.read_bytes()
                 self.send_response(200)
                 self.send_header("content-type", mimetypes.guess_type(str(target))[0] or "application/octet-stream")
