@@ -200,6 +200,17 @@ def _workflow():
     return _platform().workflow
 
 
+def _run_artifact_dir(run_id: str) -> Path:
+    """本次运行的产物目录（runs/<run_id>/artifacts/），写入前确保存在。
+
+    跨 run 不再共用 work/ 固定名：report.json / room.stf / overlay.svg 这类
+    「一次运行会变」的产物都落这里，内容寻址的 ir_cache 仍留在 work/。
+    """
+    d = _workflow().store.artifact_dir(run_id)
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def _run_parse_config(ceil_h: float | None) -> dict:
     """工作流解析用的 ParseConfig：只写调用方显式给的层高。
 
@@ -723,7 +734,7 @@ def _run_real_job(run_id: str, command: str, params: dict) -> None:
                 _REAL_ACTIVE = None
 
 
-def _readout_once(pdf: str) -> dict:
+def _readout_once(pdf: str, run_id: str) -> dict:
     """计算 → 导出 PDF → 抽数，返回 values。三段缺一不可，顺序不能换。"""
     _registry_call("dialux.real.calculate", {})
     try:
@@ -735,7 +746,8 @@ def _readout_once(pdf: str) -> dict:
             "偶发会因对话框不接键盘输入而失败。绕法：在 DIALux 里手工导出一次 PDF，"
             "填进「DIALux 报告 PDF」再点「从 PDF 取实测」，实测值照样能出。"
         ) from exc
-    rep = core.extract_report(pdf, WORK / "report.html", WORK / "report.json")
+    rep = core.extract_report(pdf, _run_artifact_dir(run_id) / "report.html",
+                              _run_artifact_dir(run_id) / "report.json")
     if not rep.get("ok"):
         # 把脚本给的 code 带进异常里：job 快照要能给出 code + message 两个平级字段，
         # 别让界面只能原样打印一句 JSON。
@@ -794,7 +806,7 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
     app_real.set_step_sink(lambda ev: _append_step(job, ev))
     try:
         _begin_activity(run_id, "readout")
-        values = _readout_once(pdf)
+        values = _readout_once(pdf, run_id)
         try:
             manifest = _workflow().status(run_id)
         except (KeyError, ValueError):
@@ -819,7 +831,7 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
         _job_done(job, receipt)
         artifacts = [{"key": "dialux_report_pdf", "path": pdf,
                       "source": "dialux_report", "step": "readout"},
-                     {"key": "report_json", "path": str(WORK / "report.json"),
+                     {"key": "report_json", "path": str(_run_artifact_dir(run_id) / "report.json"),
                       "source": "report", "step": "readout"}]
         try:
             _note_action(
@@ -1004,7 +1016,7 @@ def _run_group_action(aid: str, body: dict) -> dict:
                               {"placements": placements, "save": True})
 
     if aid == "readout":
-        values = _readout_once(pdf)
+        values = _readout_once(pdf, run_id)
         return {"values": values}
 
     if aid == "deliver":
@@ -1221,7 +1233,7 @@ def _run_pipeline_after_parse(run_id: str, *, flux: float, target_lux: float,
         # 用户拿到的 STF 就与自己图纸无关了。走 core.make_inputs 直接由 IR 落 STF。
         lum_total = _luminaire_total(snap)
         if lum_total:
-            r = core.make_inputs(str(ir_path), WORK)
+            r = core.make_inputs(str(ir_path), _run_artifact_dir(run_id))
             if not r.get("ok"):
                 raise ValueError("生成 DIALux 输入失败（外部灯位）")
             _note_action(
@@ -1962,15 +1974,15 @@ class Handler(BaseHTTPRequestHandler):
                 ceil_h = _resolve_ceil(b)
                 if ceil_h is None:
                     return self._json(_fail("missing_ceiling_height", MISSING_CEIL_ERROR), 400)
+                run_id = _ensure_run(b)
                 try:
                     ir_path = str(b.get("ir_path") or "").strip()
                     if not ir_path or not Path(ir_path).is_file():
                         ir_path = _parse_cached(
                             b.get("dxf", ""), b.get("dxf_lum"), ceil_h)["ir_path"]
-                    r = _registry_call("dialux.inputs", {"ir": ir_path, "out_dir": str(WORK)})
+                    r = _registry_call("dialux.inputs", {"ir": ir_path, "out_dir": str(_run_artifact_dir(run_id))})
                 except Exception as e:
                     return self._json(_fail("bad_request", str(e)[-500:]))
-                run_id = _ensure_run(b)
                 artifacts = [{"key": "stf", "path": r["stf"],
                               "source": "input", "step": "inputs"}] if r.get("stf") else []
                 snap = _note_action(
@@ -1987,13 +1999,14 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/report":
                 if not b.get("pdf"):
                     return self._json(_fail("missing_pdf", "缺少 pdf 路径"), 400)
-                rep = core.extract_report(b["pdf"], WORK / "report.html", WORK / "report.json")
                 run_id = _ensure_run(b, kind="report")
+                rpt_dir = _run_artifact_dir(run_id)
+                rep = core.extract_report(b["pdf"], rpt_dir / "report.html", rpt_dir / "report.json")
                 if rep.get("ok"):                             # 表无同形动作（抽数 ≠ 组装报告）：回执在端点层补
                     rep["state"] = {"fields": len(rep.get("values") or {})}
                     rep["evidence"] = {"inputs": {"pdf": b["pdf"]},
                                        "artifacts": {"html": rep.get("html"),
-                                                     "json": str(WORK / "report.json")}}
+                                                     "json": str(rpt_dir / "report.json")}}
                     try:
                         manifest = _workflow().status(run_id)
                     except (KeyError, ValueError):
@@ -2003,7 +2016,7 @@ class Handler(BaseHTTPRequestHandler):
                     rep["criteria"] = _criteria_payload()["criteria"]
                     # values 原样保留：旧界面直接读 avg_lx，不许因为分轨就把它搬走
                 artifacts = []
-                report_json = WORK / "report.json"
+                report_json = rpt_dir / "report.json"
                 if rep.get("ok") and report_json.is_file():
                     artifacts.append({"key": "report_json", "path": str(report_json),
                                       "source": "report", "step": "report"})
@@ -2101,10 +2114,11 @@ class Handler(BaseHTTPRequestHandler):
                     return got
 
                 steps["parse"] = _parse_for_all
-                res = core.run_all(b["dxf"], b.get("dxf_lum"), b.get("pdf"), WORK,
+                run_id = _ensure_run(b, kind="all")
+                out_dir = _run_artifact_dir(run_id)
+                res = core.run_all(b["dxf"], b.get("dxf_lum"), b.get("pdf"), out_dir,
                                    ceil_h, steps=steps)
                 try:
-                    run_id = _ensure_run(b, kind="all")
                     arts = []
                     if seen.get("ir"):
                         arts.append({"key": "ir", "path": str(seen["ir"]),
@@ -2112,8 +2126,8 @@ class Handler(BaseHTTPRequestHandler):
                     for key, rel, step, src_kind in (
                             ("overlay_svg", "overlay.svg", "overlay", "other"),
                             ("report_json", "report.json", "report", "report")):
-                        if (WORK / rel).is_file():
-                            arts.append({"key": key, "path": str(WORK / rel),
+                        if (out_dir / rel).is_file():
+                            arts.append({"key": key, "path": str(out_dir / rel),
                                          "source": src_kind, "step": step})
                     snap = _note_action(
                         run_id,
