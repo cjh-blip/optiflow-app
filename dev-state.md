@@ -57,26 +57,21 @@
 
 ## 四、尚未解决
 
-- **▶ 试运行接手点（下一个对话的人从这里接）**：真机四步（运行区）12-08 晚只跑到第 2 步：
-  第 1 步 启动 DIALux ✅；第 2 步 导入型号 ❌（File 菜单卡死，见下一条）；第 3、4 步未跑。
-  **接着干**：① 让用户在桌面双击 `光枢图纸导入\光枢图纸导入.exe`（v0.6.5，后端跑在用户桌面）；② Agent 用
-  `D:\dev\guangshu-real-run\run_four_steps.py --skip-launch --skip-import` 调接口跑完 落灯→读数
-  （导入暂跳：12 盏工程 `room_12lamps_20261029.evo` 目录里已有型号）；③ 跑通后回填这里并打 v0.6.5 交付 zip。
-- **导入型号 File 菜单卡死（12-08 晚新证据）**：点「文件 → 导入灯具」的 UIA 调用挂起，
-  150 s 超时被杀，`lum-clean` 后无任何 STEP。与下面「target-not-in-dialog」是两码事
-  （那个是对话框里选不中，这个是菜单都点不到）。`target_pid` 修复后仍卡，已排除窗口定位。
-- **全新型号导入 IES 仍失败**（`target-not-in-dialog`）。文本输入只渲染、不注册进
-  对话框内部状态。下一步：从地址栏 `ToolbarWindow32 id=1001` 读当前目录 → 把文件
-  复制进去 → 按名选中。在此之前只用"工程目录已含该型号"的场景。
+- **▶ 真机四步（运行区）12-09 已基本跑通，只剩读数最后一步**：launch ✅ → STF 建房间 ✅（8×6）→ 导入型号 ✅ → 落灯 12 盏 ✅（`deduped=true`，不再翻倍）→ 读数 ⚠️（计算完成，但「导出报告 PDF」卡打印机）。真机脚本 `D:\dev\guangshu-real-run\run_four_steps.py --build`（跑完 atexit 自动关 DIALux）。
+- **导入型号 File 菜单卡死（12-08 晚）已修，不再复现**。根因不是「菜单点不到」，而是导入对话框开进了 `standalone\work`（50+ 子目录的垃圾场），`.ies` 淹没选不中（`row-missing-after-copy`，真机 `have=__pycache__ | _build_logs | ...` 全是目录名）。修法：STF/IES 先复制到干净目录再导（run 脚本 `--build`）；置前也加了 `ShowWindow+BringWindowToTop` 加固（`lum-foreground set=True`）。
+- **全新型号导入 IES 仍未真正落进目录（老账下一层）**：导入动作 `done` 但 `verified=false`；落灯时 catalog 走 `via=(first)` 兜底，说明 `opple_…U19` 没按名选中。真机证据在 `run_four_clean2_20261209.log`。
+- **z 坐标落盘是 0 不是 4（12-09 新发现，待查）**：落灯 UI 回读 `got=4.0`，但 `.evo` 里 `absolute` z=0.0（12 盏全 z=0）。可能影响计算面/照度，要单独查。
 - 六项指标只有平均照度能回读；UGR / Ra / CCT / 均匀度 / LPD 未定位控件。
-- **PDF 导出 2026-12-08 真机跑通一次**（41,576,521 B / 4 页 / 2,259 字符 / 有文字层）。
-  但工具当时把它报成「空文档（0 页）」，根因是 `report.py` 的 `_settled_size` 只要求
-  大小连续两轮相同，把「Microsoft Print to PDF」在 14,417,920 B 处的停顿当成写完；
-  已修（dc `17e77ba` 加重试、`b1f9e47` 把「空文档」改称「一直没写完」）。
-  `delivery.py` 的 SHA-256 + complete 判定仍未落地。
-- `standalone/ui.html` **五步导航仍未做**（界面现归本会话维护，2026-11-26 起；`design.md` / `ui.html` 不再算"他人未提交改动"）。
+- **PDF 导出（12-09 新证据）**：计算完成后「导出报告 PDF」卡 `printer-step-hang-timeout stage=gate-save-appear`（58.7 s）。用户指出：**不该走「Microsoft Print to PDF」虚拟打印机**，DIALux 报告应有原生导出/另存，应直接存到工作目录。这是下一步重点。另：12-08 曾跑通一次（4 页 2259 字），当时 `report.py` 的 `_settled_size` 把打印停顿当写完已修（dc `17e77ba` `b1f9e47`）；`delivery.py` SHA-256 + complete 判定仍未落地。
+- `standalone/ui.html` **五步导航仍未做**（界面现归本会话维护，2026-11-26 起）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-09（本会话）：真机四步基本跑通 + 打包 v0.6.5 验收通过**：
+  - **【做了什么】** dc `d84fbdb`（STF 导入 TargetPid、置前加固、导入对话框目录/候选修复、落灯去重透传）；壳 `1da9259`（import_stf 透传 target_pid）+ `dd5c980`（打包版本号单一来源：build_all/build_installer 读 version.py，iss 用 /DMyAppVersion）。**全部未 push。**
+  - **【真机】** `run_four_steps.py --build`：launch ✅ → STF 建 8×6 房间 ✅ → 导入型号 ✅ → 落灯 12 盏 ✅（`placed=12 deduped=true`，去重不再翻倍）→ 读数 ⚠️（计算完成，但导出报告 PDF 卡 `printer-step-hang-timeout`）。发现两个新问题：① 型号导入 `verified=false`、落灯 catalog 走 `via=(first)` 兜底（型号没真正进目录）；② `.evo` 灯 z=0 不是 4（UI 回读 4.0）。
+  - **【打包】** v0.6.5 出包 + `accept_packaged.py` 静态/冒烟双 PASS（在 `D:\dev` 副本上冒烟，绕开 `D:\homework` 映像加载限制）。发现并修掉 `build_all.ps1`/安装包 `.iss` 硬编码 0.6.0 的版本号 bug。
+  - **【教训】** ① 反复真机重跑不关 DIALux，6 个实例各占 1.3G 把后端拖崩——run 脚本已加 atexit 自动关；② 导入 IES 对话框开进 cluttered `standalone\work`（50+ 目录）才选不中，复制到干净目录即解；③ 用户指出 PDF 导出不该走虚拟打印机，应走 DIALux 原生导出（下一步）。
 
 - **▶ 2026-12-08 晚（本会话）：国标判据可编辑 v0.6.5 ＋ 运行区真机首跑，挖出 WMI 窗口句柄 bug**：
   - **【做了什么】** 壳 `f9b583c`（国标判据：内置复核表＋用户覆盖＋PDF 导入识别候选＋达标显示；
