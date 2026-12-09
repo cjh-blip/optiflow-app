@@ -116,6 +116,8 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
     而不是源仓；并且**一条跑不了就跳过的检查，比没有这条检查更危险**。
 12. **真机验证必须由用户在桌面上双击 exe，不能在 Agent 会话里起后端。** Agent 的运行会话与用户桌面隔开：文件能读写、进程能起、HTTP 能调，但**看不见用户桌面上的窗口**（EnumWindows 空、`MainWindowHandle=0`、UIA 树跨桌面隔离）。Agent 起的后端会继承这个隔离，dc 驱动于是报 `no-window-process` / `main-window-not-found`，而且用户那边 DIALux 明明开着——2026-12-08 晚为此绕了 20 分钟。正确姿势：交付 exe 给用户双击（后端跑在用户桌面）→ Agent 用 urllib（`ProxyHandler({})`）调 `/api/real/*` 指挥。**另两条同期待修**：① 导入型号卡死在 File 菜单 UIA 调用（150 s 超时，`lum-clean` 后无 STEP）；② 驱动没有「把 DIALux 置前」——坐标类点击会被挡在前面的窗口吃掉（纯 UIA 控件操作不受遮挡影响）。
 
+13. **出包验收要打到界面真实链接，不能只跑 `accept_packaged.py`。** 它的冒烟只覆盖 `/api/ping`、`/api/samples`、`/api/real/status`；2026-12-09 v0.7.0 静态+冒烟全 PASS，但报告产物已迁到 `runs/<id>/artifacts/`，界面拼的 `/file/report.html` 实测 404。每次出包至少补两条：`POST /api/report` → 用回执 `evidence.artifacts.html` 取 `/file/...` 必须 200；`POST /api/all` → `overlay.path` 取 `/file/...` 必须 200。`/file/` 只认 `work/` 与 `runs/` 两棵树，别放开 BASE。
+
 ## 当前状态与下一步
 
 **状态、版本口径、待办与下一步一律以 `dev-state.md` 为准**，本文件不再维护细节（旧详情见 git 历史，基准 `d5e55f3`）。动手前先看 dev-state.md 顶部与交接区最新一封 `_给Windows_`（见「开发分工」）。
