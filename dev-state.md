@@ -68,6 +68,7 @@
   - **【改了什么】** `standalone/ui.html`：页头副标题改「现在该做什么」（只读回执，不按按钮推算）；拖放提示层（壳转发 wry `DragDropEvent::Enter/Leave` → `__gsDragState`，页面不再干等）；核对图空态加「生成核对图」按钮；摘要卡加「复制」；`Ctrl+Enter` ＝ 一条龙；「按行动表跑」改「从这一步开始」并去掉「右上角」这类指路词；页头状态与操作提示加 `aria-live`。壳只动 `shell/src/main.rs` 的拖放事件转发，没碰起后端/开窗/收尸。
   - **【验证】** `node --check` 过；Edge headless 量布局：窗口 1280×880（视口 1256×788）下 `body` 788/788 不滚，head 44 / top 471 / main 220，与改前逐项一致（`.sub` 宽 219→265，仍单行不换行）；wiring 探针过（拖放层显隐、空态按钮转调「叠加核对」、无摘要时点复制不抛）；`cargo check --release` 过。
   - **【版本】** `standalone/version.py` 0.6.6 → 0.7.0；新增 `CHANGELOG.md`（对外变更记录，写实口径：Known limitations 照列）。
+  - **【补读点（与 9a98413 对齐）】** 9a98413 把 report/stf/overlay 写到 `BASE/runs/<run_id>/artifacts/`，但 `/file/` 只服务 `WORK/`，界面又硬编码 `/file/report.html` —— 打出来的包实测 404。已补：`/file/` 认 `runs/` 树（只这两棵，不放开 BASE），界面改用回执里的 `evidence.artifacts.html` / `overlay.path`。源码实测 `/file/runs/<id>/artifacts/report.html` 与 `overlay.svg` 均 200；`/file/ir.json` 仍在 `work/`，照旧 200。
   - **【未做】** 未 push、未发 Release、未合 main、未在干净机复测安装；本版不声称「干净机可装可跑」。
 
 - **▶ 2026-12-09 下午（本会话续）：四步全绿 + 型号真导入 + 照度正确（516 lx）**：

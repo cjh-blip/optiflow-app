@@ -435,6 +435,13 @@ const setStatus = (t, tip = '') => {
   el.title = tip || t || '';
 };
 const out = (html) => { const el = $('out-links'); el.innerHTML = html || ''; el.hidden = !el.textContent.trim(); };
+// 产物路径 → /file/ 链接。旧口径在 work/ 下只给文件名；新口径是 runs/<id>/artifacts/，
+// 路径里带 runs/ 就原样带上（后端只认 work/ 与 runs/ 两棵树）。别再把新路径压成文件名。
+const fileUrl = (p) => {
+  const s = String(p || '').replace(/\\/g, '/');
+  const i = s.indexOf('/runs/');
+  return i >= 0 ? '/file/' + s.slice(i + 1) : '/file/' + s.split('/').pop();
+};
 // 后端已给结构化错误：`error_code` 给程序判分支、`hint` 给用户看下一步（app.py:_fail）。
 // 界面只读 hint，不再拿正则去翻译后端中文——那张表本来就是「八条债」里的一条，
 // 后端一改词就失效，而且永远补不齐。
@@ -687,7 +694,7 @@ $('all').onclick = async () => {
     if (!r.summary) return hint($('act-hint'), '没做成：' + why(r), 'warn');
     noteStage(r);
     renderSummary(r.summary);
-    if (r.overlay?.path) { $('overlay-box').innerHTML = await (await fetch('/file/' + r.overlay.path.split(/[\\/]/).pop())).text();  }
+    if (r.overlay?.path) { $('overlay-box').innerHTML = await (await fetch(fileUrl(r.overlay.path))).text();  }
     out(r.inputs?.stf
       ? `STF：${r.inputs.stf} ｜ 家具模型 ${r.inputs.models} 件：${r.inputs.furniture_dir}`
       : '');
@@ -740,7 +747,8 @@ $('report').onclick = async () => {
   const mm = RES.real.metrics || {};
   const miss = RES.real.missing || [];
   const has = (k, d, u) => (mm[k] ? `${rnum(mm[k].value, d)}${u}` : '缺');
-  out(`报告页已生成：<a href="/file/report.html" target="_blank">打开报告</a> ｜ `
+  const htmlPath = (r.evidence && r.evidence.artifacts && r.evidence.artifacts.html) || '';
+  out(`报告页已生成：<a href="${esc(fileUrl(htmlPath || 'report.html'))}" target="_blank">打开报告</a> ｜ `
     + `Ē ${has('e_avg', 0, ' lx')} ／ U₀ ${has('u0', 2, '')} ／ LPD ${has('lpd', 2, ' W/m²')}`
     + ` ／ UGR ${has('ugr', 1, '')}`
     + (miss.length ? `　｜　缺 ${miss.length} 项（悬停照度条可看原因）` : ''));
