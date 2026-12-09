@@ -6,7 +6,7 @@
 
 | 形态 | 给谁 | 依赖 |
 |---|---|---|
-| **exe**（`dist\光枢图纸导入\`）| **交付/别人用** | **什么都不用装**：Windows 原生窗口（tkinter），双击即开，不依赖 Python / Node / 浏览器 / 联网 |
+| **exe**（`dist\光枢图纸导入\`）| **交付/别人用** | **什么都不用装**：Windows 原生窗口（WebView2 壳，tkinter 为回落），双击即开，不依赖 Python / Node / 联网 |
 | 开发态（`standalone/`）| 自己改的时候 | 本机 Python + 解析器仓库 |
 | **Hana App**（`optiflow-plan-import/`）| 开发时顺手用 | Hana |
 
@@ -15,9 +15,9 @@
 ```
 ① 识别      图纸(DXF) → IR（房间轮廓 / 家具 / 灯点坐标）
 ② 校验      六项完整性检查 + 叠加核对图（生成轮廓压在图纸线条上，一眼看对不对）
-③ 生成输入   STF（房间+灯位）+ 家具模型(.3ds) + 落位计划
-④ 计算       DIALux 真机跑（**全自动**：UIA 驱动六步，单跑 16.5 秒）
-⑤ 出报告     从 DIALux 报告抽 10 项数 → 套模板渲染（Mrite 式）
+③ 生成输入   DIALux 房间文件（STF）+ 家具模型(.3ds) + 家具落位表
+④ 计算       DIALux 真机跑（自动化，前置条件与耗时写在界面按钮上）
+⑤ 出报告     从 DIALux 报告抽实测指标 → 套模板渲染（Mrite 式）
 ```
 
 ## 怎么用
@@ -28,20 +28,17 @@
 **从源码跑**（开发态）：
 
 ```bash
-python standalone/app_tk.py              # 原生窗口壳（exe 走的就是它）
-python standalone/app.py                 # 网页壳（保留可用）
-python standalone/app.py --cli --dxf 布局图.dxf --dxf-lum 灯具图.dxf --out out/
+python standalone/app_tk.py              # tkinter 壳（WebView2 不可用时的回落）
+python standalone/app.py                 # 网页壳（exe 装的就是它对应的 WebView2 壳）
+python standalone/app.py --cli --dxf 布局图.dxf --dxf-lum 灯具图.dxf --repo <dialux-compiler 路径> --out out/
 ```
 
-**重新打包**：`build_exe.ps1` → `make_exe_delivery.ps1`（需先建好 `.exe-env`，见 `AGENTS.md`）
+**重新打包**：`build_all.ps1` 一条命令出三件（壳+后端 → 安装包 → 绿色版 zip）；交付包另跑 `make_exe_delivery.ps1` 把绿色版 + 使用说明打成带说明的 zip。打包脚本需 UTF-8 带 BOM（见 `AGENTS.md`）。
 
 ## 实测基准（用来判断有没有跑歪）
 
 ```
-房间 17 点 / 97.665 m² / 高 4.0 m
-家具候选 22 件（采用 13：排除 9 件柜/架）
-灯位 28 个（线形 12 + 点 16）
-计算结果：平均 825 lx（**判据 ≥750，达标**；⚠️ 工具内置报表目标值仍是 ≥500，**待一致化**）／U₀ 0.40（≥0.60 未达标）／LPD 13.53 W/m²／能耗 3271 kWh/a
+实测（示例_小会议室，CLI 实跑 2026-12-09）：7/7 项完整性检查通过，净面积 48.0 m²。旧 97.665 m² / 825 lx 那组基线来自别的样本，历史记录见 `dev-state.md`，别当本机默认样例。
 ```
 
 ## 小检验
