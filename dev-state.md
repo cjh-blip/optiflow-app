@@ -57,15 +57,19 @@
 
 ## 四、尚未解决
 
-- **▶ 真机四步（运行区）12-09 已基本跑通，只剩读数最后一步**：launch ✅ → STF 建房间 ✅（8×6）→ 导入型号 ✅ → 落灯 12 盏 ✅（`deduped=true`，不再翻倍）→ 读数 ⚠️（计算完成，但「导出报告 PDF」卡打印机）。真机脚本 `D:\dev\guangshu-real-run\run_four_steps.py --build`（跑完 atexit 自动关 DIALux）。
-- **导入型号 File 菜单卡死（12-08 晚）已修，不再复现**。根因不是「菜单点不到」，而是导入对话框开进了 `standalone\work`（50+ 子目录的垃圾场），`.ies` 淹没选不中（`row-missing-after-copy`，真机 `have=__pycache__ | _build_logs | ...` 全是目录名）。修法：STF/IES 先复制到干净目录再导（run 脚本 `--build`）；置前也加了 `ShowWindow+BringWindowToTop` 加固（`lum-foreground set=True`）。
-- **全新型号导入 IES 仍未真正落进目录（老账下一层）**：导入动作 `done` 但 `verified=false`；落灯时 catalog 走 `via=(first)` 兜底，说明 `opple_…U19` 没按名选中。真机证据在 `run_four_clean2_20261209.log`。
-- **z 坐标落盘是 0 不是 4（12-09 新发现，待查）**：落灯 UI 回读 `got=4.0`，但 `.evo` 里 `absolute` z=0.0（12 盏全 z=0）。可能影响计算面/照度，要单独查。
-- 六项指标只有平均照度能回读；UGR / Ra / CCT / 均匀度 / LPD 未定位控件。
-- **PDF 导出（12-09 新证据）**：计算完成后「导出报告 PDF」卡 `printer-step-hang-timeout stage=gate-save-appear`（58.7 s）。用户指出：**不该走「Microsoft Print to PDF」虚拟打印机**，DIALux 报告应有原生导出/另存，应直接存到工作目录。这是下一步重点。另：12-08 曾跑通一次（4 页 2259 字），当时 `report.py` 的 `_settled_size` 把打印停顿当写完已修（dc `17e77ba` `b1f9e47`）；`delivery.py` SHA-256 + complete 判定仍未落地。
+- **▶ 真机四步（运行区）12-09 下午已全绿收口**：launch ✅ → STF 建房间（8×6）✅ → 导入型号 ✅ → 落灯 12 盏 ✅（`placed=12 deduped=true`，真型号 `LEDPanelRc…(140063718)`）→ 读数 ✅（`avg_lx=516`，报告 PDF 出品）。真机脚本 `D:\dev\guangshu-real-runun_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关 DIALux）。四个真 bug 与修复见「最近记录」12-09 下午。
+- **z 坐标落盘是 0 不是 4（12-09，仍待查）**：落灯 UI 回读 `got=4.0`，但 `.evo` 里 `absolute` z=0.0。12-09 用真型号算出的照度（516 lx）与算法口径对得上，提示「独立灯具 z=0 + 排布原点 z=4」可能等价（见 `probe_place_luminaire_20261125.md` §十），但落盘本身仍未直接核对。
+- **六项指标只有平均照度能回读**：UGR / Ra / CCT / 均匀度 / LPD 未定位控件（报告「六项齐全」的前提）。
 - `standalone/ui.html` **五步导航仍未做**（界面现归本会话维护，2026-11-26 起）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-09 下午（本会话续）：四步全绿 + 型号真导入 + 照度正确（516 lx）**：
+  - **【结论】** 真机四步端到端跑通：落灯 `catalog via=LEDPanelRc-… got=LEDPanelRc-…(140063718)` 按名选中真型号（`verified=false` 只是「evo 不回报、要以能否选中为准」，现已被选中证实）；读数 `avg_lx=516`（12×Opple 3500lm，之前 1.87 lx 是占位灯、不是光学错）。
+  - **【四个真 bug（均有 commit + 真机验证）】** ① `report.ps1` 主窗口 `FindFirst` 取到 WMI 启动的 76×35 helper 小窗 → 改取最大顶层窗（`acd2ea0`）；② 打印机选择用 MSAA「默认动作」=双击、选中没落住 → 改 `accSelect(TAKEFOCUS|TAKESELECTION)`（`5ed2caf`）；③ 保存点击 `SendMessage` 被「文件已存在替换确认」模态框挂死 → 改 ABORTIFHUNG + 兜底点「是」（`6e9b406`）；④ 模式栏 fast-path 写死 `Top>130` 位置过滤、被横幅顶低时全跳过 → 删掉（`61aa3b2`）。
+  - **【另两处】** 落灯清单缺 `prototype` 时不再静默选目录第一项、改人话失败（`1cc6f4d`）；新增 `report_page_dump.ps1` 只读结构 dump 工具（报表页/打印/另存对话框，全程拍结构不猜）。
+  - **【占位灯根因（非基座）】** 报告里「尚未成为」占位灯 + 3 个红标记 = `布局图.dxf` 自带 3 个灯符号（RECT-1555×300）；`dxf_lum=None` 只跳过独立灯具图、不剥这 3 个 → 无灯 STF 其实 `NrLums=3`。run 脚本导 STF 前清空 `space.luminaires` 即解。
+  - **【未 push】** 今天改的都是 dc 仓 + run 脚本；壳/平台零代码改动，版本仍 v0.6.5。
 
 - **▶ 2026-12-09（本会话）：真机四步基本跑通 + 打包 v0.6.5 验收通过**：
   - **【做了什么】** dc `d84fbdb`（STF 导入 TargetPid、置前加固、导入对话框目录/候选修复、落灯去重透传）；壳 `1da9259`（import_stf 透传 target_pid）+ `dd5c980`（打包版本号单一来源：build_all/build_installer 读 version.py，iss 用 /DMyAppVersion）。**全部未 push。**
