@@ -19,7 +19,9 @@ $APP = "D:\homework\optiflow-app"
 $DIST = "$APP\dist"
 $GREEN = "$DIST\光枢图纸导入"
 $SETUPDIR = "$DIST\安装"
-$VERSION = "0.6.0"
+$VER_FILE = "$APP\standalone\version.py"   # 单一版本来源（同 build_exe.ps1 / make_exe_delivery.ps1）
+$m = Select-String -Path $VER_FILE -Pattern 'VERSION\s*=\s*"([^"]+)"' -ErrorAction Stop
+$VERSION = $m.Matches[0].Groups[1].Value
 
 $swAll = [Diagnostics.Stopwatch]::StartNew()
 

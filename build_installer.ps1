@@ -17,6 +17,11 @@ if (-not (Test-Path "$SRC\光枢图纸导入.exe")) {
 }
 if (-not (Test-Path $ISS)) { throw "找不到 $ISS" }
 
+# 版本单一来源（同 build_exe.ps1）：从 standalone/version.py 读，经 ISCC /D 覆盖 .iss 里的默认值
+$VER_FILE = "$APP\standalone\version.py"
+$m = Select-String -Path $VER_FILE -Pattern 'VERSION\s*=\s*"([^"]+)"' -ErrorAction Stop
+$VERSION = $m.Matches[0].Groups[1].Value
+
 # ISCC 探测：常规安装位置优先；再兜 hana-downloader 的重定向临时目录
 # （winget 装 user scope 时，安装目录会被 App 沙箱重定向到 .runtime-tmp 下）
 $cands = @(
@@ -40,7 +45,7 @@ if (-not $iscc) {
 Write-Host "ISCC: $iscc" -ForegroundColor Cyan
 Write-Host "开始编译安装包（约 30~60 秒）..." -ForegroundColor Cyan
 
-& $iscc "/Qp" $ISS
+& $iscc "/Qp" "/DMyAppVersion=$VERSION" $ISS
 if ($LASTEXITCODE -ne 0) { throw "ISCC 编译失败 exit=$LASTEXITCODE" }
 
 $setup = Get-ChildItem $OUT -Filter "*.exe" -ErrorAction SilentlyContinue |
