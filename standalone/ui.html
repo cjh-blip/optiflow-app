@@ -236,7 +236,8 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
 .tour li{font-size:13px;line-height:1.6}
 .tour li span{display:block;color:var(--fg-dim);font-size:12px;margin-top:2px}
 .tour-remember{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--fg-dim)}
-.tour-act{margin-top:14px;display:flex;justify-content:flex-end}
+.tour-act{margin-top:14px;display:flex;justify-content:flex-end;gap:8px}
+.tour .note{margin:0 0 4px}
 /* 拖放提示：壳在 DragDropEvent::Enter/Leave 时切 .on；浏览器直开时用原生 drag 事件兜底。
    只是提示层，不接管放下动作（路径由壳送进来）。 */
 .drop-mask{position:fixed;inset:0;z-index:55;display:grid;place-items:center;
@@ -267,7 +268,8 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
       <div class="card-head"><span class="k">1</span><h2>图纸与参数</h2>
         <span class="hint">
           <button class="btn sm" id="adv" type="button" title="灯型号 IES 与 DIALux 工程：只在导入型号、打包交付时用得到">更多输入</button>
-          <button class="btn sm" id="demo" type="button">填入示例路径</button></span>
+          <button class="btn sm" id="demo" type="button">填入示例路径</button>
+          <button class="btn sm" id="clear-inputs" type="button" title="清空路径与参数，并忘掉上次记录">清空输入</button></span>
       </div>
       <div class="row"><label class="lbl" for="dxf">房间布局</label>
         <input id="dxf" class="path" spellcheck="false" placeholder="布局图.dxf 的完整路径"><button class="btn sm pick" data-kind="dxf" type="button" title="打开文件选择器">…</button></div>
@@ -275,9 +277,9 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
         <input id="dxf-lum" class="path" spellcheck="false" placeholder="灯具图.dxf（不给则从布局图里找灯）"><button class="btn sm pick" data-kind="dxf_lum" type="button" title="打开文件选择器">…</button></div>
       <div class="row"><label class="lbl" for="pdf">DIALux 报告 PDF</label>
         <input id="pdf" class="path" spellcheck="false" placeholder="DIALux 算完导出的报告（抽实测值；国标判据已内置）"><button class="btn sm pick" data-kind="pdf" type="button" title="打开文件选择器">…</button></div>
-      <div class="row adv" hidden><label class="lbl" for="ies">灯型号 IES</label>
+      <div class="row adv" hidden><label class="lbl" for="ies">型号 .ies</label>
         <input id="ies" class="path" spellcheck="false" placeholder="要送进 DIALux 的 .ies 文件"><button class="btn sm pick" data-kind="ies" type="button" title="打开文件选择器">…</button></div>
-      <div class="row adv" hidden><label class="lbl" for="evo">工程 evo</label>
+      <div class="row adv" hidden><label class="lbl" for="evo">工程 .evo</label>
         <input id="evo" class="path" spellcheck="false" placeholder="DIALux 工程（打包交付用，可空）"><button class="btn sm pick" data-kind="evo" type="button" title="打开文件选择器">…</button></div>
       <div class="row adv" hidden><label class="lbl" for="gb">国标 PDF</label>
         <input id="gb" class="path" spellcheck="false" placeholder="国标文件（如 GB/T 50034），导入后识别判据候选"><button class="btn sm pick" data-kind="pdf" data-target="gb" type="button" title="打开文件选择器">…</button>
@@ -292,7 +294,7 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
         <div id="crit-cand"></div>
       </div>
       <div class="row"><label class="lbl" for="ceil">净高 m</label>
-        <input id="ceil" class="num" type="number" step="0.1" min="0" value="4.0"></div>
+        <input id="ceil" class="num" type="number" step="0.1" min="0" value="4.0" title="净高，单位 m；影响灯位 z 与照度估算"></div>
       <div class="note">第一次用？点「填入示例路径」——两张示例图纸就在包里，不用自己准备。
         房间布局<b>必填</b>；灯具布置、DIALux 报告 PDF 可以先空着（不填灯图就从布局图里找灯）。国标判据（Ē ≥ 目标照度、U₀ ≥ 0.60 等）已内置，不用提供文件。</div>
     </section>
@@ -320,9 +322,9 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
       <div class="prog" id="prog"><div class="prog-fill" id="prog-fill"></div></div>
       <p class="run-age" id="run-age" hidden></p>
       <div class="row"><label class="lbl" for="flux">单灯光通量</label>
-        <input id="flux" class="num" type="number" step="100" min="1" value="3000"></div>
+        <input id="flux" class="num" type="number" step="100" min="1" value="3000" title="单灯光通量，单位 lm（流明）"></div>
       <div class="row"><label class="lbl" for="target">目标照度</label>
-        <input id="target" class="num" type="number" step="50" min="1" value="300"></div>
+        <input id="target" class="num" type="number" step="50" min="1" value="300" title="目标平均照度，单位 lx"></div>
       <div class="acts">
         <button id="btn-start" class="btn-run primary" type="button">开始跑流水线</button>
         <button id="btn-stop" class="btn-run" type="button" disabled>停止</button>
@@ -339,10 +341,10 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
       <div class="realbox">
         <div class="realbox-h"><span>DIALux 真机</span><em id="real-state">检测中…</em></div>
         <div class="acts">
-          <button id="btn-launch" class="btn-run primary" type="button">启动 DIALux</button>
-          <button id="btn-ies" class="btn-run" type="button">导入型号</button>
-          <button id="btn-place" class="btn-run" type="button">按坐标落灯</button>
-          <button id="btn-readout" class="btn-run primary" type="button">算完读数</button>
+          <button id="btn-launch" class="btn-run primary" type="button" title="用 WMI 启动 DIALux 并打开「工程 .evo」">启动 DIALux</button>
+          <button id="btn-ies" class="btn-run" type="button" title="把「型号 .ies」导入当前 DIALux 工程；工程要先打开">导入型号</button>
+          <button id="btn-place" class="btn-run" type="button" title="把图纸灯位写入当前工程并保存；同位置已有的灯会跳过">按坐标落灯</button>
+          <button id="btn-readout" class="btn-run primary" type="button" title="计算 → 导出 PDF → 抽实测数；大工程要一两分钟">算完读数</button>
         </div>
       </div>
       <ul class="flow" id="flow">
@@ -409,8 +411,20 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
       <li><b>看两处：7 项检查是否全绿、核对图里的轮廓是不是你的房间</b><span>这一步是肉眼验，不是只看绿点。</span></li>
       <li><b>换自己的图时，只改前两格</b><span>「房间布局」必填；「灯具布置」「DIALux 报告 PDF」可以先空着。国标判据已内置，想换在「更多输入」里改。</span></li>
     </ol>
+    <p class="note">随时按右下角 ? 重看这四步。</p>
     <label class="tour-remember"><input type="checkbox" id="tour-never"> 下次不再显示</label>
     <div class="tour-act"><button class="btn primary" id="tour-ok" type="button">知道了，开始</button></div>
+  </div>
+</div>
+
+<div class="tour-mask" id="confirm" hidden>
+  <div class="tour" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <h3 id="confirm-title">确认</h3>
+    <p class="note" id="confirm-body"></p>
+    <div class="tour-act">
+      <button class="btn" id="confirm-no" type="button">取消</button>
+      <button class="btn primary" id="confirm-yes" type="button">继续</button>
+    </div>
   </div>
 </div>
 
@@ -434,6 +448,54 @@ const setStatus = (t, tip = '') => {
   el.textContent = t || '';
   el.title = tip || t || '';
 };
+
+// ── 记住上次输入（零摩擦区）：路径与常用参数存本机，下次打开直接恢复 ──
+// 只存值、不校验存在性；文件不在了，解析会给出明确错误，不假装成功。
+const STORE_KEY = 'gs.inputs.v1';
+const INPUT_IDS = ['dxf', 'dxf-lum', 'pdf', 'ceil', 'flux', 'target'];
+const saveInputs = () => {
+  try {
+    const o = {};
+    INPUT_IDS.forEach((id) => { if ($(id)) o[id] = $(id).value; });
+    localStorage.setItem(STORE_KEY, JSON.stringify(o));
+  } catch (e) { /* 隐私模式/配额满：不挡主流程 */ }
+};
+const loadInputs = () => {
+  try {
+    const o = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+    let n = 0;
+    INPUT_IDS.forEach((id) => {
+      if ($(id) && o[id] !== undefined && o[id] !== '') { $(id).value = o[id]; n++; }
+    });
+    if (n) hint($('act-hint'), '已恢复上次的路径与参数；换图直接改，点「清空输入」重来');
+  } catch (e) { /* 坏数据就当没存过 */ }
+};
+INPUT_IDS.forEach((id) => {
+  const el = $(id);
+  if (el) el.addEventListener('change', saveInputs);
+});
+loadInputs();
+
+// ── 通用确认框：只给高风险/不可逆动作加阻力 ──
+// 默认兜底：askConfirm 未调用时，取消/确认也能关框，避免空框卡住界面。
+$('confirm-no').onclick = () => { $('confirm').hidden = true; };
+$('confirm-yes').onclick = () => { $('confirm').hidden = true; };
+const askConfirm = (title, body, yesLabel = '继续') => new Promise((resolve) => {
+  $('confirm-title').textContent = title;
+  $('confirm-body').textContent = body;
+  $('confirm-yes').textContent = yesLabel;
+  const box = $('confirm');
+  box.hidden = false;
+  const done = (v) => {
+    box.hidden = true;
+    $('confirm-yes').onclick = null;
+    $('confirm-no').onclick = null;
+    resolve(v);
+  };
+  $('confirm-yes').onclick = () => done(true);
+  $('confirm-no').onclick = () => done(false);
+  $('confirm-no').focus();
+});
 const out = (html) => { const el = $('out-links'); el.innerHTML = html || ''; el.hidden = !el.textContent.trim(); };
 // 产物路径 → /file/ 链接。旧口径在 work/ 下只给文件名；新口径是 runs/<id>/artifacts/，
 // 路径里带 runs/ 就原样带上（后端只认 work/ 与 runs/ 两棵树）。别再把新路径压成文件名。
@@ -654,11 +716,22 @@ $('sum-copy').onclick = async () => {
   }
   hint($('act-hint'), ok ? '摘要已复制' : '复制没成功：应用没拿到剪贴板权限', ok ? 'ok' : 'warn');
 };
+// 清空输入：高频可逆动作，一键归零并忘掉恢复记录
+$('clear-inputs').onclick = async () => {
+  const ok = await askConfirm('清空输入', '清空所有路径与参数，并忘掉上次的记录。示例图纸可以重新点「填入示例路径」。', '清空');
+  if (!ok) return;
+  ['dxf', 'dxf-lum', 'pdf', 'ies', 'evo', 'gb'].forEach((id) => { const el = $(id); if (el) el.value = ''; });
+  $('ceil').value = '4.0'; $('flux').value = '3000'; $('target').value = '300';
+  try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+  hint($('act-hint'), '已清空输入', 'ok');
+};
+
 $('demo').onclick = async () => {
   try {                                    // 示例图纸随包携带，路径问服务要（到别人机器上也能用）
     const s = await (await fetch('/api/samples')).json();
     if (!s.ok) throw new Error('no samples');
     $('dxf').value = s.dxf; $('dxf-lum').value = s.dxf_lum || '';
+    saveInputs();
     hint($('act-hint'), '已填入示例路径');
   } catch {
     // 不再回落到本机开发路径：写死的 D:\dev\... 在别人电脑上必然指向不存在的位置，
@@ -696,7 +769,7 @@ $('all').onclick = async () => {
     renderSummary(r.summary);
     if (r.overlay?.path) { $('overlay-box').innerHTML = await (await fetch(fileUrl(r.overlay.path))).text();  }
     out(r.inputs?.stf
-      ? `STF：${r.inputs.stf} ｜ 家具模型 ${r.inputs.models} 件：${r.inputs.furniture_dir}`
+      ? `DIALux 房间文件（STF）：${r.inputs.stf} ｜ 家具模型 ${r.inputs.models} 件：${r.inputs.furniture_dir}`
       : '');
     const badAll = ((r.summary || {}).checks || []).filter((c) => !c.pass);
     hint($('act-hint'), badAll.length
@@ -718,7 +791,7 @@ $('inputs').onclick = async () => {
   const r = await post('/inputs', body());
   if (!r.ok) return hint($('act-hint'), '没做成：' + why(r), 'warn');
   noteStage(r);
-  out(`STF：${r.stf} ｜ 家具模型 ${r.models} 件 ｜ 落位计划：${r.placement || '—'}`);
+  out(`DIALux 房间文件（STF）：${r.stf} ｜ 家具模型 ${r.models} 件 ｜ 家具落位表：${r.placement || '—'}`);
   hint($('act-hint'), '已生成 DIALux 输入', 'ok');
 };
 $('report').onclick = async () => {
@@ -1151,6 +1224,8 @@ $('btn-ies').onclick = async () => {
 };
 
 $('btn-place').onclick = async () => {
+  const ok = await askConfirm('按坐标落灯', '会把灯位写进当前打开的 DIALux 工程并保存。跑起来后别动鼠标；同位置已有的灯会跳过。', '开始落灯');
+  if (!ok) return;
   // 坐标来自 IR（解析产物），不是界面猜的：x / y / z 都是解析时按净高写进去的。
   // prototype 故意不给 —— 让 DIALux 用当前选中的型号；拿图块名（CIRCLE-r7.6）冒充型号会落错灯。
   let ir;
@@ -1198,6 +1273,8 @@ $('btn-group').onclick = async () => {
 };
 
 $('deliver').onclick = async () => {
+  const ok = await askConfirm('打包交付', '会生成一个新的交付 zip；同名旧包会被覆盖。确认当前结果就是你要交付的那一轮。', '打包');
+  if (!ok) return;
   hint($('act-hint'), '打包中…');
   const r = await post('/deliver', {
     run_id: RUN.job || null,
@@ -1323,7 +1400,7 @@ $('tour-ok').onclick = () => {
   if ($('tour-never').checked) { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) {} }
   tour.hidden = true;
 };
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') tour.hidden = true; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { tour.hidden = true; $('confirm').hidden = true; } });
 // Ctrl/Cmd+Enter ＝ 一条龙。和点按钮走同一条路径，不另起一套流程。
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !$('all').disabled) {
@@ -1343,6 +1420,7 @@ document.querySelectorAll('.pick').forEach((b) => {
       if (r.ok && r.path) {
         const id = b.dataset.target || (kind === 'dxf_lum' ? 'dxf-lum' : kind);
         $(id).value = r.path;
+        saveInputs();
         hint($('act-hint'), '已选：' + r.path);
       } else if (!r.ok) {
         hint($('act-hint'), '选择器没开起来：' + (r.error || r.message || '未知错误'), 'warn');
@@ -1396,6 +1474,8 @@ $('crit-save').onclick = async () => {
   hint($('act-hint'), '判据已保存（只影响达标显示）', 'ok');
 };
 $('crit-reset').onclick = async () => {
+  const ok = await askConfirm('恢复默认判据', '你改过的达标阈值会全部丢弃，恢复成内置复核表。', '恢复默认');
+  if (!ok) return;
   const r = await post('/criteria/reset', {});
   if (!r.ok) return hint($('act-hint'), '没恢复成：' + why(r), 'warn');
   CRIT = r.criteria || {};
