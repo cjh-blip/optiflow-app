@@ -447,7 +447,8 @@ def _run(action: str, params: Dict[str, Any]) -> Dict[str, Any]:
 
 # ---------------------------------------------------------------- handlers
 def _cmd_import_stf(*, stf: str) -> Dict[str, Any]:
-    rec = _run("import_stf", {"stf": stf})
+    rec = _run("import_stf", {"stf": stf,
+                              "target_pid": int(_ACTIVE.get("dialux_pid") or 0)})
     d = rec.get("data") or {}
     return {"steps": d.get("steps"), "stf": d.get("stf"),
             "state": {"steps": d.get("steps")},
