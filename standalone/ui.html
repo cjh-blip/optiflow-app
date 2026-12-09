@@ -11,8 +11,19 @@
 *{box-sizing:border-box}[hidden]{display:none!important}
 html,body{height:100%}
 body{font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui;color:var(--fg);background:var(--bg);
-     margin:0;padding:16px 24px 14px;display:flex;overflow:auto}
+     margin:0;padding:16px 24px 26px;display:flex;overflow:auto}
 .wrap{flex:1;min-width:0;min-height:0;max-width:1220px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+/* 底部状态栏 26px：fixed 不占 wrap 的 flex 高度。body 底部留白从 14→14（不变），
+   状态栏叠在最底部空白上；wrap 的内容区仍按 788 视口算，不挤画布。 */
+.statusbar{position:fixed;left:0;right:0;bottom:0;height:26px;z-index:40;
+  display:flex;align-items:center;gap:14px;padding:0 20px;
+  border-top:1px solid var(--line);background:var(--bg-soft);
+  font-size:10.5px;color:var(--fg-dim)}
+.statusbar b{font-weight:600;color:var(--fg);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.statusbar .dot{width:6px;height:6px;flex:none;border-radius:3px;background:var(--line-strong);display:inline-block}
+.statusbar .dot.on{background:var(--ok)}
+.statusbar .spacer{flex:1}
+.statusbar kbd{font:inherit;padding:0 4px;border:1px solid var(--line-strong);border-radius:4px;background:var(--surface)}
 .head{flex:none;display:flex;align-items:center;gap:11px}
 .mark{width:36px;height:36px;border-radius:10px;background:var(--fg);position:relative}
 .mark::after{content:"";position:absolute;inset:9px 8px 8px 9px;border:2.5px solid var(--accent);border-right-width:0;border-radius:2px 0 0 2px}
@@ -107,8 +118,8 @@ ul.checks .det{margin-left:auto;min-width:0;font-size:11px;color:var(--fg-dim);
 /* ── 照度结果（P1）。两组分开写，来源就贴在组名上：
    预估是算法算的（同一路径：直射×MF + 均匀反射），实测是从 DIALux 报告里抽的。
    两组左侧竖条一琥珀一绿 —— 只用表内色，但一眼能分清哪个数不能当实测用。 ── */
-.resbar{flex:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);
-        gap:8px 16px;margin-top:9px;padding-top:9px;border-top:1px solid var(--line)}
+.resbar{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.35fr);
+        gap:8px 8px;margin-top:9px;padding-top:9px;border-top:1px solid var(--line)}
 .rescol{border-left:2px solid transparent;padding-left:9px;min-width:0}
 .rescol[data-kind="est"]{border-left-color:var(--accent)}
 .rescol[data-kind="real"]{border-left-color:var(--ok)}
@@ -120,6 +131,11 @@ ul.checks .det{margin-left:auto;min-width:0;font-size:11px;color:var(--fg-dim);
 .resrow .na{color:var(--fg-dim)}
 .resrow .miss{text-decoration:underline dotted;text-underline-offset:2px}
 .res-extra{align-self:center;margin-left:4px;font-size:10.5px;color:var(--fg-dim)}
+/* 预估/实测偏差徽章：只在两轨都有平均照度时出现；不染色，避免和达标/未达标混淆。 */
+.delta{flex:none;align-self:center;margin:0 2px;font-size:10.5px;color:var(--fg-dim);
+       border:1px solid var(--line);border-radius:8px;padding:1px 7px;white-space:nowrap;
+       font-variant-numeric:tabular-nums}
+.delta[hidden]{display:none}
 .badge{flex:none;font-size:10.5px;padding:1px 7px;border:1px solid var(--line-strong);
        border-radius:8px;color:var(--fg-dim)}
 .badge[data-kind="ok"]{border-color:var(--ok);color:var(--ok)}
@@ -389,11 +405,20 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
       <div class="resbar">
         <div class="rescol" data-kind="est"><em>算法预估 · 直射×MF + 均匀反射</em>
           <div class="resrow" id="res-est"><span class="na">跑流水线后出数</span></div></div>
+        <span class="delta" id="res-delta" hidden></span>
         <div class="rescol" data-kind="real"><em>DIALux 报告实测 · 从 PDF 抽</em>
           <div class="resrow" id="res-real"><span class="na">取了 PDF 后出数</span></div></div>
       </div>
     </section>
   </div>
+</div>
+
+<div class="statusbar" id="statusbar" aria-live="off">
+  <span>工程：<b id="sb-project">未选图纸</b></span>
+  <span><i class="dot" id="sb-dialux-dot"></i><span id="sb-dialux">DIALux 未检测</span></span>
+  <span class="spacer"></span>
+  <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 一条龙</span>
+  <span id="sb-ver">v—</span>
 </div>
 
 <button class="help-btn" id="tour-open" type="button" title="再看一次新手引导">?</button>
@@ -474,6 +499,16 @@ INPUT_IDS.forEach((id) => {
   const el = $(id);
   if (el) el.addEventListener('change', saveInputs);
 });
+// 底部工程名：就是用户选的布局图文件名，不做额外猜测。
+function syncProject() {
+  const v = ($('dxf') && $('dxf').value.trim()) || '';
+  const name = v.split(/[\\/]/).pop() || '未选图纸';
+  $('sb-project').textContent = name;
+  $('sb-project').title = v || '未选图纸';
+}
+$('dxf').addEventListener('change', syncProject);
+$('dxf').addEventListener('input', syncProject);
+syncProject();
 loadInputs();
 
 // ── 通用确认框：只给高风险/不可逆动作加阻力 ──
@@ -599,6 +634,21 @@ function renderRes() {
       return extra ? `<span class="res-extra" title="${esc(tip)}">${esc(extra)}</span>` : '';
     })();
   }
+  // 偏差徽章：只在两轨都有平均照度时出现；实测为分母，差值带符号与百分比。
+  // 不染色、不判达标 —— 它只回答「算法预估离实测差多少」，不是另一个判据。
+  const delta = $('res-delta');
+  const ea = RES.est && Number(RES.est.e_avg);
+  const ra = RES.real && RES.real.metrics && RES.real.metrics.e_avg && Number(RES.real.metrics.e_avg.value);
+  if (Number.isFinite(ea) && Number.isFinite(ra) && ra !== 0) {
+    const d = ea - ra;
+    const pct = (d / ra) * 100;
+    delta.textContent = `偏差 ${d >= 0 ? '+' : ''}${d.toFixed(0)} lx / ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+    delta.title = `算法预估 ${ea.toFixed(1)} lx，DIALux 实测 ${ra.toFixed(1)} lx；差值＝预估−实测`;
+    delta.hidden = false;
+  } else {
+    delta.hidden = true;
+    delta.textContent = '';
+  }
   const b = $('res-badge');
   if (RES.real && RES.real.available) { b.textContent = '含实测'; b.dataset.kind = 'ok'; }
   else if (RES.real) { b.textContent = '实测缺项'; b.dataset.kind = 'est'; }
@@ -660,6 +710,9 @@ async function refreshReal() {
     if (!s.ok) { el.textContent = '状态未知'; el.dataset.kind = ''; return; }
     RAIL.realOk = !!s.dialux_running;
     el.dataset.kind = RAIL.realOk ? 'ok' : 'warn';
+    // 底部状态栏复用同一份只读事实，不另起判断
+    $('sb-dialux-dot').classList.toggle('on', RAIL.realOk);
+    $('sb-dialux').textContent = RAIL.realOk ? 'DIALux 在场' : 'DIALux 没运行';
     el.textContent = RAIL.realOk
       ? ('在场' + (s.last_calc_lux != null ? ` · 上次 ${s.last_calc_lux} lx` : ' · 还没算过'))
       : '没运行';
@@ -1389,7 +1442,7 @@ setInterval(refreshReal, 8000);
 
 // ── 版本号：从后端读，界面不写死（2026-12-08 之前 /api/ping 里写死 0.1.0，改了十几次版本都没动）
 fetch('/api/ping').then((r) => r.json())
-  .then((s) => { if (s && s.version) $('ver').textContent = 'v' + s.version; })
+  .then((s) => { if (s && s.version) { $('ver').textContent = 'v' + s.version; $('sb-ver').textContent = 'v' + s.version; } })
   .catch(() => {});
 
 // ── 新手引导：第一次打开自动出现；勾「不再显示」就记住；右下角 ? 随时再看
@@ -1529,6 +1582,7 @@ window.__gsDropFiles = (paths) => {
   if (evo.length >= 1) $('evo').value = evo[0];
   const n = dxf.length + pdf.length + ies.length + evo.length;
   hint($('act-hint'), n ? ('已放入 ' + n + ' 个文件（按类型归位）') : '没有认出的文件（要 .dxf / .pdf / .ies / .evo）', n ? '' : 'warn');
+  syncProject();
 };
 // ── 拖放提示层：壳在 Enter/Leave 时调 __gsDragState ──
 // 浏览器直开（开发态）没有 __GS_TOKEN，也没有壳，才用原生 drag 事件兜底；
