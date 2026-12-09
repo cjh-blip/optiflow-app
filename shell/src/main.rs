@@ -501,6 +501,8 @@ enum UserEvent {
     Failed(String),
     /// 文件拖进窗口（wry DragDropEvent::Drop 转过来，路径原样带）
     Dropped(Vec<PathBuf>),
+    /// 拖拽进入/离开窗口：只给页面画放置提示层，不带路径。
+    DragHover(bool),
 }
 
 fn main() -> wry::Result<()> {
@@ -649,12 +651,23 @@ fn main() -> wry::Result<()> {
         });
     // 拖放：网页里拿不到文件路径（Chromium 安全限制），必须壳侧接。
     // 把 DragDropEvent::Drop 的路径经 proxy 送回事件循环，由那里 evaluate_script。
+    // Enter/Leave 只用来让页面画「松开即可放入」的提示层——不改变拖放本身的默认处理（返回 false）。
     {
         let drop_proxy = proxy.clone();
         builder = builder.with_drag_drop_handler(move |event| {
-            if let wry::DragDropEvent::Drop { paths, .. } = event {
-                log(&format!("[壳] 拖入 {} 个文件", paths.len()));
-                let _ = drop_proxy.send_event(UserEvent::Dropped(paths));
+            match event {
+                wry::DragDropEvent::Enter { .. } => {
+                    let _ = drop_proxy.send_event(UserEvent::DragHover(true));
+                }
+                wry::DragDropEvent::Leave => {
+                    let _ = drop_proxy.send_event(UserEvent::DragHover(false));
+                }
+                wry::DragDropEvent::Drop { paths, .. } => {
+                    log(&format!("[壳] 拖入 {} 个文件", paths.len()));
+                    let _ = drop_proxy.send_event(UserEvent::DragHover(false));
+                    let _ = drop_proxy.send_event(UserEvent::Dropped(paths));
+                }
+                _ => {}
             }
             false
         });
@@ -729,6 +742,13 @@ fn main() -> wry::Result<()> {
                 let js = format!(
                     "var h=document.getElementById('h'); if(h) h.textContent = {};",
                     serde_js_string(&msg)
+                );
+                let _ = webview.evaluate_script(&js);
+            }
+            Event::UserEvent(UserEvent::DragHover(on)) => {
+                let js = format!(
+                    "if(window.__gsDragState) window.__gsDragState({});",
+                    if on { "true" } else { "false" }
                 );
                 let _ = webview.evaluate_script(&js);
             }

@@ -64,6 +64,12 @@
 
 ## 五、最近记录（2026-11-24 起）
 
+- **▶ 2026-12-09 傍晚（本会话）：界面小幅升级 + 打包 v0.7.0（未 push）**：
+  - **【改了什么】** `standalone/ui.html`：页头副标题改「现在该做什么」（只读回执，不按按钮推算）；拖放提示层（壳转发 wry `DragDropEvent::Enter/Leave` → `__gsDragState`，页面不再干等）；核对图空态加「生成核对图」按钮；摘要卡加「复制」；`Ctrl+Enter` ＝ 一条龙；「按行动表跑」改「从这一步开始」并去掉「右上角」这类指路词；页头状态与操作提示加 `aria-live`。壳只动 `shell/src/main.rs` 的拖放事件转发，没碰起后端/开窗/收尸。
+  - **【验证】** `node --check` 过；Edge headless 量布局：窗口 1280×880（视口 1256×788）下 `body` 788/788 不滚，head 44 / top 471 / main 220，与改前逐项一致（`.sub` 宽 219→265，仍单行不换行）；wiring 探针过（拖放层显隐、空态按钮转调「叠加核对」、无摘要时点复制不抛）；`cargo check --release` 过。
+  - **【版本】** `standalone/version.py` 0.6.6 → 0.7.0；新增 `CHANGELOG.md`（对外变更记录，写实口径：Known limitations 照列）。
+  - **【未做】** 未 push、未发 Release、未合 main、未在干净机复测安装；本版不声称「干净机可装可跑」。
+
 - **▶ 2026-12-09 下午（本会话续）：四步全绿 + 型号真导入 + 照度正确（516 lx）**：
   - **【结论】** 真机四步端到端跑通：落灯 `catalog via=LEDPanelRc-… got=LEDPanelRc-…(140063718)` 按名选中真型号（`verified=false` 只是「evo 不回报、要以能否选中为准」，现已被选中证实）；读数 `avg_lx=516`（12×Opple 3500lm，之前 1.87 lx 是占位灯、不是光学错）。
   - **【四个真 bug（均有 commit + 真机验证）】** ① `report.ps1` 主窗口 `FindFirst` 取到 WMI 启动的 76×35 helper 小窗 → 改取最大顶层窗（`acd2ea0`）；② 打印机选择用 MSAA「默认动作」=双击、选中没落住 → 改 `accSelect(TAKEFOCUS|TAKESELECTION)`（`5ed2caf`）；③ 保存点击 `SendMessage` 被「文件已存在替换确认」模态框挂死 → 改 ABORTIFHUNG + 兜底点「是」（`6e9b406`）；④ 模式栏 fast-path 写死 `Top>130` 位置过滤、被横幅顶低时全跳过 → 删掉（`61aa3b2`）。
