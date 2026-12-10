@@ -126,6 +126,25 @@ def test_lum_name_is_safe_for_stf_value() -> None:
     assert core.lum_symbol_base("CIRCLE-r7.6-27") == "CIRCLE-r7.6"
 
 
+def test_make_inputs_writes_stf_and_trace_with_model_names(monkeypatch, tmp_path: Path) -> None:
+    """接线：方案在 run 的 artifacts 里 → STF 灯名是型号、回溯表落盘、回执给 prototypes。"""
+    ir_p = tmp_path / "ir.json"
+    ir_p.write_text(json.dumps(_ir(), ensure_ascii=False), encoding="utf-8")
+    _write(tmp_path, "lamp_plan.json", _plan())
+    # 家具那两步是 subprocess，这里不跑；STF 的语义必须能单测。
+    monkeypatch.setattr(core, "_run", lambda args, timeout=900: {"code": 0, "out": "", "err": ""})
+
+    r = core.make_inputs(str(ir_p), tmp_path)
+    assert r["prototypes"] == 2
+    assert set(r["lamp_names"]) == {POINT_MODEL, LINEAR_MODEL}
+    trace = json.loads((tmp_path / "stf_luminaires.json").read_text(encoding="utf-8"))
+    assert trace["model_missing"] == 0
+    assert set(trace["models"]) == {POINT_MODEL, LINEAR_MODEL}
+    assert len(trace["lamps"]) == 28
+    stf = (tmp_path / "room.stf").read_text(encoding="utf-8")
+    assert "Lum1=NPTLED351" in stf and "Lum17=LEDPanelRc" in stf
+
+
 # ---------------------------------------------------------------- 2) 批量换型
 def _stub_artifacts(monkeypatch, tmp_path: Path, *, plan: dict | None, trace: dict | None):
     plan_p = _write(tmp_path, "lamp_plan.json", plan) if plan else tmp_path / "lamp_plan.json"
@@ -190,6 +209,20 @@ def test_replace_requires_a_plan(monkeypatch, tmp_path: Path) -> None:
     with pytest.raises(ValueError) as e:
         app._replace_from_plan("rid", evo=None, ensure_import=False)
     assert "落灯方案" in str(e.value)
+
+
+def test_replace_refuses_models_that_clean_to_the_same_name(monkeypatch, tmp_path: Path) -> None:
+    """`NPT LED351` 与 `NPT_LED351` 清洗后同名 → 同一个原型；第二次换型会找不到源类型。"""
+    plan = _plan()
+    plan["groups"][0]["model"] = "NPT LED351"
+    plan["groups"][1]["model"] = "NPT_LED351"
+    models = core._lamp_plan_models_from(plan)
+    trace = _trace_of(_ir(), models)
+    _stub_artifacts(monkeypatch, tmp_path, plan=plan, trace=trace)
+    monkeypatch.setattr(app, "_registry_call", lambda *a, **k: pytest.fail("不该调用真机"))
+    with pytest.raises(ValueError) as e:
+        app._replace_from_plan("rid", evo=None, ensure_import=False)
+    assert "重名" in str(e.value)
 
 
 # ---------------------------------------------------------------- 3) 终态证据

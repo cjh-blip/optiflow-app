@@ -1064,6 +1064,14 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
     by_model: dict[str, list[dict]] = {}
     for t in lamps:
         by_model.setdefault(str(t["model"]), []).append(t)
+    # 两个型号清洗后同名（`A B` 与 `A-B`）→ DIALux 里是同一个原型，
+    # 第二次换型会找不到源类型。当场拒，别换到一半才发现。
+    stf_names = {m: core.lum_name_for({"model": m}) for m in models}
+    clash = len(set(stf_names.values())) != len(stf_names)
+    if clash:
+        dupes = sorted({n for n in stf_names.values()
+                        if list(stf_names.values()).count(n) > 1})
+        raise ValueError(f"型号名清洗后重名：{dupes}。改一个型号名再来换型")
     plan_count = {m: sum(int(g.get("count") or 0) for g in plan.get("groups") or []
                          if str(g.get("model") or g.get("sku") or "").strip() == m)
                   for m in models}
@@ -1100,7 +1108,7 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
             if not check.get("ok"):
                 # 身份链：型号文件被换过就不换型（否则报告里的灯与选的对不上）。
                 raise _IdentityError(check.get("message") or "IES 指纹校验没通过")
-        name = core.lum_name_for({"model": model})
+        name = stf_names[model]
         rec = _registry_call("dialux.real.replace_luminaires", {
             "ies": ies, "source_prototype": name,
             "prototype_name": model, "scope": "all"})
