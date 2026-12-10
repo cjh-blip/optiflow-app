@@ -7,7 +7,10 @@
 <style>
 :root{--fg:#2d2d2d;--fg-dim:#666666;--bg:#f9f9f9;--bg-soft:#f0ede7;--line:#e8e4de;--line-strong:#cfc8be;--surface:#fff;--accent:#e8923c;--accent-deep:#c9741f;--tint:#fff5eb;--ok:#2f7a4f;--warn:#b4552d;--error:#b4453a;
       /* 旧变量名 → 指回上表同一套琥珀 token（别名，不新增颜色）。运行区用的是这套名字。 */
-      --primary:var(--accent);--text:var(--fg);--muted:var(--fg-dim);--btn2:var(--bg-soft);--border:var(--line);--border-strong:var(--line-strong)}
+      --primary:var(--accent);--text:var(--fg);--muted:var(--fg-dim);--btn2:var(--bg-soft);--border:var(--line);--border-strong:var(--line-strong);
+      --ink:#2d2d2d;
+      --hover:#e5dfd6;--hover-accent:#e08a30;
+      --mask:rgba(28,25,20,.45);--mask-soft:rgba(249,249,249,.76);--shadow:rgba(0,0,0,.18)}
 *{box-sizing:border-box}[hidden]{display:none!important}
 html{height:100%;overflow:auto}
 body{min-height:100%;font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui;color:var(--fg);background:var(--bg);
@@ -81,9 +84,9 @@ h1{margin:0;font-size:16px;font-weight:650}
 .btn{flex:none;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer;color:var(--fg);
      background:var(--bg-soft);border:1px solid var(--line-strong);border-radius:8px}
 .btn.sm{padding:2px 8px}
-.btn:hover{background:#e5dfd6}
-.btn.primary{background:var(--accent);border-color:var(--accent-deep);color:var(--fg)}
-.btn.primary:hover{background:#e08a30}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:var(--accent);border-color:var(--accent-deep);color:var(--ink)}
+.btn.primary:hover{background:var(--hover-accent)}
 .btn[disabled]{opacity:.5;cursor:default}
 .path:focus,.num:focus,.btn:focus{outline:2px solid var(--accent-deep);outline-offset:1px}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:2px}
@@ -145,7 +148,7 @@ ul.checks .det{margin-left:auto;min-width:0;font-size:11px;color:var(--fg-dim);
 .plan{display:flex;flex-direction:column;min-height:0}
 .overlay{flex:1;min-height:0;position:relative;border:1px solid var(--line);border-radius:9px;
          overflow:hidden;background:var(--surface)}
-.overlay svg{display:block;width:100%;height:100%}
+.overlay svg{display:block;width:100%;height:100%;background:#fff}
 .ov-empty{position:absolute;inset:0;margin:0;display:flex;flex-direction:column;
           align-items:center;justify-content:center;gap:4px;color:var(--fg-dim);font-size:12px}
 .ov-empty span{font-size:11px;opacity:.8}
@@ -200,9 +203,9 @@ ul.flow li.cur{border-color:var(--accent-deep);background:var(--tint)}
 /* 运行区按钮：主按钮＝琥珀底 + 墨字（5.65:1）。白字压琥珀只有 2.44:1，禁用。 */
 .btn-run{flex:none;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer;border-radius:8px;
   color:var(--text);background:var(--btn2);border:1px solid var(--border-strong)}
-.btn-run:hover:not([disabled]){background:#e5dfd6}
-.btn-run.primary{background:var(--primary);border-color:var(--accent-deep);color:var(--text)}
-.btn-run.primary:hover:not([disabled]){background:#e08a30}
+.btn-run:hover:not([disabled]){background:var(--hover)}
+.btn-run.primary{background:var(--primary);border-color:var(--accent-deep);color:var(--ink)}
+.btn-run.primary:hover:not([disabled]){background:var(--hover-accent)}
 .btn-run[disabled]{background:var(--btn2);border-color:var(--line);color:var(--fg-dim);cursor:default}
 /* 禁用态不靠 opacity 叠白：叠出来的 #f4cda6 是表外色，也还留着琥珀的影子像能点 */
 .btn-run.primary[disabled]{background:var(--btn2);border-color:var(--line);color:var(--fg-dim)}
@@ -240,13 +243,13 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
 }
 .ver{font-size:11.5px;color:var(--fg-dim);font-weight:400;margin-left:6px;letter-spacing:.02em}
 .help-btn{position:fixed;right:16px;bottom:38px;z-index:30;width:34px;height:34px;border-radius:50%;
-  border:1px solid var(--line);background:#fff;color:var(--fg-dim);font-size:15px;line-height:1;cursor:pointer}
+  border:1px solid var(--line);background:var(--surface);color:var(--fg-dim);font-size:15px;line-height:1;cursor:pointer}
 .help-btn:hover{color:var(--fg);border-color:var(--accent)}
-.tour-mask{position:fixed;inset:0;background:rgba(28,25,20,.45);display:flex;align-items:center;
+.tour-mask{position:fixed;inset:0;background:var(--mask);display:flex;align-items:center;
   justify-content:center;z-index:60;padding:20px}
 .tour-mask[hidden]{display:none}
-.tour{background:#fff;border-radius:14px;max-width:540px;width:100%;padding:22px 24px 18px;
-  box-shadow:0 18px 50px rgba(0,0,0,.18)}
+.tour{background:var(--surface);border-radius:14px;max-width:540px;width:100%;padding:22px 24px 18px;
+  box-shadow:0 18px 50px var(--shadow)}
 .tour h3{margin:0 0 12px;font-size:16px}
 .tour ol{margin:0 0 12px;padding-left:20px;display:grid;gap:10px}
 .tour li{font-size:13px;line-height:1.6}
@@ -257,9 +260,9 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
 /* 拖放提示：壳在 DragDropEvent::Enter/Leave 时切 .on；浏览器直开时用原生 drag 事件兜底。
    只是提示层，不接管放下动作（路径由壳送进来）。 */
 .drop-mask{position:fixed;inset:0;z-index:55;display:grid;place-items:center;
-  background:rgba(249,249,249,.76);backdrop-filter:blur(1.5px)}
+  background:var(--mask-soft);backdrop-filter:blur(1.5px)}
 .drop-box{border:2px dashed var(--accent);border-radius:16px;background:var(--surface);
-  padding:22px 30px;text-align:center;box-shadow:0 14px 38px rgba(0,0,0,.10)}
+  padding:22px 30px;text-align:center;box-shadow:0 14px 38px var(--shadow)}
 .drop-box b{display:block;font-size:14px;font-weight:600;margin-bottom:5px}
 .drop-box span{font-size:12px;color:var(--fg-dim)}
 
@@ -315,6 +318,25 @@ ul.flow li{padding:4px 8px}
 .ov-tip .k{color:var(--fg-dim)}
 /* 联动高亮：只描边，不加底色、不换色（色仍来自 token）。 */
 .overlay g.hl{filter:drop-shadow(0 0 2px var(--accent-deep))}
+
+/* ── 暗色模式（0.9 C）──────────────────────────────────────────────
+   只在 html[data-theme="dark"] 下换 token，组件不写第二套样式。
+   对比度实测（对 #232327）：正文 12.57:1 / 次要 6.11:1 / 琥珀 6.42:1 /
+   deep 7.35:1 / ok 5.77:1 / warn 5.93:1 / error 5.28:1。
+   两条不许变：① 琥珀仍是「块不是字」，主按钮＝琥珀底 + 墨字（5.65:1，与主题无关）；
+   ② 图纸区恒白——核对图是工程图，染暗等于改图例。 ── */
+html[data-theme="dark"]{
+  --fg:#e8e6e3;--fg-dim:#a1a1aa;--bg:#18181b;--surface:#232327;--bg-soft:#2a2a30;
+  --line:#33333a;--line-strong:#4a4a54;--tint:#3a2a1c;
+  --accent:#e8923c;--accent-deep:#f0a052;
+  --ok:#4caf7d;--warn:#e08a5c;--error:#e2776b;
+  --hover:#3a3a41;--hover-accent:#f0a052;
+  --mask:rgba(0,0,0,.58);--mask-soft:rgba(24,24,27,.82);--shadow:rgba(0,0,0,.5)
+}
+.themebtn{font:inherit;font-size:12px;line-height:1;padding:1px 5px;border-radius:5px;cursor:pointer;
+  color:var(--fg-dim);background:transparent;border:1px solid transparent}
+.themebtn:hover{color:var(--fg);border-color:var(--line-strong)}
+.themebtn:focus{outline:2px solid var(--accent-deep);outline-offset:1px}
 </style>
 </head>
 <body>
@@ -497,6 +519,7 @@ ul.flow li{padding:4px 8px}
   <span><i class="dot" id="sb-dialux-dot"></i><span id="sb-dialux">DIALux 未检测</span></span>
   <span class="spacer"></span>
   <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 一条龙</span>
+  <button class="themebtn" id="theme-toggle" type="button" title="切换深色 / 浅色">☾</button>
   <span id="sb-ver">v—</span>
 </div>
 
@@ -1869,6 +1892,28 @@ $('sum-grid').addEventListener('click', (e) => {
   if (g) { g.classList.add('hl'); setTimeout(() => g.classList.remove('hl'), 900); }
 });
 ovSync();
+
+// ── 0.9 C：暗色模式 ─────────────────────────────────────────────────────────
+// 默认浅色（与团队周报/deck 一致），手动切深色才记；主题不是路径，记忆合理。
+// 只换 html[data-theme] 上的 token，组件不写第二套样式。
+const THEME_KEY = 'gs_theme';
+function applyTheme(dark) {
+  const root = document.documentElement;
+  if (dark) root.dataset.theme = 'dark';
+  else delete root.dataset.theme;
+  const btn = $('theme-toggle');
+  btn.textContent = dark ? '☀' : '☾';
+  btn.title = dark ? '切回浅色' : '切到深色（AutoCAD 那种底）';
+}
+function currentTheme() {
+  return document.documentElement.dataset.theme === 'dark';
+}
+$('theme-toggle').onclick = () => {
+  const next = !currentTheme();
+  applyTheme(next);
+  try { localStorage.setItem(THEME_KEY, next ? 'dark' : 'light'); } catch (e) { /* 隐私模式不挡主流程 */ }
+};
+try { applyTheme(localStorage.getItem(THEME_KEY) === 'dark'); } catch (e) { applyTheme(false); }
 </script>
 </body>
 </html>
