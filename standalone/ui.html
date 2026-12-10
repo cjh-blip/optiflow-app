@@ -293,6 +293,28 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
 .realbox .btn-run{padding:4px 10px}
 ul.flow{margin:6px 0 0}
 ul.flow li{padding:4px 8px}
+
+/* ── 核对图交互（0.9 B）────────────────────────────────────────────
+   图层胶囊 / 滚轮缩放 / 拖拽平移 / 点灯位浮参数。
+   图纸色冻结（design.md §1）：这里只动显示与几何变换，一个颜色值都不改。 */
+.fig{flex:1;min-height:0;position:relative;display:flex}
+.fig .overlay{flex:1;cursor:grab}
+.overlay svg{transform-origin:0 0;will-change:transform}
+.overlay.grabbing{cursor:grabbing}
+.ov-tools{position:absolute;top:8px;right:8px;z-index:3;display:flex;gap:6px;
+  flex-wrap:wrap;justify-content:flex-end;pointer-events:auto}
+.pill{font:inherit;font-size:11px;padding:2px 9px;border-radius:9px;cursor:pointer;
+  color:var(--fg-dim);background:var(--surface);border:1px solid var(--line-strong)}
+.pill:hover{border-color:var(--accent)}
+.pill.on{color:var(--fg);border-color:var(--accent-deep);background:var(--tint)}
+.pill:focus{outline:2px solid var(--accent-deep);outline-offset:1px}
+.ov-tip{position:absolute;z-index:4;pointer-events:none;background:var(--surface);
+  border:1px solid var(--line-strong);border-radius:8px;padding:6px 9px;
+  font-size:11.5px;line-height:1.5;color:var(--fg);max-width:220px}
+.ov-tip b{font-variant-numeric:tabular-nums}
+.ov-tip .k{color:var(--fg-dim)}
+/* 联动高亮：只描边，不加底色、不换色（色仍来自 token）。 */
+.overlay g.hl{filter:drop-shadow(0 0 2px var(--accent-deep))}
 </style>
 </head>
 <body>
@@ -438,11 +460,23 @@ ul.flow li{padding:4px 8px}
 
     <section class="card plan">
       <div class="card-head"><h2>核对图</h2><span class="badge" id="res-badge">未跑</span></div>
-      <div id="overlay-box" class="overlay">
-        <div class="ov-empty" id="ov-empty">
-          <span>核对图还没生成</span>
-          <button class="btn sm" id="ov-make" type="button">生成核对图</button>
+      <div class="fig" id="ov-fig">
+        <div id="overlay-box" class="overlay">
+          <div class="ov-empty" id="ov-empty">
+            <span>核对图还没生成</span>
+            <button class="btn sm" id="ov-make" type="button">生成核对图</button>
+          </div>
         </div>
+        <!-- 图层胶囊（0.9 B）：只切显示，不重绘 SVG；状态只存本次会话。
+             图纸色冻结（design.md §1），这里一个色都不改。 -->
+        <div class="ov-tools" id="ov-tools" hidden>
+          <button class="pill on" data-layer="base" type="button">底图</button>
+          <button class="pill on" data-layer="room" type="button">房间</button>
+          <button class="pill on" data-layer="furn" type="button">家具</button>
+          <button class="pill on" data-layer="lum" type="button">灯位</button>
+          <button class="pill" id="ov-reset" type="button" title="复位画布（双击图 / 空格也行）">复位</button>
+        </div>
+        <div class="ov-tip" id="ov-tip" hidden></div>
       </div>
       <p class="ov-legend">蓝＝房间 ／ 橙＝家具 ／ 黑点＝灯位，压在图纸线条上，重合即对</p>
       <!-- 照度结果放这儿而不是左列：左列在 880 高下已经没有余量（摘要 + 完整性占满），
@@ -1696,6 +1730,145 @@ $('top-collapse').onclick = () => setTopCollapsed(true, false);
   if (!($('dxf').value || '').trim()) setTopCollapsed(false);
 }, true));
 syncInputBar();
+
+// ── 0.9 B：核对图图层 / 缩放平移 / 灯位浮层 / 对象联动 ──────────────────────
+// 边界（都是实测/契约决定的，不是随手写的）：
+//   · SVG 是后端整段 innerHTML 注入的，所以用 MutationObserver 重挂，不假设生命周期；
+//   · 图层开关只切 display，不重绘 —— 重绘会让「字节不变」这条自证失效；
+//   · 缩放只改外层 transform，不动 viewBox —— 图仍按自身比例缩放，不裁不拉伸；
+//   · 灯位只显示数据里真有的：序号 / 坐标 / z。型号与光通量 IR 没给，就不显示。
+const OV_LAYERS = { base: 'gs-base', room: 'gs-room', furn: 'gs-furn', lum: 'gs-lum' };
+const ovBox = $('overlay-box');
+const ovTip = $('ov-tip');
+const ovView = { k: 1, x: 0, y: 0 };
+let ovSvg = null;
+let ovDrag = null;
+let ovMoved = false;
+
+function ovApply() {
+  if (!ovSvg) return;
+  ovSvg.style.transform = `translate(${ovView.x}px,${ovView.y}px) scale(${ovView.k})`;
+}
+
+function ovReset() {
+  ovView.k = 1; ovView.x = 0; ovView.y = 0;
+  ovApply();
+  ovTip.hidden = true;
+}
+
+function ovZoomAt(cx, cy, factor) {
+  const k = Math.min(8, Math.max(0.5, ovView.k * factor));
+  if (k === ovView.k) return;
+  const r = k / ovView.k;
+  ovView.x = cx - (cx - ovView.x) * r;
+  ovView.y = cy - (cy - ovView.y) * r;
+  ovView.k = k;
+  ovApply();
+}
+
+function ovLayers() {
+  if (!ovSvg) return;
+  document.querySelectorAll('#ov-tools .pill[data-layer]').forEach((b) => {
+    const g = ovSvg.querySelector('g.' + OV_LAYERS[b.dataset.layer]);
+    if (g) g.style.display = b.classList.contains('on') ? '' : 'none';
+  });
+}
+
+function ovSync() {
+  $('ov-tools').hidden = !ovSvg;
+  if (!ovSvg) { ovTip.hidden = true; return; }
+  ovLayers();
+}
+
+new MutationObserver(() => {
+  const s = ovBox.querySelector('svg');
+  if (s === ovSvg) return;
+  ovSvg = s;
+  ovReset();
+  ovSync();
+}).observe(ovBox, { childList: true });
+
+document.querySelectorAll('#ov-tools .pill[data-layer]').forEach((b) => {
+  b.addEventListener('click', () => { b.classList.toggle('on'); ovLayers(); });
+});
+$('ov-reset').addEventListener('click', ovReset);
+
+ovBox.addEventListener('wheel', (e) => {
+  if (!ovSvg) return;
+  e.preventDefault();
+  const r = ovBox.getBoundingClientRect();
+  ovZoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.12 : 1 / 1.12);
+}, { passive: false });
+
+ovBox.addEventListener('pointerdown', (e) => {
+  if (!ovSvg || e.button !== 0) return;
+  ovDrag = { x: e.clientX, y: e.clientY, vx: ovView.x, vy: ovView.y };
+  ovMoved = false;
+  ovBox.classList.add('grabbing');
+  ovBox.setPointerCapture(e.pointerId);
+});
+ovBox.addEventListener('pointermove', (e) => {
+  if (!ovDrag) return;
+  const dx = e.clientX - ovDrag.x, dy = e.clientY - ovDrag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 3) ovMoved = true;
+  ovView.x = ovDrag.vx + dx;
+  ovView.y = ovDrag.vy + dy;
+  ovApply();
+});
+['pointerup', 'pointercancel'].forEach((t) => ovBox.addEventListener(t, () => {
+  ovDrag = null;
+  ovBox.classList.remove('grabbing');
+}));
+ovBox.addEventListener('dblclick', () => { if (ovSvg) ovReset(); });
+
+// 点灯位：只报数据里有的东西。拖动时松手不算点击（ovMoved）。
+ovBox.addEventListener('click', (e) => {
+  if (!ovSvg || ovMoved) return;
+  const c = e.target.closest && e.target.closest('circle[data-x]');
+  if (!c) { ovTip.hidden = true; return; }
+  const no = Number(c.dataset.i) + 1;
+  const z = c.dataset.z ? `${c.dataset.z} m` : '—';
+  ovTip.innerHTML = `<b>${no} 号灯</b><br><span class="k">坐标</span> x ${esc(c.dataset.x)} · y ${esc(c.dataset.y)} m`
+    + `<br><span class="k">安装高度</span> ${esc(z)}`;
+  const r = ovBox.getBoundingClientRect();
+  ovTip.hidden = false;
+  const tw = ovTip.offsetWidth, th = ovTip.offsetHeight;
+  let px = e.clientX - r.left + 12, py = e.clientY - r.top + 12;
+  if (px + tw > r.width - 6) px = Math.max(6, e.clientX - r.left - tw - 12);
+  if (py + th > r.height - 6) py = Math.max(6, e.clientY - r.top - th - 12);
+  ovTip.style.left = px + 'px';
+  ovTip.style.top = py + 'px';
+});
+// 图外点一下收浮层
+document.addEventListener('click', (e) => {
+  if (!ovTip.hidden && !ovBox.contains(e.target)) ovTip.hidden = true;
+});
+
+// 空格复位：只在没焦点输入框时生效，别抢用户打字
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' || !ovSvg) return;
+  const t = e.target;
+  if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+  e.preventDefault();
+  ovReset();
+});
+
+// 摘要 → 画布联动：点「房间轮廓 / 灯位 / 家具」把对应层打开并复位。
+// 不做「点未达标指标就高亮某个房间」——单房间图纸上没有对应房间，那是假联动。
+const OV_FOCUS = { '房间轮廓': 'room', '灯位': 'lum', '家具': 'furn' };
+$('sum-grid').addEventListener('click', (e) => {
+  const cell = e.target.closest('.cell');
+  if (!cell || !ovSvg) return;
+  const k = (cell.querySelector('.ck') || {}).textContent || '';
+  const layer = OV_FOCUS[k.trim()];
+  if (!layer) return;
+  const btn = document.querySelector(`#ov-tools .pill[data-layer="${layer}"]`);
+  if (btn && !btn.classList.contains('on')) { btn.classList.add('on'); ovLayers(); }
+  ovReset();
+  const g = ovSvg.querySelector('g.' + OV_LAYERS[layer]);
+  if (g) { g.classList.add('hl'); setTimeout(() => g.classList.remove('hl'), 900); }
+});
+ovSync();
 </script>
 </body>
 </html>

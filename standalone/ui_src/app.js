@@ -1196,3 +1196,142 @@ $('top-collapse').onclick = () => setTopCollapsed(true, false);
   if (!($('dxf').value || '').trim()) setTopCollapsed(false);
 }, true));
 syncInputBar();
+
+// ── 0.9 B：核对图图层 / 缩放平移 / 灯位浮层 / 对象联动 ──────────────────────
+// 边界（都是实测/契约决定的，不是随手写的）：
+//   · SVG 是后端整段 innerHTML 注入的，所以用 MutationObserver 重挂，不假设生命周期；
+//   · 图层开关只切 display，不重绘 —— 重绘会让「字节不变」这条自证失效；
+//   · 缩放只改外层 transform，不动 viewBox —— 图仍按自身比例缩放，不裁不拉伸；
+//   · 灯位只显示数据里真有的：序号 / 坐标 / z。型号与光通量 IR 没给，就不显示。
+const OV_LAYERS = { base: 'gs-base', room: 'gs-room', furn: 'gs-furn', lum: 'gs-lum' };
+const ovBox = $('overlay-box');
+const ovTip = $('ov-tip');
+const ovView = { k: 1, x: 0, y: 0 };
+let ovSvg = null;
+let ovDrag = null;
+let ovMoved = false;
+
+function ovApply() {
+  if (!ovSvg) return;
+  ovSvg.style.transform = `translate(${ovView.x}px,${ovView.y}px) scale(${ovView.k})`;
+}
+
+function ovReset() {
+  ovView.k = 1; ovView.x = 0; ovView.y = 0;
+  ovApply();
+  ovTip.hidden = true;
+}
+
+function ovZoomAt(cx, cy, factor) {
+  const k = Math.min(8, Math.max(0.5, ovView.k * factor));
+  if (k === ovView.k) return;
+  const r = k / ovView.k;
+  ovView.x = cx - (cx - ovView.x) * r;
+  ovView.y = cy - (cy - ovView.y) * r;
+  ovView.k = k;
+  ovApply();
+}
+
+function ovLayers() {
+  if (!ovSvg) return;
+  document.querySelectorAll('#ov-tools .pill[data-layer]').forEach((b) => {
+    const g = ovSvg.querySelector('g.' + OV_LAYERS[b.dataset.layer]);
+    if (g) g.style.display = b.classList.contains('on') ? '' : 'none';
+  });
+}
+
+function ovSync() {
+  $('ov-tools').hidden = !ovSvg;
+  if (!ovSvg) { ovTip.hidden = true; return; }
+  ovLayers();
+}
+
+new MutationObserver(() => {
+  const s = ovBox.querySelector('svg');
+  if (s === ovSvg) return;
+  ovSvg = s;
+  ovReset();
+  ovSync();
+}).observe(ovBox, { childList: true });
+
+document.querySelectorAll('#ov-tools .pill[data-layer]').forEach((b) => {
+  b.addEventListener('click', () => { b.classList.toggle('on'); ovLayers(); });
+});
+$('ov-reset').addEventListener('click', ovReset);
+
+ovBox.addEventListener('wheel', (e) => {
+  if (!ovSvg) return;
+  e.preventDefault();
+  const r = ovBox.getBoundingClientRect();
+  ovZoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.12 : 1 / 1.12);
+}, { passive: false });
+
+ovBox.addEventListener('pointerdown', (e) => {
+  if (!ovSvg || e.button !== 0) return;
+  ovDrag = { x: e.clientX, y: e.clientY, vx: ovView.x, vy: ovView.y };
+  ovMoved = false;
+  ovBox.classList.add('grabbing');
+  ovBox.setPointerCapture(e.pointerId);
+});
+ovBox.addEventListener('pointermove', (e) => {
+  if (!ovDrag) return;
+  const dx = e.clientX - ovDrag.x, dy = e.clientY - ovDrag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 3) ovMoved = true;
+  ovView.x = ovDrag.vx + dx;
+  ovView.y = ovDrag.vy + dy;
+  ovApply();
+});
+['pointerup', 'pointercancel'].forEach((t) => ovBox.addEventListener(t, () => {
+  ovDrag = null;
+  ovBox.classList.remove('grabbing');
+}));
+ovBox.addEventListener('dblclick', () => { if (ovSvg) ovReset(); });
+
+// 点灯位：只报数据里有的东西。拖动时松手不算点击（ovMoved）。
+ovBox.addEventListener('click', (e) => {
+  if (!ovSvg || ovMoved) return;
+  const c = e.target.closest && e.target.closest('circle[data-x]');
+  if (!c) { ovTip.hidden = true; return; }
+  const no = Number(c.dataset.i) + 1;
+  const z = c.dataset.z ? `${c.dataset.z} m` : '—';
+  ovTip.innerHTML = `<b>${no} 号灯</b><br><span class="k">坐标</span> x ${esc(c.dataset.x)} · y ${esc(c.dataset.y)} m`
+    + `<br><span class="k">安装高度</span> ${esc(z)}`;
+  const r = ovBox.getBoundingClientRect();
+  ovTip.hidden = false;
+  const tw = ovTip.offsetWidth, th = ovTip.offsetHeight;
+  let px = e.clientX - r.left + 12, py = e.clientY - r.top + 12;
+  if (px + tw > r.width - 6) px = Math.max(6, e.clientX - r.left - tw - 12);
+  if (py + th > r.height - 6) py = Math.max(6, e.clientY - r.top - th - 12);
+  ovTip.style.left = px + 'px';
+  ovTip.style.top = py + 'px';
+});
+// 图外点一下收浮层
+document.addEventListener('click', (e) => {
+  if (!ovTip.hidden && !ovBox.contains(e.target)) ovTip.hidden = true;
+});
+
+// 空格复位：只在没焦点输入框时生效，别抢用户打字
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' || !ovSvg) return;
+  const t = e.target;
+  if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+  e.preventDefault();
+  ovReset();
+});
+
+// 摘要 → 画布联动：点「房间轮廓 / 灯位 / 家具」把对应层打开并复位。
+// 不做「点未达标指标就高亮某个房间」——单房间图纸上没有对应房间，那是假联动。
+const OV_FOCUS = { '房间轮廓': 'room', '灯位': 'lum', '家具': 'furn' };
+$('sum-grid').addEventListener('click', (e) => {
+  const cell = e.target.closest('.cell');
+  if (!cell || !ovSvg) return;
+  const k = (cell.querySelector('.ck') || {}).textContent || '';
+  const layer = OV_FOCUS[k.trim()];
+  if (!layer) return;
+  const btn = document.querySelector(`#ov-tools .pill[data-layer="${layer}"]`);
+  if (btn && !btn.classList.contains('on')) { btn.classList.add('on'); ovLayers(); }
+  ovReset();
+  const g = ovSvg.querySelector('g.' + OV_LAYERS[layer]);
+  if (g) { g.classList.add('hl'); setTimeout(() => g.classList.remove('hl'), 900); }
+});
+ovSync();
