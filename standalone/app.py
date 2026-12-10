@@ -228,6 +228,174 @@ def _run_artifact_file(run_id: str | None, name: str) -> Path:
     return WORK / name
 
 
+def _num_or_none(value) -> float | None:
+    try:
+        if value is None or value == "":
+            return None
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _lamp_catalog(body: dict) -> dict:
+    """灯库条目清单（只读）：内置 26 件 + 外部 JSON，带筛选与 IES 可用性。
+
+    三件必须守住的诚实口径：
+
+    1. **IES 缺件的条目照样列出**，标 ``ies_ok=false`` 并给路径。列表里看不到，
+       比看到了但到导入那步才失败更难排查。
+    2. **光通量缺 ``flux_lm`` 时用 ``flux_lm_photometric``**（IES 配光积分），
+       并在 ``flux_source`` 里说明来源。平台的 26 件灯库只有后者，不补这一格
+       会让内置灯库看起来是空的。
+    3. 不做「一键在线获取」的承诺：``how`` 只说清本地怎么补。
+    """
+    import lamp_pick as LP
+
+    criteria = body.get("criteria") if isinstance(body.get("criteria"), dict) else {}
+    explicit = str(body.get("lib_path") or "").strip()
+    lib = Path(explicit).expanduser() if explicit else LP._resolve_lib(criteria)
+    if not lib.is_file():
+        return {"ok": False, "code": "lamp_lib_missing",
+                "message": f"灯库读不到：{lib}",
+                "how": "把灯库 JSON 放到 standalone/samples/lamp_lib.json，或用 lib_path 指定",
+                "lib": str(lib)}
+    try:
+        doc = json.loads(lib.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return {"ok": False, "code": "lamp_lib_unreadable",
+                "message": f"灯库读不了：{str(e)[-200:]}", "lib": str(lib)}
+    raw_items = doc.get("items") if isinstance(doc, dict) else doc
+    if not isinstance(raw_items, list):
+        return {"ok": False, "code": "lamp_lib_unreadable",
+                "message": "灯库 items 不是数组", "lib": str(lib)}
+
+    rows: list[dict] = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        ies = item.get("ies") or item.get("ies_path") or item.get("ies_file") or ""
+        ies_path, ies_ok = None, False
+        if ies:
+            cand = Path(str(ies)).expanduser()
+            if not cand.is_absolute():
+                cand = lib.parent / cand
+            ies_path = str(cand)
+            ies_ok = cand.is_file()
+        flux = _num_or_none(item.get("flux_lm"))
+        flux_source = str(item.get("flux_source") or "")
+        if not flux and _num_or_none(item.get("flux_lm_photometric")):
+            flux = _num_or_none(item.get("flux_lm_photometric"))
+            flux_source = flux_source or "ies_integrated"
+        rows.append({
+            "sku": str(item.get("sku") or item.get("model") or ""),
+            "manufacturer": str(item.get("manufacturer") or ""),
+            "model": str(item.get("model") or item.get("name") or ""),
+            "kind": str(item.get("kind") or ""),
+            "power_w": _num_or_none(item.get("power_w") if item.get("power_w") is not None
+                                    else item.get("watt")),
+            "flux_lm": flux,
+            "flux_source": flux_source,
+            "cct_k": _num_or_none(item.get("cct_k")),
+            "cri": _num_or_none(item.get("cri")),
+            "beam_angle_deg": _num_or_none(item.get("beam_angle_deg")),
+            "ies_file": str(ies),
+            "ies_path": ies_path,
+            "ies_ok": ies_ok,
+        })
+
+    q = str(body.get("q") or "").strip().lower()
+    kind = str(body.get("kind") or "").strip().lower()
+    cct = _num_or_none(body.get("cct_k"))
+    max_power = _num_or_none(body.get("max_power"))
+    min_flux = _num_or_none(body.get("min_flux"))
+    ies_only = bool(body.get("ies_only"))
+
+    def _keep(r: dict) -> bool:
+        if ies_only and not r["ies_ok"]:
+            return False
+        if q and q not in f"{r['sku']} {r['model']} {r['manufacturer']}".lower():
+            return False
+        if kind and r["kind"].lower() != kind:
+            return False
+        if cct is not None and r["cct_k"] is not None and abs(r["cct_k"] - cct) > 1:
+            return False
+        if max_power is not None and (r["power_w"] is None or r["power_w"] > max_power):
+            return False
+        if min_flux is not None and (r["flux_lm"] is None or r["flux_lm"] < min_flux):
+            return False
+        return True
+
+    shown = [r for r in rows if _keep(r)]
+
+    def _efficacy(r: dict) -> float:
+        if not r["flux_lm"] or not r["power_w"]:
+            return -1.0
+        return r["flux_lm"] / r["power_w"]
+
+    shown.sort(key=lambda r: (-_efficacy(r), r["sku"]))
+    limit = int(_num_or_none(body.get("limit")) or 0)
+    if limit > 0:
+        shown = shown[:limit]
+
+    return {"ok": True, "lib": str(lib), "total": len(rows), "count": len(shown),
+            "ies_ready": sum(1 for r in rows if r["ies_ok"]), "items": shown,
+            "filters": {"q": q, "kind": kind, "cct_k": cct, "max_power": max_power,
+                        "min_flux": min_flux, "ies_only": ies_only, "limit": limit or None},
+            "note": ("IES 缺失的条目会列出但标 ies_ok=false，不能直接送进 DIALux；"
+                     "光通量来自 IES 配光积分时 flux_source=ies_integrated。")}
+
+
+def _lamp_candidates(body: dict) -> dict:
+    """把界面多选的灯写成**候选清单**（不是选灯快照）。
+
+    为什么只写清单：选灯快照（``workflow.select``）里的每一条都要带「这个型号落几盏」，
+    而这个数字只能来自图纸灯位与型号的对应关系。界面此刻只知道「用户挑了哪几个型号」，
+    不知道「哪个型号对应图纸里的哪组灯」。**替用户猜这个映射就是假成功**——
+    所以这里只落清单，并把「下一步要什么」写进回执。
+    """
+    skus = body.get("skus")
+    if isinstance(skus, str):
+        skus = [s.strip() for s in skus.split(",") if s.strip()]
+    if not isinstance(skus, list) or not skus:
+        return {"ok": False, "code": "no_selection",
+                "message": "没有选中任何灯具：先在列表里勾选型号"}
+    wanted = {str(s) for s in skus}
+    catalog = _lamp_catalog({k: v for k, v in body.items() if k != "skus"})
+    if not catalog.get("ok"):
+        return catalog
+    chosen = [r for r in catalog["items"] if r["sku"] in wanted]
+    missing = sorted(wanted - {r["sku"] for r in chosen})
+    not_ready = [r["sku"] for r in chosen if not r["ies_ok"]]
+    if not chosen:
+        return {"ok": False, "code": "no_match",
+                "message": f"选中的型号在灯库里找不到：{sorted(wanted)}"}
+    if not_ready:
+        return {"ok": False, "code": "ies_missing",
+                "message": f"这些型号的 IES 文件不可用，不能送进 DIALux：{not_ready}",
+                "items": chosen}
+
+    run_id = str(body.get("run_id") or "").strip()
+    out_dir = _run_artifact_dir(run_id) if run_id else WORK
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / "lamp_candidates.json"
+    payload = {
+        "kind": "lamp_candidates",
+        "note": ("候选清单，不是选灯快照：每条不含盏数。盏数只能由图纸灯位与型号的"
+                 "对应关系决定，界面不猜。"),
+        "lib": catalog["lib"],
+        "items": [{"sku": r["sku"], "model": r["model"], "manufacturer": r["manufacturer"],
+                   "kind": r["kind"], "power_w": r["power_w"], "flux_lm": r["flux_lm"],
+                   "flux_source": r["flux_source"], "cct_k": r["cct_k"],
+                   "ies_path": r["ies_path"]} for r in chosen],
+    }
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"ok": True, "path": str(path), "count": len(chosen),
+            "skus": [r["sku"] for r in chosen], "missing_skus": missing,
+            "next": ("若单选：把 ies_path 填进「型号 .ies」后走既有导入型号流程；"
+                     "若多选：需要的盏数映射来自图纸灯位，下一步再接批量落灯。"),
+            "note": payload["note"]}
+
+
 def _run_parse_config(ceil_h: float | None) -> dict:
     """工作流解析用的 ParseConfig：只写调用方显式给的层高。
 
@@ -1775,6 +1943,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "app": APP_ID, "version": APP_VERSION})
         if self.path == "/api/samples":                    # 示例图纸（随包携带，到别人机器上也存在）
             return self._json(core.sample_paths())
+        if self.path.startswith("/api/lamps"):             # 灯库清单（只读）：GET 用查询串筛选
+            return self._json(_lamp_catalog({
+                "lib_path": _q(self.path, "lib_path", ""),
+                "q": _q(self.path, "q", ""),
+                "kind": _q(self.path, "kind", ""),
+                "cct_k": _q(self.path, "cct_k", ""),
+                "max_power": _q(self.path, "max_power", ""),
+                "min_flux": _q(self.path, "min_flux", ""),
+                "limit": _q(self.path, "limit", ""),
+                "ies_only": _q(self.path, "ies_only", "") in ("1", "true", "yes"),
+            }))
         if self.path.startswith("/api/pick"):              # 文件选择器：起子进程弹原生对话框
             kind = _q(self.path, "kind", "dxf")
             if kind not in ("dxf", "dxf_lum", "pdf", "ies", "evo"):
@@ -2029,6 +2208,12 @@ class Handler(BaseHTTPRequestHandler):
                              "detail": f"STF + {r.get('models', 0)} 个模型"})
                 return self._json({**r, "ok": True, "run_id": run_id,
                                    "manifest_stage": snap["stage"]})
+
+            if self.path == "/api/lamps":                    # 灯库清单（POST：筛选参数走 body）
+                return self._json(_lamp_catalog(b))
+
+            if self.path == "/api/lamps/select":             # 多选 → 候选清单（不是选灯快照）
+                return self._json(_lamp_candidates(b))
 
             if self.path == "/api/report":
                 if not b.get("pdf"):

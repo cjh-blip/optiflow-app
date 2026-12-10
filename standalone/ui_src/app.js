@@ -1357,3 +1357,118 @@ $('theme-toggle').onclick = () => {
   try { localStorage.setItem(THEME_KEY, next ? 'dark' : 'light'); } catch (e) { /* 隐私模式不挡主流程 */ }
 };
 try { applyTheme(localStorage.getItem(THEME_KEY) === 'dark'); } catch (e) { applyTheme(false); }
+
+// ── 灯具选择面板（灯库清单 + 多选）──────────────────────────────
+// 三件不许让步的事：
+//   1. IES 缺件的条目照样列出并标红——列表里看不到比标红更难查；
+//   2. 「填入型号 .ies」只在单选时可用（多选填进去会悄悄只用一个型号）；
+//   3. 「保存候选清单」只记型号，不猜盏数——盏数得从图纸灯位来，界面上不编。
+const LAMP = { items: [], sel: new Set(), loaded: false, timer: null };
+
+const lampQuery = () => {
+  const p = new URLSearchParams();
+  const q = $('lamp-q').value.trim(); if (q) p.set('q', q);
+  const kind = $('lamp-kind').value; if (kind) p.set('kind', kind);
+  const cct = $('lamp-cct').value.trim(); if (cct) p.set('cct_k', cct);
+  const w = $('lamp-maxw').value.trim(); if (w) p.set('max_power', w);
+  const f = $('lamp-minflux').value.trim(); if (f) p.set('min_flux', f);
+  p.set('ies_only', '1');
+  return p.toString();
+};
+
+function renderLamps(r) {
+  const list = $('lamp-list');
+  if (!LAMP.items.length) {
+    list.innerHTML = '<p class="hint">没有符合条件的灯具。换个筛选条件，或检查灯库文件。</p>';
+  } else {
+    list.innerHTML = LAMP.items.map((i) => {
+      const on = LAMP.sel.has(i.sku) ? ' checked' : '';
+      const w = i.power_w == null ? '—' : i.power_w + ' W';
+      const lm = i.flux_lm == null ? '—' : Math.round(i.flux_lm) + ' lm';
+      const k = i.cct_k == null ? '—' : Math.round(i.cct_k) + ' K';
+      return `<label class="lamp-row" title="${esc(i.sku)} · ${esc(i.ies_file || '无 IES')}">
+        <input type="checkbox" data-sku="${esc(i.sku)}"${on}>
+        <span class="lamp-sku">${esc(i.model || i.sku)}</span>
+        <span class="lamp-mfr">${esc(i.manufacturer || '—')}</span>
+        <span>${w}</span><span>${lm}</span><span>${k}</span>
+        <span class="lamp-ies ${i.ies_ok ? 'ok' : 'bad'}">${i.ies_ok ? 'IES 就绪' : '缺 IES'}</span>
+      </label>`;
+    }).join('');
+  }
+  const total = r.total == null ? LAMP.items.length : r.total;
+  const ready = r.ies_ready == null ? '?' : r.ies_ready;
+  $('lamp-count').textContent = `共 ${total} 件 · 可导入 ${ready} 件 · 当前列出 ${LAMP.items.length} 件`;
+  $('lamp-hint').textContent = r.note || '';
+}
+
+async function loadLamps() {
+  $('lamp-hint').textContent = '读灯库…';
+  let r;
+  try {
+    const resp = await fetch('/api/lamps?' + lampQuery());
+    r = await resp.json();
+  } catch (e) {
+    $('lamp-hint').textContent = '连不上本地服务，灯库读不到——服务停了就重新双击「_启动光枢.bat」。';
+    return;
+  }
+  if (!r || !r.ok) {
+    LAMP.items = [];
+    renderLamps({ total: 0, ies_ready: 0, note: (r && (r.message || r.error)) || '灯库读不到' });
+    $('lamp-hint').textContent = (r && (r.message || r.error)) || '灯库读不到';
+    if (r && r.how) $('lamp-hint').textContent += ' ' + r.how;
+    return;
+  }
+  LAMP.items = r.items || [];
+  LAMP.loaded = true;
+  renderLamps(r);
+}
+
+function lampDebounced() {
+  clearTimeout(LAMP.timer);
+  LAMP.timer = setTimeout(loadLamps, 220);
+}
+
+$('lamp-refresh').onclick = () => loadLamps();
+['lamp-q', 'lamp-cct', 'lamp-maxw', 'lamp-minflux'].forEach((id) => {
+  $(id).addEventListener('input', lampDebounced);
+});
+$('lamp-kind').addEventListener('change', () => loadLamps());
+$('lamp-list').addEventListener('change', (ev) => {
+  const sku = ev.target && ev.target.dataset ? ev.target.dataset.sku : null;
+  if (!sku) return;
+  if (ev.target.checked) LAMP.sel.add(sku); else LAMP.sel.delete(sku);
+});
+
+$('lamp-fill').onclick = () => {
+  const picked = [...LAMP.sel];
+  if (picked.length !== 1) {
+    $('lamp-hint').textContent = picked.length
+      ? `选中的是 ${picked.length} 个型号：多选不能填进一个 .ies，请用「保存候选清单」。`
+      : '先勾选一个型号（单选才能填入 .ies）。';
+    return;
+  }
+  const row = LAMP.items.find((i) => i.sku === picked[0]);
+  if (!row || !row.ies_ok) {
+    $('lamp-hint').textContent = '这个型号的 IES 文件不可用，不能填进 .ies。';
+    return;
+  }
+  $('ies').value = row.ies_path || '';
+  $('ies').dispatchEvent(new Event('input', { bubbles: true }));
+  $('lamp-hint').textContent = `已填入：${row.model || row.sku}`;
+};
+
+$('lamp-save').onclick = async () => {
+  const picked = [...LAMP.sel];
+  if (!picked.length) { $('lamp-hint').textContent = '先勾选至少一个型号。'; return; }
+  $('lamp-hint').textContent = '保存中…';
+  let r;
+  try { r = await post('/lamps/select', { skus: picked }); }
+  catch (e) { $('lamp-hint').textContent = String(e.message || e); return; }
+  if (!r || !r.ok) {
+    $('lamp-hint').textContent = (r && (r.message || r.error)) || '保存失败';
+    return;
+  }
+  $('lamp-hint').textContent =
+    `已保存候选清单（${r.count} 个型号）：${r.path}。这是候选清单、不是选灯快照——` +
+    `盏数要由图纸灯位决定，界面不替你猜。`;
+};

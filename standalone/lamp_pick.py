@@ -36,9 +36,29 @@ def _polygon_area(poly: List[List[float]]) -> float:
                    for i in range(len(poly))) / 2.0)
 
 
+def _lib_candidates() -> List[Path]:
+    """灯库查找链（依次尝试，取第一个存在的）：
+    随包样例 → 收编的平台灯库(26 件带 IES)。
+
+    为什么要这一步：2026-12-10 以前只认 `samples/lamp_lib.json`，而那个文件从没
+    随包发出去过，于是 `pick()` 在任何机器上都必然报「灯库不可读」。
+    """
+    here = Path(__file__).resolve().parent
+    return [
+        here / "samples" / "lamp_lib.json",
+        here / "optiflow_repo" / "assets" / "ies" / "lamp_library.json",
+        here.parent / "assets" / "ies" / "lamp_library.json",
+    ]
+
+
 def _resolve_lib(criteria: Dict[str, Any]) -> Path:
     raw = (criteria.get("lamp_lib") or os.environ.get(LIB_ENV) or "").strip()
-    return Path(raw).expanduser() if raw else DEFAULT_LIB
+    if raw:
+        return Path(raw).expanduser()
+    for cand in _lib_candidates():
+        if cand.is_file():
+            return cand
+    return DEFAULT_LIB
 
 
 def _load_items(lib_path: Path) -> List[Dict[str, Any]]:
@@ -51,7 +71,8 @@ def _load_items(lib_path: Path) -> List[Dict[str, Any]]:
     for raw in items:
         if not isinstance(raw, dict):
             continue
-        ies = raw.get("ies") or raw.get("ies_path")
+        # 字段名有三种写法：本仓自有 `ies`/`ies_path`，平台灯库导出的 `ies_file`。
+        ies = raw.get("ies") or raw.get("ies_path") or raw.get("ies_file")
         if not ies:
             continue
         ies_path = Path(ies).expanduser()
@@ -59,8 +80,16 @@ def _load_items(lib_path: Path) -> List[Dict[str, Any]]:
             ies_path = (base / ies_path).resolve()
         if not ies_path.is_file():
             continue
-        rows.append({**raw, "ies_path": str(ies_path)})
+        row = {**raw, "ies_path": str(ies_path)}
+        # 平台的 26 件灯库只给 `flux_lm_photometric`（由 IES 配光积分得来），
+        # `flux_lm` 是厂商额定值、多为 null。不补这一格，下游一律把它们
+        # 当成「没有光通量」筛掉——那会让内置灯库看起来是空的。
+        if row.get("flux_lm") in (None, 0) and row.get("flux_lm_photometric"):
+            row["flux_lm"] = row["flux_lm_photometric"]
+            row.setdefault("flux_source", "ies_integrated")
+        rows.append(row)
     return rows
+
 
 
 def _drawing_luminaires(room: Dict[str, Any]) -> List[Dict[str, Any]]:

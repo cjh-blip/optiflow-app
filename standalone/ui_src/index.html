@@ -52,6 +52,27 @@
         <input id="pdf" class="path" spellcheck="false" placeholder="DIALux 算完导出的报告（抽实测值；国标判据已内置）"><button class="btn sm pick" data-kind="pdf" type="button" title="打开文件选择器">…</button></div>
       <div class="row adv" hidden><label class="lbl" for="ies">型号 .ies</label>
         <input id="ies" class="path" spellcheck="false" placeholder="要送进 DIALux 的 .ies 文件"><button class="btn sm pick" data-kind="ies" type="button" title="打开文件选择器">…</button></div>
+      <div class="adv lamp" hidden>
+        <div class="lamp-head">
+          <b>灯具选择</b><span class="lamp-count" id="lamp-count">还没读灯库</span>
+          <button class="btn sm" id="lamp-refresh" type="button">刷新灯库</button>
+        </div>
+        <div class="lamp-filters">
+          <input id="lamp-q" class="path" spellcheck="false" placeholder="搜型号 / 厂商（如 opple、panelrc）">
+          <select id="lamp-kind" title="灯具类型">
+            <option value="">全部类型</option><option value="linear">线性</option><option value="point">点式</option>
+          </select>
+          <input id="lamp-cct" class="num" type="number" placeholder="色温 K" title="色温（K），容差 ±1">
+          <input id="lamp-maxw" class="num" type="number" placeholder="功率上限 W" title="单灯功率上限">
+          <input id="lamp-minflux" class="num" type="number" placeholder="光通量下限 lm" title="单灯光通量下限">
+        </div>
+        <div class="lamp-list" id="lamp-list"></div>
+        <div class="lamp-actions">
+          <button class="btn sm" id="lamp-fill" type="button" title="单选：把这个型号的 IES 填进上面的「型号 .ies」">填入型号 .ies</button>
+          <button class="btn sm" id="lamp-save" type="button" title="多选：生成候选清单（只记型号，不猜盏数）">保存候选清单</button>
+        </div>
+        <p class="hint" id="lamp-hint">灯库清单只读：IES 就绪的条目才能送进 DIALux；缺件的照样列出，标红。</p>
+      </div>
       <div class="row adv" hidden><label class="lbl" for="evo">工程 .evo</label>
         <input id="evo" class="path" spellcheck="false" placeholder="DIALux 工程（打包交付用，可空）"><button class="btn sm pick" data-kind="evo" type="button" title="打开文件选择器">…</button></div>
       <div class="row adv" hidden><label class="lbl" for="gb">国标 PDF</label>
