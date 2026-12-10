@@ -21,10 +21,25 @@
     </ol>
   </div>
 
-  <div class="top">
-    <section class="card">
+  <!-- 输入条（0.9 A）：图纸与参数收起后的一行摘要。默认展开，解析成功后自动收起；
+       用户手动展开过，本次会话不再自动收——意图优先。 -->
+
+  <div class="top" id="top">
+    <section class="card" id="card-inputs">
+      <!-- 收起态：整张卡压成这一行（44px）。放在卡内部是为了不额外占一行——
+           摆到 .top 外面的话，收起反而比展开更高。 -->
+      <div class="inputbar" id="inputbar">
+        <span class="ib-k">图纸</span>
+        <b class="ib-file" id="ib-file">未选图纸</b>
+        <span class="ib-chip">净高 <b id="ib-ceil">4.0 m</b></span>
+        <span class="ib-chip">光通量 <b id="ib-flux">3000 lm</b></span>
+        <span class="ib-chip">目标 <b id="ib-target">300 lx</b></span>
+        <span class="ib-sp"></span>
+        <button class="btn sm" id="ib-expand" type="button" title="展开图纸与参数">展开输入</button>
+      </div>
       <div class="card-head"><span class="k">1</span><h2>图纸与参数</h2>
         <span class="hint">
+          <button class="btn sm" id="top-collapse" type="button" title="收起输入面板，把高度让给核对图（解析后会自动收）">收起</button>
           <button class="btn sm" id="adv" type="button" title="灯型号 IES 与 DIALux 工程：只在导入型号、打包交付时用得到">更多输入</button>
           <button class="btn sm" id="demo" type="button">填入示例路径</button>
           <button class="btn sm" id="clear-inputs" type="button" title="清空路径与参数，并忘掉上次记录">清空输入</button></span>
@@ -53,6 +68,10 @@
       </div>
       <div class="row"><label class="lbl" for="ceil">净高 m</label>
         <input id="ceil" class="num" type="number" step="0.1" min="0" value="4.0" title="净高，单位 m；影响灯位 z 与照度估算"></div>
+      <div class="row"><label class="lbl" for="flux">单灯光通量</label>
+        <input id="flux" class="num" type="number" step="100" min="1" value="3000" title="单灯光通量，单位 lm（流明）；算预估照度用"></div>
+      <div class="row"><label class="lbl" for="target">目标照度</label>
+        <input id="target" class="num" type="number" step="50" min="1" value="300" title="目标平均照度，单位 lx；达标显示用"></div>
       <div class="note">第一次用？点「填入示例路径」——两张示例图纸就在包里，不用自己准备。
         房间布局<b>必填</b>；灯具布置、DIALux 报告 PDF 可以先空着（不填灯图就从布局图里找灯）。国标判据（Ē ≥ 目标照度、U₀ ≥ 0.60 等）已内置，不用提供文件。</div>
     </section>
@@ -73,16 +92,11 @@
       </div>
     </section>
     <section class="card">
-      <div class="card-head"><span class="k">R</span><h2>运行</h2>
+      <div class="card-head"><span class="k">R</span><h2 title="真机四步按顺序点：启动 DIALux → 导入型号 → 按坐标落灯 → 算完读数。跑起来后别动鼠标（它在替你操作 DIALux）。">运行</h2>
         <span class="hint" id="run-stage">未开始</span></div>
-      <p class="note">真机四步按顺序点：启动 DIALux → 导入型号 → 按坐标落灯 → 算完读数。缺什么会自己弹出输入框；跑起来后别动鼠标（它在替你操作 DIALux）。</p>
       <div class="prog-meta"><span id="run-msg">点「开始跑流水线」</span><b id="run-pct">—</b></div>
       <div class="prog" id="prog"><div class="prog-fill" id="prog-fill"></div></div>
       <p class="run-age" id="run-age" hidden></p>
-      <div class="row"><label class="lbl" for="flux">单灯光通量</label>
-        <input id="flux" class="num" type="number" step="100" min="1" value="3000" title="单灯光通量，单位 lm（流明）"></div>
-      <div class="row"><label class="lbl" for="target">目标照度</label>
-        <input id="target" class="num" type="number" step="50" min="1" value="300" title="目标平均照度，单位 lx"></div>
       <div class="acts">
         <button id="btn-start" class="btn-run primary" type="button">开始跑流水线</button>
         <button id="btn-stop" class="btn-run" type="button" disabled>停止</button>

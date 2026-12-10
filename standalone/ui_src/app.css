@@ -256,3 +256,34 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
   padding:22px 30px;text-align:center;box-shadow:0 14px 38px rgba(0,0,0,.10)}
 .drop-box b{display:block;font-size:14px;font-weight:600;margin-bottom:5px}
 .drop-box span{font-size:12px;color:var(--fg-dim)}
+
+/* ── 输入条（0.9 A）：图纸与参数收起后的一行摘要。
+   收起只藏这一张卡，不动「核对与产出」「运行」——那两张不是输入。
+   默认展开：新人第一次打开不该先找「怎么展开」。解析成功自动收；用户手动展开过就不再自动收。 ── */
+.inputbar{display:none;align-items:center;gap:10px;padding:2px 0;min-height:22px;font-size:12px}
+.wrap.collapsed #card-inputs{align-self:start}   /* 收起时这张卡不许被网格拉高 */
+.wrap.collapsed .inputbar{display:flex}
+.wrap.collapsed #card-inputs > .card-head,
+.wrap.collapsed #card-inputs > .row,
+.wrap.collapsed #card-inputs > .note,
+.wrap.collapsed #card-inputs > .adv{display:none}
+.inputbar .ib-k{font-size:11px;color:var(--fg-dim)}
+.inputbar .ib-file{font-weight:600;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inputbar .ib-chip{font-size:11.5px;color:var(--fg-dim);white-space:nowrap}
+.inputbar .ib-chip b{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+.inputbar .ib-sp{flex:1}
+/* ── 核对图高度保底（0.9 A 实测驱动）：
+   改动前 1280×720 下核对图只有 157px——「看房间轮廓」这件事被挤没了。
+   矮窗给 220、高窗给 320：矮窗宁可让整页多滚一点，也不把图压成一条。
+   这两条数值来自 headless 实测，改之前先量。 ── */
+@media (min-height:760px){ .overlay{min-height:300px} }
+@media (min-height:600px) and (max-height:759px){ .overlay{min-height:200px} }
+@media (max-height:599px){ .overlay{min-height:180px} }
+/* ── 运行卡瘦身（0.9 A 实测驱动）：真机四步与步骤流原来占 471px，把核对图压到 157px。
+   只压内边距与空态那一行，不改字号、不改按钮档位、不藏任何动作。
+   目标：折叠态 top ≈ 280，1280×880 下核对图 ≥ 320。 ── */
+.realbox{margin-top:7px;padding-top:7px}
+.realbox-h{margin-bottom:4px;font-size:10.5px}
+.realbox .btn-run{padding:4px 10px}
+ul.flow{margin:6px 0 0}
+ul.flow li{padding:4px 8px}
