@@ -414,6 +414,8 @@ def test_replace_passes_source_count_and_assume_selected(monkeypatch, tmp_path: 
     app._replace_from_plan("rid", evo=None, ensure_import=False, assume_selected=True)
     assert [c["source_count"] for c in calls] == [16, 12]
     assert all(c["assume_selected"] is True for c in calls)
+    # DIALux 占位原型按「占位符 1/2」序号命名，型号名对不上；按序号匹配。
+    assert [c["source_ordinal"] for c in calls] == [1, 2]
 
 
 def test_tour_covers_batch_replacement() -> None:

@@ -470,11 +470,13 @@ def _cmd_place_luminaires(*, ies: str, prototype_name: Optional[str] = None,
 def _cmd_replace_luminaires(*, ies: str, source_prototype: str,
                             prototype_name: Optional[str] = None,
                             source_count: Optional[int] = None,
+                            source_ordinal: Optional[int] = None,
                             assume_selected: bool = False,
                             scope: str = "all") -> Dict[str, Any]:
     rec = _run("replace_luminaires", {
         "ies": ies, "source_prototype": source_prototype,
         "source_count": source_count,
+        "source_ordinal": source_ordinal,
         "assume_selected": bool(assume_selected),
         "prototype_name": prototype_name, "scope": scope})
     d = rec.get("data") or {}
@@ -809,7 +811,8 @@ _reg(Command(
         Param("ies", "path", help="新灯具 IES/LDT/GLDF 文件绝对路径"),
         Param("source_prototype", "str", help="要替换的旧型号名（scope=all 必填）"),
         Param("prototype_name", "str", required=False, help="CatalogListBox 新型号名（空＝从文件名推导）"),
-        Param("source_count", "int", required=False, help="要替换的原型盏数；DIALux 占位原型名是自带的（请替换 N），按盏数兜底匹配源类型"),
+        Param("source_count", "int", required=False, help="要替换的原型盏数（诊断/兜底用）"),
+        Param("source_ordinal", "int", required=False, help="要替换的占位符序号：1=第一个 STF 型号，2=第二个；DIALux 占位原型按此序号命名"),
         Param("assume_selected", "bool", required=False, help="true＝调用方已在 DIALux 里手动选中源原型，驱动跳过自动查找"),
         Param("scope", "str", required=False, help="all（该类型全部）或 selected（当前选中，缺省 all）"),
     ),

@@ -1139,9 +1139,10 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
         name = stf_names[model]
         rec = _registry_call("dialux.real.replace_luminaires", {
             "ies": ies, "source_prototype": name,
-            # DIALux 给 STF 占位原型起的是它自己的名字（点灯位 N + 盏数），
-            # 用型号名找不到源类型；带上盏数，驱动可按「占位标签 + 盏数」兜底匹配。
+            # DIALux 给 STF 占位原型起的是它自己的名字（占位符 N），型号名对不上；
+            # 带上盏数与占位符序号，驱动按序号匹配占位项。
             "source_count": len(by_model.get(model) or []),
+            "source_ordinal": models.index(model) + 1,
             "assume_selected": bool(assume_selected),
             "prototype_name": model, "scope": "all"})
         steps = (rec.get("data") or {}).get("steps") if isinstance(rec.get("data"), dict) else rec.get("steps")
