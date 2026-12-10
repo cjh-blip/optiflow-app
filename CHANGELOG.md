@@ -42,6 +42,10 @@
 - **换型驱动失败带诊断**：`rep-source` 失败 detail 现在带 `src/matched/selected/items`，下次再灰能直接看出选中了谁、目录里有哪些项，不再只看到 `change-all-disabled`。
 - **换型前先开启点灯位选择**：真机确认进入灯具工具后还要打开「点灯位/选择灯位」状态，否则 DIALux 不把占位灯位当作可替换对象。驱动现在先尝试已知 AutomationId，再按可见名称匹配并 Invoke/Toggle；找不到时发 `rep-pick warn`，不静默当成功。
 
+### 修复（最新方案配对）
+
+- **换型不再拿错旧方案**：`work/lamp_plan.json` 可能是新的，但旁边 `work/stf_luminaires.json` 仍是旧的图纸符号表。现在按方案与回溯表「同源有效」配对后按 mtime 选最新；搜索 `runs/*/artifacts/` 而不是 `runs/*/`，避免永远只看 work/。
+
 ### 已知限制
 
 - **真机未验收**：离线已验（真实 208 IR 28 盏 → 2 个灯名、坐标偏差 0.0000 mm），但「导入后 `Prototype` == 型号数」必须由用户双击运行后端、真机导入一次才能确认。

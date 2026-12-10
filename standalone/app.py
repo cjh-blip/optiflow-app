@@ -1549,11 +1549,51 @@ def _find_latest_artifact(name: str) -> Path | None:
     """
     cands: list[Path] = [WORK / name]
     try:
-        cands += [d / name for d in (WORK.parent / "runs").glob("run-*")]
+        cands += [d / "artifacts" / name for d in (WORK.parent / "runs").glob("run-*")]
     except OSError:
         pass
     files = [p for p in cands if p.is_file()]
     return max(files, key=lambda p: p.stat().st_mtime) if files else None
+
+def _plan_pair_ok(plan_path: Path, trace_path: Path | None = None) -> bool:
+    """方案与回溯表必须同源同代：型号一致、模型不空。
+
+    2026-12-10 真机：work/lamp_plan.json 是新的，但 work/stf_luminaires.json
+    停在 16:43（旧图纸符号表）。只看方案存在会选到这对错配，换型永远失败。
+    """
+    if not plan_path.is_file():
+        return False
+    trace_path = trace_path or plan_path.with_name("stf_luminaires.json")
+    if not trace_path.is_file():
+        return False
+    try:
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        trace = json.loads(trace_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    models = [str(g.get("model") or g.get("sku") or "").strip()
+              for g in plan.get("groups") or []]
+    models = [m for m in models if m]
+    trace_models = [str(m).strip() for m in (trace.get("models") or []) if str(m).strip()]
+    return bool(models) and set(models) == set(trace_models)
+
+
+def _latest_valid_plan_pair() -> tuple[Path | None, Path | None]:
+    """按方案+回溯表配对选最新有效的一对（work/ 与 runs/*/artifacts/）。"""
+    # 这里不能写死 WORK：有的调用方（测试/迁移）会临时替换 WORK 根，
+    # 而 runs/ 仍在同一个根下。用 app 模块里的 WORK 现取值，才不会搜错目录。
+    cands: list[Path] = [WORK / "lamp_plan.json"]
+    try:
+        cands += [d / "artifacts" / "lamp_plan.json" for d in (WORK.parent / "runs").glob("run-*")]
+    except OSError:
+        pass
+    plans = [p for p in cands if p.is_file()]
+    plans.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    for p in plans:
+        t = p.with_name("stf_luminaires.json")
+        if _plan_pair_ok(p, t):
+            return p, t
+    return (plans[0], plans[0].with_name("stf_luminaires.json")) if plans else (None, None)
 
 
 def _ensure_lamp_plan_for_inputs(body: dict, out_dir: Path) -> dict:
@@ -1598,24 +1638,12 @@ def _start_plan_job(body: dict) -> str:
     到那时再去按 run 找，就会「200 之后报找不到方案」。
     """
     rid = str(body.get("run_id") or "").strip() or None
-    plan = _run_artifact_file(rid, "lamp_plan.json")
-    if not plan.is_file():
-        plan = _find_latest_artifact("lamp_plan.json") or plan
-    if not plan.is_file():
+    plan = _run_artifact_file(rid, "lamp_plan.json") if rid else None
+    trace = plan.with_name("stf_luminaires.json") if plan else None
+    if not (plan and _plan_pair_ok(plan, trace)):
+        plan, trace = _latest_valid_plan_pair()
+    if not plan or not plan.is_file():
         raise ValueError("还没有落灯方案：先勾型号、点「生成落灯方案」")
-    trace = _run_artifact_file(rid, "stf_luminaires.json")
-    if not trace.is_file():
-        trace = plan.with_name("stf_luminaires.json")
-    if not trace.is_file():
-        trace = _find_latest_artifact("stf_luminaires.json") or trace
-    # 页面刷新后 LAST_RUN 会清空；这时没有 run_id，_run_artifact_file(None) 只认
-    # work/。若 work/ 的回溯表比 runs/*/artifacts 里的旧，就用最新那份，不能拿旧
-    # 表去判「STF 还是图纸符号命名」——那会把已经修好的方案误判成没方案。
-    if not rid:
-        latest_trace = _find_latest_artifact("stf_luminaires.json")
-        if latest_trace and (not trace.is_file() or
-                             latest_trace.stat().st_mtime > trace.stat().st_mtime):
-            trace = latest_trace
     payload = dict(body)
     payload["plan_path"] = str(plan)
     payload["trace_path"] = str(trace) if trace.is_file() else None

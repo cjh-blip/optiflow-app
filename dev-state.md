@@ -919,3 +919,9 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
   - **【验证】** dc 全量 **423 passed / 3 skipped**、ruff 全过、`place_luminaire_at.ps1` 非 ASCII=0、`luminaire.ps1` 维持 150/150；壳全量 **71 passed / 1 skipped**；两条旧契约（钉剪贴板粘贴 + 回读闸）已按新机制更新，理由写进 docstring。
   - **【环境备注】** 今天两次被"输出缓冲"坑：`python` 输出接管道/重定向时块缓冲，进程被中断就整块丢。已统一用 `-u` + 每行 flush。另：`git` 偶发 `index.lock` 残留（另一会话在同仓操作），清锁前先确认无 git 进程（`tasklist` 无 git.exe 且锁 <1 min）。
   - **【仍待做】** ① 新型号导入（上面的目录复制方案）；② 导入后跑计算并回读 PDF（六项里仍只有平均照度有真实来源）；③ `design.md` / `standalone/ui.html` 是他人未提交改动，全程未碰。
+
+
+## 19:30 更新：同源方案配对
+
+- 用户截图确认新方案已在 `runs/*/artifacts`，但 `work/stf_luminaires.json` 还是 16:43 的旧表；换型只按方案存在选中 work，导致误判。
+- 现按「方案+回溯表型号一致」选最新有效配对，并修正搜索路径为 `runs/*/artifacts/`。

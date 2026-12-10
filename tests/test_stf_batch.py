@@ -302,6 +302,7 @@ def test_plan_job_pins_paths_before_reserving(monkeypatch, tmp_path: Path) -> No
     就会「200 之后报找不到方案」。所以路径必须随 body 传下去。
     """
     plan = _write(tmp_path, "lamp_plan.json", _plan())
+    _write(tmp_path, "stf_luminaires.json", _trace_of(_ir(), core._lamp_plan_models_from(_plan())))
     monkeypatch.setattr(app, "_run_artifact_file",
                         lambda rid, name: plan if name == "lamp_plan.json" else tmp_path / name)
     monkeypatch.setattr(app, "_project_evo", lambda rid: str(tmp_path / "room.evo"))
@@ -372,26 +373,26 @@ def test_start_plan_job_recovers_latest_plan_and_trace_after_refresh(monkeypatch
     _write(old_work, "stf_luminaires.json", {"lamps": [], "models": [], "model_missing": 28})
     recent = tmp_path / "runs" / "run-new" / "artifacts"
     recent.mkdir(parents=True)
-    (recent / "lamp_plan.json").write_bytes(plan.read_bytes())
-    (recent / "stf_luminaires.json").write_text(
-        json.dumps({"lamps": [{"model": POINT_MODEL}], "models": [POINT_MODEL]}, ensure_ascii=False),
+    new_models = [g["model"] for g in _plan()["groups"]]
+    (recent / "lamp_plan.json").write_text(
+        json.dumps({"kind": "lamp_plan", "total_count": len(new_models),
+                    "groups": [{"model": m, "sku": m, "count": 1} for m in new_models]},
+                   ensure_ascii=False),
         encoding="utf-8")
-
+    (recent / "stf_luminaires.json").write_text(
+        json.dumps({"lamps": [{"model": m} for m in new_models], "models": new_models}, ensure_ascii=False),
+        encoding="utf-8")
     monkeypatch.setattr(app, "WORK", old_work)
     monkeypatch.setattr(app, "_run_artifact_file",
                         lambda rid, name: old_work / name)
-    monkeypatch.setattr(app, "_find_latest_artifact",
-                        lambda name: (recent / name) if (recent / name).is_file() else None)
-    monkeypatch.setattr(app, "_reserve_real", lambda *a, **k: "rid")
     monkeypatch.setattr(app.threading, "Thread",
                         lambda **kw: type("T", (), {"start": lambda self: None})())
-
-    # 页面刷新后 body 里没有 run_id，也没有 evo；这里只验证路径兜底，不进真机线程。
+# 用真实实现按 mtime 选最近的同源配对：work/ 是旧表，runs/* 是带型号的新表。
     captured: dict = {}
     real_reserve = lambda kind, body, action: captured.update(body) or "rid"
     monkeypatch.setattr(app, "_reserve_real", real_reserve)
     app._start_plan_job({})
-    assert captured["plan_path"] == str(old_work / "lamp_plan.json")
+    assert captured["plan_path"] == str(recent / "lamp_plan.json")
     assert captured["trace_path"] == str(recent / "stf_luminaires.json")
 
 
