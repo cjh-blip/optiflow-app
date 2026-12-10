@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,3 +63,71 @@ def test_committed_bundle_matches_sources(tmp_path):
     generated = tmp_path / "ui.html"
     build_ui(SRC, generated)
     assert OUT.read_bytes() == generated.read_bytes()
+
+
+EDGE_CANDIDATES = [
+    Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
+    Path(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
+]
+PROBE_SCRIPT = Path(
+    r"C:\Users\cjh\.gemini\config\skills\headless-ui-probe\scripts\measure_page.py"
+)
+VIEWPORTS = {"1280x720": (1280, 720), "1366x768": (1366, 768), "1280x880": (1280, 880)}
+REGEX_FIELDS = ("vw", "vh", "docSH", "bodySH", "bodyOverflowY", "head", "top", "main", "col", "cards")
+
+
+def _find_edge() -> Path | None:
+    for p in EDGE_CANDIDATES:
+        if p.exists():
+            return p
+    return None
+
+
+def _assert_close(actual, expected, path=""):
+    if isinstance(expected, dict):
+        assert isinstance(actual, dict), f"{path}: expected dict"
+        for k, v in expected.items():
+            assert k in actual, f"{path}.{k}: missing"
+            _assert_close(actual[k], v, f"{path}.{k}")
+    elif isinstance(expected, list):
+        assert isinstance(actual, list) and len(actual) == len(expected), f"{path}: list length"
+        for i, (a, e) in enumerate(zip(actual, expected)):
+            _assert_close(a, e, f"{path}[{i}]")
+    elif isinstance(expected, bool):
+        assert actual is expected, f"{path}: {actual!r} != {expected!r}"
+    elif isinstance(expected, (int, float)):
+        assert abs(actual - expected) <= 1, f"{path}: {actual} != {expected} (±1)"
+    else:
+        assert actual == expected, f"{path}: {actual!r} != {expected!r}"
+
+
+def test_three_viewport_layout_baseline():
+    edge = _find_edge()
+    if edge is None or not PROBE_SCRIPT.exists() or shutil.which("python") is None:
+        import pytest
+
+        pytest.skip("headless probe unavailable")
+    baseline = json.loads(BASELINE_METRICS.read_text("utf-8"))
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        probed = tmp / "probed.html"
+        r = subprocess.run(
+            [sys.executable, str(PROBE_SCRIPT), str(OUT), str(probed), ".head,.top,.main,.col,.plan,.overlay,.resbar"],
+            capture_output=True,
+            text=True,
+        )
+        assert r.returncode == 0, r.stderr
+        for key, (w, h) in VIEWPORTS.items():
+            dump = subprocess.run(
+                [str(edge), "--headless=new", "--disable-gpu", "--no-sandbox",
+                 f"--window-size={w},{h}", "--virtual-time-budget=3000", "--dump-dom", probed.as_uri()],
+                capture_output=True,
+                text=True,
+            )
+            assert dump.returncode == 0, dump.stderr
+            m = re.search(r"GSMEASURE(\{.*?\})ENDGSM", dump.stdout)
+            assert m, f"no GSMEASURE in dump for {key}"
+            data = json.loads(m.group(1))
+            expected = baseline[key]
+            for field in REGEX_FIELDS:
+                _assert_close(data[field], expected[field], f"{key}.{field}")
