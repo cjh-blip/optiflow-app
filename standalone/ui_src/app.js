@@ -1335,3 +1335,25 @@ $('sum-grid').addEventListener('click', (e) => {
   if (g) { g.classList.add('hl'); setTimeout(() => g.classList.remove('hl'), 900); }
 });
 ovSync();
+
+// ── 0.9 C：暗色模式 ─────────────────────────────────────────────────────────
+// 默认浅色（与团队周报/deck 一致），手动切深色才记；主题不是路径，记忆合理。
+// 只换 html[data-theme] 上的 token，组件不写第二套样式。
+const THEME_KEY = 'gs_theme';
+function applyTheme(dark) {
+  const root = document.documentElement;
+  if (dark) root.dataset.theme = 'dark';
+  else delete root.dataset.theme;
+  const btn = $('theme-toggle');
+  btn.textContent = dark ? '☀' : '☾';
+  btn.title = dark ? '切回浅色' : '切到深色（AutoCAD 那种底）';
+}
+function currentTheme() {
+  return document.documentElement.dataset.theme === 'dark';
+}
+$('theme-toggle').onclick = () => {
+  const next = !currentTheme();
+  applyTheme(next);
+  try { localStorage.setItem(THEME_KEY, next ? 'dark' : 'light'); } catch (e) { /* 隐私模式不挡主流程 */ }
+};
+try { applyTheme(localStorage.getItem(THEME_KEY) === 'dark'); } catch (e) { applyTheme(false); }
