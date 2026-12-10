@@ -211,6 +211,23 @@ def _run_artifact_dir(run_id: str) -> Path:
     return d
 
 
+def _run_artifact_file(run_id: str | None, name: str) -> Path:
+    """读产物：优先这次运行自己的 artifacts/，没有再退回 work/（旧 run 兼容）。
+
+    写点迁到 ``runs/<run_id>/artifacts/`` 之后，读点必须跟着走，否则会出现
+    「产物明明生成了，状态栏还说没有 / 交付包把它当缺件」。这里不建目录——
+    读不到就是读不到，不冒充。
+    """
+    if run_id:
+        try:
+            p = _workflow().store.artifact_dir(run_id) / name
+        except Exception:  # noqa: BLE001 - 运行不存在时按旧路径试
+            p = None
+        if p is not None and p.is_file():
+            return p
+    return WORK / name
+
+
 def _run_parse_config(ceil_h: float | None) -> dict:
     """工作流解析用的 ParseConfig：只写调用方显式给的层高。
 
@@ -944,11 +961,12 @@ def _group_facts(body: dict) -> tuple[dict, dict]:
     _path_fact("evo", body.get("evo"), "DIALux 工程")
     _path_fact("ies", body.get("ies"), "灯型号")
 
-    ir = WORK / "ir.json"
+    rid = str(body.get("run_id") or "").strip() or None
+    ir = _run_artifact_file(rid, "ir.json")
     facts["ir"] = ir.is_file()
     details["ir"] = str(ir) if ir.is_file() else "还没解析：没有 IR"
 
-    stf = WORK / "room.stf"
+    stf = _run_artifact_file(rid, "room.stf")
     facts["stf"] = stf.is_file()
     details["stf"] = str(stf) if stf.is_file() else "还没生成 STF"
 
@@ -962,7 +980,7 @@ def _group_facts(body: dict) -> tuple[dict, dict]:
         facts["dialux_ready"] = False
         details["dialux_ready"] = "DIALux 没在运行"
 
-    rep = WORK / "report.json"
+    rep = _run_artifact_file(rid, "report.json")
     avg = None
     if rep.is_file():
         try:
@@ -982,22 +1000,28 @@ def _group_facts(body: dict) -> tuple[dict, dict]:
 
 
 def _run_group_action(aid: str, body: dict) -> dict:
-    """跑一个行动。返回回执 dict；失败抛异常（runner 统一落 job）。"""
+    """跑一个行动。返回回执 dict；失败抛异常（runner 统一落 job）。
+
+    组内产物（ir.json / STF / 报告）随请求里的 run_id 落 ``runs/<id>/artifacts/``；
+    没有 run_id（手工/旧调用）仍落 WORK，与原来一致。
+    """
     dxf = str(body.get("dxf") or "").strip()
     dxf_lum = str(body.get("dxf_lum") or "").strip() or None
     evo = str(body.get("evo") or "").strip()
     ies = str(body.get("ies") or "").strip()
     pdf = str(body.get("pdf") or WORK / "report.pdf")
     ceil_h = float(body.get("ceil_h") or core.DEFAULT_CEIL_H)
+    rid = str(body.get("run_id") or "").strip() or None
+    out_dir = _run_artifact_dir(rid) if rid else WORK
 
     if aid == "parse":
-        r = core.run_parser(dxf, dxf_lum, WORK / "ir.json", ceil_h)
+        r = core.run_parser(dxf, dxf_lum, out_dir / "ir.json", ceil_h)
         if not r.get("ok"):
             raise RuntimeError(r.get("error") or "解析失败")
         return {"ir": r.get("ir_path")}
 
     if aid == "inputs":
-        r = core.make_inputs(str(WORK / "ir.json"), WORK)
+        r = core.make_inputs(str(_run_artifact_file(rid, "ir.json")), out_dir)
         if not r.get("ok"):
             raise RuntimeError("生成 DIALux 输入失败（STF 或家具模型没出来）")
         return {"stf": r.get("stf")}
@@ -1009,7 +1033,7 @@ def _run_group_action(aid: str, body: dict) -> dict:
         return _registry_call("dialux.real.import_luminaire", {"ies": ies})
 
     if aid == "place":
-        ir = json.loads((WORK / "ir.json").read_text(encoding="utf-8"))
+        ir = json.loads(_run_artifact_file(rid, "ir.json").read_text(encoding="utf-8"))
         lum = [one for st in (ir.get("storeys") or []) for sp in (st.get("spaces") or [])
                for one in (sp.get("luminaires") or [])]
         if not lum:
@@ -1020,7 +1044,7 @@ def _run_group_action(aid: str, body: dict) -> dict:
                               {"placements": placements, "save": True})
 
     if aid == "readout":
-        values = _readout_once(pdf, run_id)
+        values = _readout_once(pdf, rid)
         return {"values": values}
 
     if aid == "deliver":
@@ -1628,14 +1652,14 @@ def _build_delivery(run_id: str, evo: str | None, pdf: str | None, note: str = "
 
     for arc, rel in (("数据/report.json", "report.json"), ("数据/ir.json", "ir.json"),
                      ("数据/overlay.svg", "overlay.svg")):
-        p = WORK / rel
+        p = _run_artifact_file(run_id, rel)
         if p.is_file():
             files.append((arc, p))
 
     if not ((manifest or {}).get("details") or {}).get("real_results"):
         missing.append({"what": "实算记录", "why": "这次运行没有落过真机结果",
                         "how": "先送进 DIALux 算一遍，再打包（包里的数字才有出处）"})
-    if not (WORK / "report.json").is_file():
+    if not _run_artifact_file(run_id, "report.json").is_file():
         missing.append({"what": "抽数结果（report.json）", "why": "没跑过报告抽数",
                         "how": "点「抽数报告」跑一次"})
 
@@ -1936,8 +1960,9 @@ class Handler(BaseHTTPRequestHandler):
                             b.get("dxf", ""), b.get("dxf_lum"), ceil_h)["ir_path"]
                 except Exception as e:
                     return self._json(_fail("bad_request", str(e)[-500:]))
+                run_id = _ensure_run(b)
                 ov = core.make_overlay(b.get("dxf", ""), ir_path,
-                                       WORK / "overlay.svg", b.get("dxf_lum"))
+                                       _run_artifact_dir(run_id) / "overlay.svg", b.get("dxf_lum"))
                 if ov.get("ok"):                              # 表无同形动作（要 SVG+stats，表里是 PNG）：回执在端点层补
                     st = ov.get("stats") or {}
                     ov["state"] = {"svg_chars": len(ov.get("svg") or ""),
@@ -1945,7 +1970,6 @@ class Handler(BaseHTTPRequestHandler):
                                    "lamps": st.get("lamps"), "lines_clipped": st.get("lines_clipped")}
                     ov["evidence"] = {"inputs": {"dxf": b.get("dxf", ""), "dxf_lum": b.get("dxf_lum")},
                                       "artifacts": {"svg": ov.get("path"), "ir": ir_path}}
-                run_id = _ensure_run(b)
                 snap = _note_action(
                     run_id,
                     details={"overlay": ov.get("stats") or {}},
