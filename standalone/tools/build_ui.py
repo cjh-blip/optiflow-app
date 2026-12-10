@@ -12,11 +12,16 @@ CSS_MARK = b"<!--GS_CSS-->"
 JS_MARK = b"<!--GS_JS-->"
 
 
+def _crlf(b: bytes) -> bytes:
+    """统一换行为 CRLF：源文件用 LF 编辑，产物仍与编辑器里的 Windows 换行一致。"""
+    return b.replace(b"\r\n", b"\n").replace(b"\r", b"\n").replace(b"\n", b"\r\n")
+
+
 def build_ui(src_dir: Path, out_file: Path) -> None:
     """Deterministically assemble ui.html from three source files (bytes-preserving)."""
-    index = (src_dir / "index.html").read_bytes()
-    css = (src_dir / "app.css").read_bytes()
-    js = (src_dir / "app.js").read_bytes()
+    index = _crlf((src_dir / "index.html").read_bytes())
+    css = _crlf((src_dir / "app.css").read_bytes())
+    js = _crlf((src_dir / "app.js").read_bytes())
     if index.count(CSS_MARK) != 1 or index.count(JS_MARK) != 1:
         raise ValueError("index.html must contain exactly one CSS_MARK and one JS_MARK")
     html = index.replace(CSS_MARK, b"<style>" + css + b"</style>").replace(

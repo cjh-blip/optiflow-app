@@ -292,6 +292,8 @@ function renderSummary(r) {
     `下一步：看核对图，或跑流水线。房间 ${r.room.points} 点，灯位 ${r.luminaires.total} 个，家具 ${f.adopted}/${f.count} 件。`);
   $('sum-when').textContent = `${passed}/${r.checks.length} 通过 · ${new Date().toLocaleTimeString()}`;
   $('sum-when').dataset.kind = r.ok ? 'ok' : 'warn';
+  // 0.9 A：解析成功就把「图纸与参数」收起，把高度让给核对图（用户手动展开过则不动）
+  autoCollapseAfterParse();
   $('checks').innerHTML = r.checks.map((c) => `<li class="${c.pass ? 'ok' : 'warn'}"><span class="dot"></span>${c.name}<span class="det">${c.detail}</span></li>`).join('');
 }
 // 摘要复制：给周报/汇报用。数就在屏上，所以不弹 toast，只在操作提示里回一句。
@@ -1157,3 +1159,40 @@ if (!GS_TOKEN) {
   window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) dragState(false); });
   window.addEventListener('drop', () => dragState(false));
 }
+
+// ── 0.9 A：图纸与参数的收起/展开 ────────────────────────────────────────────
+// 规则（cjh 2026-12-10 拍板）：
+//   ① 首次打开展开——新人第一次用不该先找「怎么展开」；
+//   ② 解析成功自动收起——把高度让给核对图；
+//   ③ 用户手动点过「展开输入」后，本次会话不再自动收——意图优先。
+// 收起只藏 #card-inputs 这一张卡，「核对与产出」「运行」照常显示（它们不是输入）。
+let topPinnedOpen = false;
+
+function syncInputBar() {
+  const raw = ($('dxf').value || '').trim();
+  const name = raw.split(/[\\/]/).pop();
+  $('ib-file').textContent = name || '未选图纸';
+  $('ib-file').title = raw || '还没选房间布局图';
+  $('ib-ceil').textContent = ($('ceil').value || '—') + ' m';
+  $('ib-flux').textContent = ($('flux').value || '—') + ' lm';
+  $('ib-target').textContent = ($('target').value || '—') + ' lx';
+}
+
+function setTopCollapsed(on, manual) {
+  if (manual && !on) topPinnedOpen = true;
+  document.querySelector('.wrap').classList.toggle('collapsed', !!on);
+  syncInputBar();
+}
+
+function autoCollapseAfterParse() {
+  if (!topPinnedOpen) setTopCollapsed(true);
+}
+
+$('ib-expand').onclick = () => setTopCollapsed(false, true);
+$('top-collapse').onclick = () => setTopCollapsed(true, false);
+['dxf', 'ceil', 'flux', 'target'].forEach((id) => $(id).addEventListener('input', syncInputBar));
+// 缺必填时先把面板展开，别让人对着收起态找输入框（capture：抢在原来的提示之前）
+['run', 'all'].forEach((id) => $(id).addEventListener('click', () => {
+  if (!($('dxf').value || '').trim()) setTopCollapsed(false);
+}, true));
+syncInputBar();

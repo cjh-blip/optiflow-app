@@ -33,11 +33,18 @@ def test_build_is_idempotent(tmp_path):
     assert (tmp_path / "ui.html").read_bytes() == first
 
 
-def test_dom_ids_match_baseline(tmp_path):
+def test_baseline_ids_are_preserved(tmp_path):
+    """拆分与后续改版只许加 id，不许悄悄删掉既有 id（删了就有 JS 挂空）。
+    基线是 0.8.2 拆分时的 73 个 id + 0.9 A 新增的 9 个。"""
     build_ui(SRC, tmp_path / "ui.html")
     text = (tmp_path / "ui.html").read_text("utf-8-sig")
-    ids = set(re.findall(r'\bid="([^"]+)"', text))
-    assert ids == set(json.loads(BASELINE_IDS.read_text("utf-8")))
+    found = re.findall(r'\bid="([^"]+)"', text)
+    ids = set(found)
+    baseline = set(json.loads(BASELINE_IDS.read_text("utf-8")))
+    missing = baseline - ids
+    assert not missing, f"既有 id 被删了：{sorted(missing)}"
+    dupes = sorted({i for i in found if found.count(i) > 1})
+    assert not dupes, f"id 重复了：{dupes}"
 
 
 def test_single_style_and_script(tmp_path):
