@@ -81,7 +81,9 @@ _trace("core_imported")
 from version import VERSION as APP_VERSION  # noqa: E402  单一版本来源（standalone/version.py）
 
 BASE = core.BASE          # 工作根与产物目录：可写性判定统一在 core，两种壳共用一份
-WORK = core.WORK
+WORK = core.WORK          # 产物目录（run 隔离后只放缓存与旧路径兼容）
+_SHA_CACHE: dict = {}     # IES 指纹缓存：(path, mtime_ns, size) → sha256
+
 # 业务根交给平台层：项目文件、任务记录都写到 BASE 下。用 setdefault 让外部显式
 # 设的 GUANGSHU_HOME 优先（比如把数据放到另一块盘）。必须在首次调命令之前设好。
 os.environ.setdefault("GUANGSHU_HOME", str(BASE))
@@ -228,6 +230,65 @@ def _run_artifact_file(run_id: str | None, name: str) -> Path:
     return WORK / name
 
 
+def _sha256_file_cached(path: Path) -> str | None:
+    """IES 指纹（带缓存）。同一文件按 (mtime, size) 只算一次哈希。
+
+    为什么必须缓存：26 件灯库每刷一次面板就把 26 个文件全哈希一遍，磁盘上没什么
+    但没必要。缓存键带 mtime/size，文件被换过就自动重算。
+    """
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    hit = _SHA_CACHE.get(key)
+    if hit:
+        return hit
+    h = hashlib.sha256()
+    try:
+        with path.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+    except OSError:
+        return None
+    digest = h.hexdigest()
+    if len(_SHA_CACHE) > 256:
+        _SHA_CACHE.clear()
+    _SHA_CACHE[key] = digest
+    return digest
+
+
+def _verify_ies_fingerprint(ies_path: str | Path, expected: str) -> dict:
+    """校验「用户选的那份 IES」与「现在要送进去的那份」是不是同一个文件。
+
+    这是身份链的闸门：不一致就**不送**，并说清两边各是什么。宁可不送，
+    也不静默把另一份灯送进 DIALux——那会让交付报告里的数字与用户选的灯脱钩。
+    """
+    p = Path(str(ies_path)).expanduser()
+    if not p.is_file():
+        return {"ok": False, "code": "ies_missing",
+                "message": f"IES 文件不存在：{p}"}
+    want = str(expected or "").strip().lower()
+    if not want:
+        return {"ok": False, "code": "fingerprint_missing",
+                "message": "没有要核对的指纹：先选灯，再按选中项校验",
+                "path": str(p)}
+    got = _sha256_file_cached(p)
+    if got is None:
+        return {"ok": False, "code": "ies_unreadable",
+                "message": f"IES 读不了：{p}", "path": str(p)}
+    if got != want:
+        return {"ok": False, "code": "fingerprint_mismatch",
+                "message": (f"文件被换过：记录里是 {want[:8]}…，现在这份是 {got[:8]}…。"
+                            "这不是用户当时选的那盏灯，不能送进 DIALux。"),
+                "path": str(p), "expected": want, "actual": got}
+    return {"ok": True, "path": str(p), "sha256": got}
+
+
+class _IdentityError(ValueError):
+    """身份链拒绝（指纹不一致/缺失）。单独成类，好让 HTTP 层给出可断言的 code。"""
+
+
 def _num_or_none(value) -> float | None:
     try:
         if value is None or value == "":
@@ -301,6 +362,10 @@ def _lamp_catalog(body: dict) -> dict:
             "ies_file": str(ies),
             "ies_path": ies_path,
             "ies_ok": ies_ok,
+            "ies_sha256": (_sha256_file_cached(Path(ies_path)) if ies_ok else None),
+            "source_url": str(item.get("source_url") or ""),
+            "fetched_at": str(item.get("fetched_at") or ""),
+            "source_note": str(item.get("source_note") or ""),
         })
 
     q = str(body.get("q") or "").strip().lower()
@@ -386,7 +451,10 @@ def _lamp_candidates(body: dict) -> dict:
         "items": [{"sku": r["sku"], "model": r["model"], "manufacturer": r["manufacturer"],
                    "kind": r["kind"], "power_w": r["power_w"], "flux_lm": r["flux_lm"],
                    "flux_source": r["flux_source"], "cct_k": r["cct_k"],
-                   "ies_path": r["ies_path"]} for r in chosen],
+                   "ies_path": r["ies_path"], "ies_sha256": r["ies_sha256"],
+                   "ies_file": r["ies_file"], "source_url": r["source_url"],
+                   "fetched_at": r["fetched_at"], "source_note": r["source_note"]}
+                  for r in chosen],
     }
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     return {"ok": True, "path": str(path), "count": len(chosen),
@@ -1076,7 +1144,11 @@ def _reserve_real(kind: str, body: dict, action: str) -> str:
 
 
 def _start_real_job(name: str, body: dict) -> str:
-    """校验 → 占住真机 → 起线程。同一时刻只允许一个真机动作。"""
+    """校验 → 占住真机 → 起线程。同一时刻只允许一个真机动作。
+
+    带 ``ies_sha256`` 的动作先过指纹闸：与现场文件不一致就**不起线程**。
+    这是身份链的落点——用户选的灯与送进 DIALux 的灯必须是同一份文件。
+    """
     spec = _REAL_ACTIONS.get(name)
     if spec is None:
         raise KeyError(f"未知真机动作：{name}")
@@ -1084,6 +1156,10 @@ def _start_real_job(name: str, body: dict) -> str:
     missing = [k for k in required if body.get(k) in (None, "", [])]
     if missing:
         raise ValueError("缺少参数：" + "、".join(missing))
+    if body.get("ies") and body.get("ies_sha256"):
+        check = _verify_ies_fingerprint(body["ies"], body["ies_sha256"])
+        if not check.get("ok"):
+            raise _IdentityError(check.get("message") or "IES 指纹校验没通过")
     run_id = _reserve_real(f"real:{name}", body, name)
     threading.Thread(target=_run_real_job, args=(run_id, command, dict(body)),
                      daemon=True, name=f"real-{name}-{run_id}").start()
@@ -1719,7 +1795,8 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def _delivery_note(manifest: dict | None, entries: list, missing: list, note: str) -> str:
+def _delivery_note(manifest: dict | None, entries: list, missing: list, note: str,
+                   lamps: dict | None = None) -> str:
     """方案说明.md：一页纸说清「这是什么、数从哪来、还缺什么」。"""
     d = (manifest or {}).get("details") or {}
     real = d.get("real_results") or {}
@@ -1749,6 +1826,24 @@ def _delivery_note(manifest: dict | None, entries: list, missing: list, note: st
             lines.append(f"| {k} | {v} | {src} |")
     else:
         lines.append("本次没有实算记录：报告里的数字来自 DIALux 导出的 PDF，见 `报告/`。")
+    # 灯具身份链：型号 + IES 哈希前 8 位。让收件人能拿同一份 IES 核对
+    # 「报告里的灯」是不是「他选的那盏」——这是本次交付的可核对之处。
+    lamp_items = [i for i in ((lamps or {}).get("items") or []) if isinstance(i, dict)]
+    if lamp_items:
+        lines += ["", "## 灯具身份（IES 指纹前 8 位）", "",
+                  "| 型号 | 厂商 | 功率 W | 光通量 lm | IES 指纹 | 来源 |",
+                  "|---|---|---:|---:|---|---|"]
+        for i in lamp_items:
+            fp = str(i.get("ies_sha256") or "")[:8] or "（无指纹）"
+            src = str(i.get("source_url") or "").strip() or "用户提供"
+            lines.append(f"| `{i.get('model') or i.get('sku') or '—'}` | "
+                         f"{i.get('manufacturer') or '—'} | "
+                         f"{i.get('power_w') if i.get('power_w') is not None else '—'} | "
+                         f"{round(i['flux_lm']) if i.get('flux_lm') else '—'} | "
+                         f"`{fp}` | {src} |")
+        lines.append("")
+        lines.append("> 指纹＝那份 IES 文件的 sha256 前 8 位。同一个型号换了文件，指纹就变，"
+                     "可据此判断报告里的灯是否仍是原选定件。")
     lines += ["", "## 包内容", ""]
     if entries:
         lines += ["| 路径 | 字节 | sha256 |", "|---|---|---|"]
@@ -1824,6 +1919,15 @@ def _build_delivery(run_id: str, evo: str | None, pdf: str | None, note: str = "
         if p.is_file():
             files.append((arc, p))
 
+    lamps = None
+    cand = _run_artifact_file(run_id, "lamp_candidates.json")
+    if cand.is_file():
+        files.append(("数据/灯具清单.json", cand))
+        try:
+            lamps = json.loads(cand.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            lamps = None
+
     if not ((manifest or {}).get("details") or {}).get("real_results"):
         missing.append({"what": "实算记录", "why": "这次运行没有落过真机结果",
                         "how": "先送进 DIALux 算一遍，再打包（包里的数字才有出处）"})
@@ -1835,7 +1939,7 @@ def _build_delivery(run_id: str, evo: str | None, pdf: str | None, note: str = "
     for arc, src in files:
         entries.append({"path": arc, "bytes": src.stat().st_size, "sha256": _sha256_file(src)})
 
-    note_md = _delivery_note(manifest, entries, missing, note)
+    note_md = _delivery_note(manifest, entries, missing, note, lamps)
     zip_path = root / f"光枢交付_{stamp}.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for arc, src in files:
@@ -2212,6 +2316,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/lamps":                    # 灯库清单（POST：筛选参数走 body）
                 return self._json(_lamp_catalog(b))
 
+            if self.path == "/api/lamps/verify":             # 身份闸：核对记录里那份 IES 还在不在、是不是同一份
+                return self._json(_verify_ies_fingerprint(
+                    b.get("ies_path") or b.get("ies") or "", b.get("ies_sha256") or ""))
+
             if self.path == "/api/lamps/select":             # 多选 → 候选清单（不是选灯快照）
                 return self._json(_lamp_candidates(b))
 
@@ -2309,6 +2417,9 @@ class Handler(BaseHTTPRequestHandler):
                     run_id = _start_real_job(name, b)
                 except KeyError as e:
                     return self._json(_fail("unknown_action", str(e).strip("'\"")), 404)
+                except _IdentityError as e:
+                    # 身份链拒绝：与「缺参数」不是一回事，单独给 code 便于脚本断言。
+                    return self._json(_fail("fingerprint_rejected", str(e)), 409)
                 except RuntimeError as e:
                     return self._json(_fail("busy", str(e)), 409)
                 except ValueError as e:

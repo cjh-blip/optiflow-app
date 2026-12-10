@@ -347,7 +347,7 @@ html[data-theme="dark"]{
 .lamp-list{max-height:210px;overflow:auto;border:1px solid var(--line);border-radius:8px;
   background:var(--surface)}
 .lamp-list .hint{padding:10px;margin:0}
-.lamp-row{display:grid;grid-template-columns:20px minmax(0,1.8fr) minmax(0,.9fr) 62px 76px 58px 72px;
+.lamp-row{display:grid;grid-template-columns:20px minmax(0,1.7fr) minmax(0,.85fr) 58px 72px 56px 62px 66px;
   gap:6px;align-items:center;padding:5px 8px;font-size:11.5px;
   border-bottom:1px solid var(--line);cursor:pointer}
 .lamp-row:last-child{border-bottom:0}
@@ -356,6 +356,8 @@ html[data-theme="dark"]{
 .lamp-sku{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lamp-mfr{color:var(--fg-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lamp-ies{font-size:10.5px;text-align:right;white-space:nowrap}
+.lamp-fp{font-size:10.5px;color:var(--fg-dim);font-variant-numeric:tabular-nums;
+  text-align:right;white-space:nowrap}
 .lamp-ies.ok{color:var(--ok)}
 .lamp-ies.bad{color:var(--error)}
 .lamp-actions{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap}

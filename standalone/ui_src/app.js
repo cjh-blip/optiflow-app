@@ -820,7 +820,10 @@ $('btn-ies').onclick = async () => {
     $('ies').focus();
     return hint($('act-hint'), '先填「灯型号 IES」：要导入 DIALux 的 .ies 文件路径', 'warn');
   }
-  await startJob('/real/import_luminaire', { ies }, '正在把型号导入 DIALux…');
+  const payload = { ies };
+  // 有指纹就带上：后端在起线程前比对，文件被换过直接拒，不会静默送错灯。
+  if (IES_FP.path === ies && IES_FP.sha256) payload.ies_sha256 = IES_FP.sha256;
+  await startJob('/real/import_luminaire', payload, '正在把型号导入 DIALux…');
 };
 
 $('btn-place').onclick = async () => {
@@ -1386,11 +1389,13 @@ function renderLamps(r) {
       const w = i.power_w == null ? '—' : i.power_w + ' W';
       const lm = i.flux_lm == null ? '—' : Math.round(i.flux_lm) + ' lm';
       const k = i.cct_k == null ? '—' : Math.round(i.cct_k) + ' K';
-      return `<label class="lamp-row" title="${esc(i.sku)} · ${esc(i.ies_file || '无 IES')}">
+      const fp = (i.ies_sha256 || '').slice(0, 8) || '—';
+      return `<label class="lamp-row" title="${esc(i.sku)} · ${esc(i.ies_file || '无 IES')}${i.ies_sha256 ? ' · ' + esc(i.ies_sha256) : ''}">
         <input type="checkbox" data-sku="${esc(i.sku)}"${on}>
         <span class="lamp-sku">${esc(i.model || i.sku)}</span>
         <span class="lamp-mfr">${esc(i.manufacturer || '—')}</span>
         <span>${w}</span><span>${lm}</span><span>${k}</span>
+        <span class="lamp-fp" title="IES sha256 前 8 位：换文件就会变">${fp}</span>
         <span class="lamp-ies ${i.ies_ok ? 'ok' : 'bad'}">${i.ies_ok ? 'IES 就绪' : '缺 IES'}</span>
       </label>`;
     }).join('');
@@ -1439,6 +1444,29 @@ $('lamp-list').addEventListener('change', (ev) => {
   if (ev.target.checked) LAMP.sel.add(sku); else LAMP.sel.delete(sku);
 });
 
+// 身份链：填入 .ies 时把该型号的指纹一并记住；导入时带上它，
+// 后端会在起线程前比对，不一致就不送（宁可不送，也不送错灯）。
+const IES_FP = { path: '', sha256: '' };
+
+$('lamp-verify').onclick = async () => {
+  const picked = [...LAMP.sel];
+  if (!picked.length) { $('lamp-hint').textContent = '先勾选一个型号再校验。'; return; }
+  $('lamp-hint').textContent = '校验中…';
+  let bad = [];
+  let okCount = 0;
+  for (const sku of picked) {
+    const row = LAMP.items.find((i) => i.sku === sku);
+    if (!row || !row.ies_path) { bad.push(sku + '（无 IES 路径）'); continue; }
+    let r;
+    try { r = await post('/lamps/verify', { ies_path: row.ies_path, ies_sha256: row.ies_sha256 }); }
+    catch (e) { bad.push(sku + '（' + String(e.message || e) + '）'); continue; }
+    if (r && r.ok) okCount += 1; else bad.push(sku + '：' + ((r && r.message) || '校验没通过'));
+  }
+  $('lamp-hint').textContent = bad.length
+    ? `校验未过（${bad.length}）：${bad.join('；')}`
+    : `指纹一致：${okCount} 个型号，送进 DIALux 的就是现在这份文件。`;
+};
+
 $('lamp-fill').onclick = () => {
   const picked = [...LAMP.sel];
   if (picked.length !== 1) {
@@ -1454,7 +1482,10 @@ $('lamp-fill').onclick = () => {
   }
   $('ies').value = row.ies_path || '';
   $('ies').dispatchEvent(new Event('input', { bubbles: true }));
-  $('lamp-hint').textContent = `已填入：${row.model || row.sku}`;
+  IES_FP.path = row.ies_path || '';
+  IES_FP.sha256 = row.ies_sha256 || '';
+  $('lamp-hint').textContent = `已填入：${row.model || row.sku}`
+    + (row.ies_sha256 ? `（指纹 ${String(row.ies_sha256).slice(0, 8)}，导入时会核对）` : '（该条目没有指纹，导入时无法核对）');
 };
 
 $('lamp-save').onclick = async () => {
