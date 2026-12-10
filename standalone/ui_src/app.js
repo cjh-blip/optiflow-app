@@ -351,6 +351,7 @@ $('run').onclick = async () => {
     if (!r.room) return hint($('act-hint'), '没做成：' + why(r), 'warn');
     noteStage(r);
     if (r.ir_path) LAST_IR = r.ir_path;
+    if (r.run_id) LAST_RUN = r.run_id;
     renderSummary(r);
     const bad = (r.checks || []).filter((c) => !c.pass);
     hint($('act-hint'), bad.length
@@ -368,6 +369,7 @@ $('all').onclick = async () => {
     if (!r.summary) return hint($('act-hint'), '没做成：' + why(r), 'warn');
     noteStage(r);
     if (r.evidence && r.evidence.artifacts && r.evidence.artifacts.ir) LAST_IR = r.evidence.artifacts.ir;
+    if (r.run_id) LAST_RUN = r.run_id;
     renderSummary(r.summary);
     if (r.overlay?.path) { $('overlay-box').innerHTML = await (await fetch(fileUrl(r.overlay.path))).text();  }
     out(r.inputs?.stf
@@ -391,7 +393,7 @@ $('ov-make').onclick = () => $('overlay').click();
 $('inputs').onclick = async () => {
   hint($('act-hint'), '生成中…');
   // 带 run_id：STF 落到这次运行里，才会读这次运行的落灯方案（灯名=型号名）。
-  const r = await post('/inputs', { ...body(), run_id: RUN.job || null });
+  const r = await post('/inputs', { ...body(), run_id: LAST_RUN || RUN.job || null });
   if (!r.ok) return hint($('act-hint'), '没做成：' + why(r), 'warn');
   noteStage(r);
   out(`DIALux 房间文件（STF）：${r.stf} ｜ 家具模型 ${r.models} 件 ｜ 家具落位表：${r.placement || '—'}`);
@@ -1512,6 +1514,9 @@ $('lamp-save').onclick = async () => {
 // 规则（与后端同一套）：同房间 + 去序号符号 + 类型 为一组；
 // 一组只对一个型号才自动配，对上多个或对不上就**问你**，不替你选。
 let LAST_IR = '';
+// 解析这一次运行的 id：方案（lamp_plan.json）与 STF 必须落进同一个 run，
+// 否则「STF 按型号命名」读不到刚生成的方案。RUN.job 是运行区当前 job，不是同一件事。
+let LAST_RUN = '';
 
 function renderPlan(r, assignments) {
   const box = $('lamp-plan');
@@ -1548,7 +1553,8 @@ async function mapLamps(assignments) {
   if (!picked.length) { $('lamp-hint').textContent = '先勾选型号，再生成落灯方案。'; return; }
   $('lamp-hint').textContent = '配型号中…';
   const payload = { skus: picked };
-  if (RUN.job) payload.run_id = RUN.job;   // 方案落这次运行的 artifacts/，不落共享 work/
+  const rid = LAST_RUN || RUN.job;
+  if (rid) payload.run_id = rid;   // 方案落这次运行的 artifacts/，不落共享 work/
   if (LAST_IR) payload.ir_path = LAST_IR;
   if (assignments && Object.keys(assignments).length) payload.assignments = assignments;
   let r;
@@ -1577,7 +1583,8 @@ $('lamp-batch').onclick = async () => {
     '开始换型');
   if (!ok) return;
   const payload = {};
-  if (RUN.job) payload.run_id = RUN.job;
+  const rid = LAST_RUN || RUN.job;
+  if (rid) payload.run_id = rid;
   await startJob('/real/replace_from_plan', payload,
                  '正在按型号批量换配光（动作数 = 型号数）…');
 };

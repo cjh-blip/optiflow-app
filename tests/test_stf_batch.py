@@ -312,3 +312,17 @@ def test_plan_job_pins_paths_before_reserving(monkeypatch, tmp_path: Path) -> No
     assert app._start_plan_job({"run_id": "old"}) == "rid-new"
     assert seen["body"]["plan_path"] == str(plan)
     assert seen["body"]["evo"].endswith("room.evo")
+
+
+def test_ui_keeps_parse_run_id_for_plan_and_inputs() -> None:
+    """解析后的 run_id 必须单独记住：RUN.job 是运行区 job，不是解析那次运行。
+
+    否则 lamp_plan.json 落 A run、STF 落 work/ 或 B run，按型号换型读不到方案。
+    """
+    src = (STANDALONE / "ui_src" / "app.js").read_text(encoding="utf-8")
+    assert "let LAST_RUN" in src
+    assert "if (r.run_id) LAST_RUN = r.run_id" in src       # 解析与一条龙两处
+    assert src.count("if (r.run_id) LAST_RUN = r.run_id") >= 2
+    assert "run_id: LAST_RUN || RUN.job || null" in src     # 生成输入
+    assert "const rid = LAST_RUN || RUN.job" in src         # 方案与批量换型
+
