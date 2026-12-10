@@ -595,10 +595,10 @@ def _drawing_groups(ir: dict) -> list[dict]:
     ``CIRCLE-r7.6-8`` 是同一组。不归并就会得出「28 组各 1 盏」，
     与 DIALux 里 28 个原型那个坑是同一个形状。
     """
-    import re as _re
-
     def base(sym: str) -> str:
-        return _re.sub(r"-\d+$", "", str(sym or "")).strip() or "（无符号）"
+        # 「去序号」的规则只此一份（core.lum_symbol_base）：STF 灯名与落灯分组
+        # 用的是同一条规则，两边各写一遍迟早会漂开。
+        return core.lum_symbol_base(sym) or "（无符号）"
 
     out: dict[tuple, dict] = {}
     for st in ir.get("storeys") or []:
@@ -988,6 +988,141 @@ def _project_evo(run_id: str) -> str | None:
     return ((details.get("project") or {}).get("evo")) or None
 
 
+def _evo_counts(evo: str | None) -> dict | None:
+    """离线读 .evo 数原型：`Element` / `Prototype` 两个数不用 DIALux 也能拿。
+
+    判定口径（2026-12-08 实测，见技能 guangshu-runtime-audit §5）：
+      28 Element /  2 Prototype → 批量换型，正确终态；
+      28 Element / 28 Prototype → 灯名还是逐盏唯一，批量能力不存在。
+    读不到就返回 None，不猜一个数糊过去。
+    """
+    import collections
+    import re
+    import zipfile
+
+    if not evo:
+        return None
+    path = Path(evo).expanduser()
+    if not path.is_file():
+        return None
+    try:
+        with zipfile.ZipFile(path) as z:
+            raw = z.read("Project/ProjectData/ProjectData.dat")
+    except (KeyError, OSError, zipfile.BadZipFile):
+        return None
+    types = collections.Counter(
+        re.findall(r"=\s*([A-Za-z_]+)\s*\(", raw.decode("utf-8-sig", "replace")))
+    return {"elements": int(types.get("LuminaireElement", 0)),
+            "prototypes": int(types.get("LuminairePrototype", 0))}
+
+
+def _plan_models(plan: dict) -> list[str]:
+    """方案里要用的型号（去重，保持方案里的顺序）。"""
+    out: list[str] = []
+    for g in plan.get("groups") or []:
+        model = str(g.get("model") or g.get("sku") or "").strip()
+        if model and model not in out:
+            out.append(model)
+    return out
+
+
+def _replace_from_plan(run_id: str | None, evo: str | None = None,
+                       ensure_import: bool = True) -> dict:
+    """把「落灯方案」变成 DIALux 里的批量换型：一次型号一次调用。
+
+    为什么不去点画布：STF 导入时灯位已经按补灯图的坐标就位（占位符，2026-10-05
+    真机复验 36/36）。缺的只是配光——按型号「更换该类型的所有灯具」即可，
+    动作数 = 型号数（本例 2），不是灯数（28），且位置不动。
+
+    前置（缺一不可，缺了就明说，不猜）：
+      1. `lamp_plan.json`：型号 ↔ 灯位组 ↔ 盏数；
+      2. `stf_luminaires.json` 的灯名 == 型号名：否则 DIALux 里的原型名对不上，
+         换型会找不到源类型（那时要重跑「生成 DIALux 输入」）。
+    """
+    plan_path = _run_artifact_file(run_id, "lamp_plan.json")
+    if not plan_path.is_file():
+        raise ValueError("还没有落灯方案（lamp_plan.json）：先勾型号、点「生成落灯方案」")
+    try:
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ValueError(f"落灯方案读不了：{e}") from e
+    models = _plan_models(plan)
+    if not models:
+        raise ValueError("落灯方案里没有型号：`groups[].model` 全空")
+
+    trace_path = _run_artifact_file(run_id, "stf_luminaires.json")
+    try:
+        trace = json.loads(trace_path.read_text(encoding="utf-8")) if trace_path.is_file() else {}
+    except (OSError, ValueError):
+        trace = {}
+    lamps = [t for t in (trace.get("lamps") or []) if t.get("model")]
+    if not lamps:
+        raise ValueError(
+            "STF 还是按图纸符号命名的（stf_luminaires.json 里没有型号）："
+            "先在「灯具选择」生成落灯方案，再重跑「生成 DIALux 输入」，让 STF 带上型号名")
+
+    by_model: dict[str, list[dict]] = {}
+    for t in lamps:
+        by_model.setdefault(str(t["model"]), []).append(t)
+    plan_count = {m: sum(int(g.get("count") or 0) for g in plan.get("groups") or []
+                         if str(g.get("model") or g.get("sku") or "").strip() == m)
+                  for m in models}
+    drift = {m: {"plan": plan_count.get(m, 0), "stf": len(by_model.get(m) or [])}
+             for m in models if plan_count.get(m, 0) != len(by_model.get(m) or [])}
+    if drift:
+        raise ValueError(
+            f"落灯方案与 STF 灯位对不上：{drift}。图纸改过就重跑「生成 DIALux 输入」再换型")
+
+    evo = str(evo or "").strip() or (_project_evo(run_id) if run_id else None)
+    counts = _evo_counts(evo)
+    imported = False
+    if ensure_import:
+        if counts is None:
+            raise ValueError("没找到这次运行的 .evo：先点「启动 DIALux」并把工程打开")
+        if counts["elements"] == 0:
+            # 工程还是空的：先让 STF 把补灯图的坐标带进去（灯以占位符就位，
+            # 位置/朝向与 STF 逐位一致），再按型号换配光。顺序反了就没有源原型可换。
+            stf = _run_artifact_file(run_id, "room.stf")
+            if not stf.is_file():
+                raise ValueError("还没有 STF：先点「生成 DIALux 输入」")
+            _registry_call("dialux.real.import_stf", {"stf": str(stf)})
+            imported = True
+            counts = _evo_counts(evo)
+
+    calls: list[dict] = []
+    for model in models:
+        group = next(g for g in plan.get("groups") or []
+                     if str(g.get("model") or g.get("sku") or "").strip() == model)
+        ies = str(group.get("ies_path") or "")
+        want = str(group.get("ies_sha256") or "")
+        if want:
+            check = _verify_ies_fingerprint(ies, want)
+            if not check.get("ok"):
+                # 身份链：型号文件被换过就不换型（否则报告里的灯与选的对不上）。
+                raise _IdentityError(check.get("message") or "IES 指纹校验没通过")
+        name = core.lum_name_for({"model": model})
+        rec = _registry_call("dialux.real.replace_luminaires", {
+            "ies": ies, "source_prototype": name,
+            "prototype_name": model, "scope": "all"})
+        steps = (rec.get("data") or {}).get("steps") if isinstance(rec.get("data"), dict) else rec.get("steps")
+        calls.append({"model": model, "source_prototype": name, "ies": ies,
+                      "count": len(by_model.get(model) or []), "steps": steps,
+                      "ok": bool(rec.get("ok", True))})
+
+    expected = {"elements": int(plan.get("total_count") or sum(plan_count.values())),
+                "prototypes": len(models)}
+    verdict = "未验"
+    if counts:
+        verdict = ("批量换型（正确终态）"
+                   if counts["prototypes"] == expected["prototypes"] and
+                   counts["elements"] == expected["elements"]
+                   else "与方案对不上：看 elements/prototypes 两个数")
+    return {"ok": all(c["ok"] for c in calls), "models": len(models),
+            "calls": calls, "imported_stf": imported,
+            "expected": expected, "evo_counts": counts, "verdict": verdict,
+            "note": "位置来自 STF（补灯图坐标）；这里只换配光，不动几何。"}
+
+
 def _placements_requested(params: dict) -> int | None:
     """这次请求了几盏——调用方手里的事实，回执丢了也还在。"""
     rows = params.get("placements")
@@ -1310,6 +1445,13 @@ def _start_real_job(name: str, body: dict) -> str:
     if spec is None:
         raise KeyError(f"未知真机动作：{name}")
     command, required = spec
+    if name == "import_stf" and not body.get("stf"):
+        # 不让人去手抄 STF 路径：这次运行自己生成的 room.stf 就是默认值。
+        rid = str(body.get("run_id") or "").strip() or None
+        p = _run_artifact_file(rid, "room.stf")
+        if not p.is_file():
+            raise ValueError("还没有 STF：先点「生成 DIALux 输入」")
+        body["stf"] = str(p)
     missing = [k for k in required if body.get(k) in (None, "", [])]
     if missing:
         raise ValueError("缺少参数：" + "、".join(missing))
@@ -1317,6 +1459,14 @@ def _start_real_job(name: str, body: dict) -> str:
         check = _verify_ies_fingerprint(body["ies"], body["ies_sha256"])
         if not check.get("ok"):
             raise _IdentityError(check.get("message") or "IES 指纹校验没通过")
+    if name == "place_luminaires":
+        # 堵死自动布灯：同一份图纸已经有落灯方案时，DIALux 的「按空间排布」会
+        # 把补灯图给的坐标丢掉——快，但是错的。落灯只走「STF 带坐标 + 按型号换配光」。
+        rid = str(body.get("run_id") or "").strip() or None
+        if _run_artifact_file(rid, "lamp_plan.json").is_file():
+            raise ValueError(
+                "这张图有落灯方案：自动布灯会把补灯图给的坐标覆盖掉。"
+                "改点「按方案换型」（/api/real/replace_from_plan）——位置来自 STF，只换配光")
     run_id = _reserve_real(f"real:{name}", body, name)
     threading.Thread(target=_run_real_job, args=(run_id, command, dict(body)),
                      daemon=True, name=f"real-{name}-{run_id}").start()
@@ -1334,6 +1484,59 @@ def _start_readout_job(body: dict) -> str:
     run_id = _reserve_real("real:readout", body, "readout")
     threading.Thread(target=_run_readout_job, args=(run_id, str(out)),
                      daemon=True, name=f"readout-{run_id}").start()
+    return run_id
+
+
+def _run_plan_job(run_id: str) -> None:
+    """按方案换型：复合动作（一次型号一次 replace），与 readout 同一种 job 形状。
+
+    为什么不进 `_REAL_ACTIONS`：那张表里的每一项都对应**平台的一条命令**
+    （`test_every_http_real_action_is_registered` 钉着）。这里是壳的编排，
+    底下只走既有的 `dialux.real.replace_luminaires`，所以和 readout 一样
+    单开一个入口，不假装平台多了一条命令。
+    """
+    global _REAL_ACTIVE
+    import app_real
+
+    job = _REAL_JOBS[run_id]
+    app_real.set_step_sink(lambda ev: _append_step(job, ev))
+    try:
+        _begin_activity(run_id, "replace_from_plan")
+        receipt = _replace_from_plan(run_id)
+        _job_done(job, receipt)
+        counts = receipt.get("evo_counts") or {}
+        detail = (f"{receipt.get('models')} 个型号换型；"
+                  f"原型 {counts.get('prototypes', '?')} / 灯 {counts.get('elements', '?')}；"
+                  f"{receipt.get('verdict')}")
+        try:
+            _note_action(
+                run_id, stage="inputs_ready",
+                details={"real": {"action": "replace_from_plan",
+                                  "ok": bool(receipt.get("ok"))},
+                         # 验收证据：型号数、每次调用的源原型、.evo 里的两数
+                         "replace": receipt, "placement": {"mode": "batch_by_model"}},
+                receipt={"action": "replace_from_plan", "ok": bool(receipt.get("ok")),
+                         "detail": detail})
+        except Exception as exc:  # noqa: BLE001 - 换型已成功，清单失败不能反手判死
+            print(f"[replace] manifest update failed: {exc}", flush=True)
+    except Exception as exc:  # noqa: BLE001
+        _job_failed(run_id, job, exc, "replace_from_plan")
+    finally:
+        _end_activity(run_id, "换型收尾")
+        app_real.set_step_sink(None)
+        with _REAL_LOCK:
+            if _REAL_ACTIVE == run_id:
+                _REAL_ACTIVE = None
+
+
+def _start_plan_job(body: dict) -> str:
+    """按方案换型：先确认方案在（不在就 400，不占真机），再起线程。"""
+    rid = str(body.get("run_id") or "").strip() or None
+    if not _run_artifact_file(rid, "lamp_plan.json").is_file():
+        raise ValueError("还没有落灯方案：先勾型号、点「生成落灯方案」")
+    run_id = _reserve_real("real:replace_from_plan", body, "replace_from_plan")
+    threading.Thread(target=_run_plan_job, args=(run_id,),
+                     daemon=True, name=f"replace-plan-{run_id}").start()
     return run_id
 
 
@@ -1434,6 +1637,10 @@ def _run_group_action(aid: str, body: dict) -> dict:
         return _registry_call("dialux.real.import_luminaire", {"ies": ies})
 
     if aid == "place":
+        if _run_artifact_file(rid, "lamp_plan.json").is_file():
+            # 有落灯方案：位置全部来自 STF（补灯图坐标），这一步只按型号换配光。
+            # 不再逐盏点画布（613 s / 1-8 成功），也不走自动布灯（会丢坐标）。
+            return _replace_from_plan(rid, evo=evo or None)
         ir = json.loads(_run_artifact_file(rid, "ir.json").read_text(encoding="utf-8"))
         lum = [one for st in (ir.get("storeys") or []) for sp in (st.get("spaces") or [])
                for one in (sp.get("luminaires") or [])]
@@ -2564,6 +2771,16 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(_fail("busy", str(e)), 409)
                 except ValueError as e:
                     return self._json(_fail("missing_param", str(e)), 400)
+                return self._json({"ok": True, "run_id": run_id, "job_id": run_id,
+                                   "status": "running"})
+
+            if self.path == "/api/real/replace_from_plan":   # 按方案换型：一次型号一次
+                try:
+                    run_id = _start_plan_job(b)
+                except RuntimeError as e:
+                    return self._json(_fail("busy", str(e)), 409)
+                except ValueError as e:
+                    return self._json(_fail("missing_plan", str(e)), 400)
                 return self._json({"ok": True, "run_id": run_id, "job_id": run_id,
                                    "status": "running"})
 

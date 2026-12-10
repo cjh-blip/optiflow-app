@@ -805,6 +805,42 @@ def _f3(v) -> str:
     return f"{round(float(v), 3):g}"
 
 
+def _f_lum(v) -> str:
+    """灯位坐标保留 0.1 mm：落灯的判据是「与图纸逐位一致」（<1 mm），
+    房间顶点那套 3 位（mm）够用，灯位不再复用它的精度。"""
+    text = f"{round(float(v), 4):.4f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+#: 图纸符号末尾的逐盏序号：``CIRCLE-r7.6-7`` 与 ``-8`` 是同一类灯。
+_LUM_SEQ_SUFFIX = re.compile(r"-\d+$")
+#: STF 的 ``LumN=名字`` 是纯文本键，冒号/空格/括号在 DIALux 侧会被吃掉或截断。
+_LUM_NAME_BAD = re.compile(r"[^0-9A-Za-z._\-\u4e00-\u9fff]+")
+
+
+def lum_symbol_base(symbol) -> str:
+    """去掉图纸符号末尾的序号。**分组规则只此一份**（app 的落灯方案也调它）。"""
+    return _LUM_SEQ_SUFFIX.sub("", str(symbol or "")).strip()
+
+
+def lum_name_for(lum: dict, index: int = 1) -> str:
+    """STF 灯名只表达「型号」，不表达「第几盏」。
+
+    DIALux 按 ``LumN=`` 的**名字**归并灯具原型：逐盏唯一的名字导入后是
+    「28 盏 / 28 原型」，「更换该类型的所有灯具」一次只换 1 盏——批量能力
+    在源头就不成立。同型号共用同一个名字后，原型数 == 型号数，一次换型收工。
+    原符号与逐盏坐标另存 ``stf_luminaires.json``（回溯键），不靠名字找回来。
+    """
+    raw = str(lum.get("model") or "").strip()
+    if not raw:
+        raw = lum_symbol_base(lum.get("symbol"))
+    if not raw:
+        raw = (f"RECT-{RECT_W_MM:.1f}x{RECT_H_MM:.1f}" if lum.get("kind") == "linear"
+               else f"CIRCLE-r{CIRCLE_R_CM}")
+    token = _LUM_NAME_BAD.sub("_", raw).strip("_")
+    return (token or f"Lum{index}")[:48]
+
+
 def build_stf(room_name, polygon, ceil_h, lamps, project_name="optiflow_plan", date_str=None) -> str:
     import datetime
     L = ["[VERSION]", "STFF=1.0", "Progname=optiflow-core", "Progvers=0.1", "",
@@ -816,21 +852,24 @@ def build_stf(room_name, polygon, ceil_h, lamps, project_name="optiflow_plan", d
     for i, p in enumerate(polygon):
         L.append(f"Point{i+1}={_f3(p[0])} {_f3(p[1])} 0")
     for i, r in enumerate(lamps):
-        linear = r.get("kind") == "linear"
-        shape = (f"RECT-{RECT_W_MM:.1f}x{RECT_H_MM:.1f}-{i}" if linear else f"CIRCLE-r{CIRCLE_R_CM}-{i}")
-        L += [f"Lum{i+1}={shape}",
-              f"Lum{i+1}.Pos={_f3(r['x'])} {_f3(r['y'])} {_f3(r.get('z') or ceil_h)}",
+        lines_name = lum_name_for(r, i + 1)
+        L += [f"Lum{i+1}={lines_name}",
+              f"Lum{i+1}.Pos={_f_lum(r['x'])} {_f_lum(r['y'])} {_f_lum(r.get('z') or ceil_h)}",
               f"Lum{i+1}.Rot=0 0 0"]
     L += ["NrStruct=0", f"NrLums={len(lamps)}", "NrFurns=0"]
     return "\n".join(L) + "\n"
 
 
-def build_stf_rooms(rooms, project_name="optiflow_plan", date_str=None) -> str:
+def build_stf_rooms(rooms, project_name="optiflow_plan", date_str=None, trace=None) -> str:
     """多房间 STF：`NrRooms` 按实际房间数写，每房一段 `[ROOM.Rn]`。
 
     rooms: `[{name, polygon(米制点), ceil_h, lamps}]`。调用方负责先排除家具伪空间。
     2026-10-29 修正：之前 make_inputs 只取主房（room_of），半圆两室一厅的第二个房间
     根本没进 DIALux（实测 room.stf 里 NrRooms=1）。STF 格式本身支持多房，是生成端丢了。
+
+    ``trace``：给了就往里追加「一盏灯一行」的回溯表（名字 / 原符号 / 型号 / 坐标）。
+    灯名从此只表达型号，名字不再是逐盏唯一的；要找回某一盏对应的 DXF 符号，
+    读这份表，别去猜名字里的序号。
     """
     import datetime
 
@@ -852,35 +891,114 @@ def build_stf_rooms(rooms, project_name="optiflow_plan", date_str=None) -> str:
               f"Height={_f3(ceil_h)}", f"NrPoints={len(poly)}"]
         L += [f"Point{i + 1}={_f3(p[0])} {_f3(p[1])} 0" for i, p in enumerate(poly)]
         for i, r in enumerate(lamps):
-            linear = r.get("kind") == "linear"
-            shape = (f"RECT-{RECT_W_MM:.1f}x{RECT_H_MM:.1f}-{i}" if linear
-                     else f"CIRCLE-r{CIRCLE_R_CM}-{i}")
-            L += [f"Lum{i + 1}={shape}",
-                  f"Lum{i + 1}.Pos={_f3(r['x'])} {_f3(r['y'])} {_f3(r.get('z') or ceil_h)}",
+            lum_name = lum_name_for(r, i + 1)
+            z = r.get("z") or ceil_h
+            L += [f"Lum{i + 1}={lum_name}",
+                  f"Lum{i + 1}.Pos={_f_lum(r['x'])} {_f_lum(r['y'])} {_f_lum(z)}",
                   f"Lum{i + 1}.Rot=0 0 0"]
+            if trace is not None:
+                trace.append({"room": str(name), "index": i + 1, "name": lum_name,
+                              "symbol": str(r.get("symbol") or ""),
+                              "kind": str(r.get("kind") or ""),
+                              "model": str(r.get("model") or ""),
+                              "x": float(r["x"]), "y": float(r["y"]), "z": float(z)})
         L += ["NrStruct=0", f"NrLums={len(lamps)}", "NrFurns=0", ""]
     return "\n".join(L)
+
+
+def _lamp_plan_models_from(plan: dict) -> dict:
+    """方案（已解析的 dict）→ ``{(空间 id 或名, 去序号符号, 类型): 型号}``。
+
+    方案里的 `symbol` **已经是去序号后的组名**（`_drawing_groups` 的产物），
+    这里不能再套一次 `lum_symbol_base`：``RECT-1555`` 会被当成「第 1555 盏」
+    削成 ``RECT``，于是线性灯永远配不上型号（2026-12-10 单测抓到的真 bug）。
+    """
+    out: dict = {}
+    for g in plan.get("groups") or []:
+        model = str(g.get("model") or g.get("sku") or "").strip()
+        space = str(g.get("space") or "").strip()
+        if not model or not space:
+            continue
+        out[(space, str(g.get("symbol") or "").strip(),
+             str(g.get("kind") or "").lower())] = model
+    return out
+
+
+def _lamp_plan_models(out_dir: Path) -> dict:
+    """落灯方案 → ``{(空间 id 或名, 去序号符号, 类型): 型号}``。
+
+    方案缺失（还没选灯）时返回空表——STF 仍按「图纸符号去序号」归并，
+    原型数会等于符号种类数，而不是灯数；不会退回逐盏唯一名字。
+    """
+    path = Path(out_dir) / "lamp_plan.json"
+    if not path.is_file():
+        return {}
+    try:
+        plan = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return _lamp_plan_models_from(plan)
+
+
+def _lamp_model_of(lum: dict, space: dict, plan_models: dict) -> str:
+    """一盏灯配哪个型号：方案里按「空间 + 去序号符号 + 类型」查。
+
+    查不到就留空——空型号的灯仍按图纸符号命名，不编一个型号出来。
+    """
+    base = lum_symbol_base(lum.get("symbol"))
+    kind = str(lum.get("kind") or "").lower()
+    return (plan_models.get((str(space.get("id") or ""), base, kind))
+            or plan_models.get((str(space.get("name") or ""), base, kind))
+            or "")
+
+
+def stf_rooms_from_ir(ir: dict, plan_models: dict | None = None) -> list[dict]:
+    """IR → build_stf_rooms 的入参（全量房间，排除家具伪空间）。
+
+    单独抽出来是为了能不起子进程就把「灯名」验一遍：家具模型那两步是
+    subprocess，测试里不跑它们，但 STF 语义必须能单测。
+    """
+    plan_models = plan_models or {}
+    # 全量房间（排除家具伪空间）：STF 要装下所有房间，不只主房
+    rooms_raw = [s for s in (ir.get("storeys") or [{}])[0].get("spaces") or []
+                 if not _is_furniture_space(s) and len(s.get("polygon") or []) >= 3]
+    if not rooms_raw:
+        rooms_raw = [room_of(ir) or {}]
+    return [{"name": s.get("name"),
+             "polygon": [(p[0], p[1]) for p in s.get("polygon") or []],
+             "ceil_h": (s.get("luminaires") or [{}])[0].get("z") or DEFAULT_CEIL_H,
+             "lamps": [{"kind": lum.get("kind"), "x": lum.get("x"), "y": lum.get("y"),
+                        "z": lum.get("z"), "symbol": lum.get("symbol"),
+                        "model": _lamp_model_of(lum, s, plan_models)}
+                       for lum in s.get("luminaires") or []]}
+            for s in rooms_raw]
 
 
 def make_inputs(ir_path: str, out_dir: Path) -> dict:
     """出 STF + 家具模型 + 合并网格 + 落位计划（复用已验证的两个生成器）"""
     out_dir.mkdir(parents=True, exist_ok=True)
     ir = json.loads(Path(ir_path).read_text(encoding="utf-8"))
-    # 全量房间（排除家具伪空间）：STF 要装下所有房间，不只主房
-    rooms_raw = [s for s in (ir.get("storeys") or [{}])[0].get("spaces") or []
-                 if not _is_furniture_space(s) and len(s.get("polygon") or []) >= 3]
-    if not rooms_raw:
-        rooms_raw = [room_of(ir) or {}]
-    stf = build_stf_rooms([
-        {"name": s.get("name"),
-         "polygon": [(p[0], p[1]) for p in s.get("polygon") or []],
-         "ceil_h": (s.get("luminaires") or [{}])[0].get("z") or DEFAULT_CEIL_H,
-         "lamps": [{"kind": lum.get("kind"), "x": lum.get("x"), "y": lum.get("y"),
-                    "z": lum.get("z")} for lum in s.get("luminaires") or []]}
-        for s in rooms_raw
-    ])
+    plan_models = _lamp_plan_models(out_dir)
+
+    trace: list[dict] = []
+    stf = build_stf_rooms(stf_rooms_from_ir(ir, plan_models), trace=trace)
     stf_path = out_dir / "room.stf"
     stf_path.write_text(stf, encoding="utf-8")
+
+    # 回溯表：灯名只表达型号，名字不再是逐盏唯一的。原符号 ↔ 坐标 ↔ 型号
+    # 必须落一份，否则改名就等于失去「按名字对回原 DXF 符号」的能力。
+    names = sorted({t["name"] for t in trace})
+    trace_path = stf_path.with_name("stf_luminaires.json")
+    trace_path.write_text(json.dumps({
+        "kind": "stf_luminaires",
+        "note": ("灯名只表达型号（同型号共用同名，DIALux 才会归并成一个原型）；"
+                 "这一页是「名字 ↔ 原 DXF 符号 ↔ 坐标」的回溯表。"),
+        "stf": stf_path.name,
+        "names": names,
+        "models": sorted({t["model"] for t in trace if t["model"]}),
+        "model_missing": sum(1 for t in trace if not t["model"]),
+        "lamps": trace,
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
 
     furn_dir = out_dir / "furniture"
     furn_dir.mkdir(parents=True, exist_ok=True)
@@ -891,6 +1009,10 @@ def make_inputs(ir_path: str, out_dir: Path) -> dict:
     if mp.exists():
         manifest = json.loads(mp.read_text(encoding="utf-8"))
     return {"ok": r1["code"] == 0 and r2["code"] == 0, "stf": str(stf_path),
+            # 原型数 = STF 里不同灯名的个数。等于型号数才是能批量换型的形状；
+            # 等于灯数就是退化成逐盏唯一了（D1 的判据，见 stf_luminaires.json）。
+            "prototypes": len(names), "lamp_names": names,
+            "stf_trace": str(trace_path),
             "models": len(manifest.get("items", [])) if manifest else 0,
             "furniture_dir": str(furn_dir), "placement": str(mp) if mp.exists() else None,
             "error": (r1["err"] or r2["err"]).strip()[-300:] if (r1["code"] or r2["code"]) else None}

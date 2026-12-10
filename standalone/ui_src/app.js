@@ -390,7 +390,8 @@ $('overlay').onclick = async () => {
 $('ov-make').onclick = () => $('overlay').click();
 $('inputs').onclick = async () => {
   hint($('act-hint'), '生成中…');
-  const r = await post('/inputs', body());
+  // 带 run_id：STF 落到这次运行里，才会读这次运行的落灯方案（灯名=型号名）。
+  const r = await post('/inputs', { ...body(), run_id: RUN.job || null });
   if (!r.ok) return hint($('act-hint'), '没做成：' + why(r), 'warn');
   noteStage(r);
   out(`DIALux 房间文件（STF）：${r.stf} ｜ 家具模型 ${r.models} 件 ｜ 家具落位表：${r.placement || '—'}`);
@@ -441,6 +442,7 @@ $('report').onclick = async () => {
 const REAL_LABEL = { import_luminaire: '导入型号', place_luminaire_at: '按坐标落灯',
                      import_stf: '导入 STF', place_furniture: '落家具',
                      place_luminaires: '阵列落灯', replace_luminaires: '换型号',
+                     replace_from_plan: '按方案换型',
                      ugr: '算眩光', export_report: '导出报告' };
 const TERMINAL = ['done', 'failed', 'cancelled', 'interrupted'];
 // cancelled 只代表「请求已受理」。后端粒度是「步」：线程还在跑最后一步时 status 已经是 cancelled，
@@ -1546,13 +1548,15 @@ async function mapLamps(assignments) {
   if (!picked.length) { $('lamp-hint').textContent = '先勾选型号，再生成落灯方案。'; return; }
   $('lamp-hint').textContent = '配型号中…';
   const payload = { skus: picked };
+  if (RUN.job) payload.run_id = RUN.job;   // 方案落这次运行的 artifacts/，不落共享 work/
   if (LAST_IR) payload.ir_path = LAST_IR;
   if (assignments && Object.keys(assignments).length) payload.assignments = assignments;
   let r;
   try { r = await post('/lamps/map', payload); }
   catch (e) { $('lamp-hint').textContent = String(e.message || e); return; }
   if (r && r.status === 'ok') {
-    $('lamp-hint').textContent = `方案已生成：${r.total_count} 盏，型号与盏数都来自图纸。`;
+    $('lamp-hint').textContent = `方案已生成：${r.total_count} 盏，型号与盏数都来自图纸。`
+      + `下一步：重跑「生成 DIALux 输入」（让 STF 带上型号名），导入 STF 后点「按型号批量换型」。`;
   } else if (r && r.status === 'ask') {
     $('lamp-hint').textContent = r.message || '有几组需要你定型号。';
   } else {
@@ -1562,3 +1566,18 @@ async function mapLamps(assignments) {
 }
 
 $('lamp-map').onclick = () => mapLamps(null);
+
+// ── 按方案换型：位置来自补灯图，动作数 = 型号数 ────────────────────
+// STF 导入时灯位已按补灯图坐标就位（占位符），缺的只是配光。
+// 所以这里不点画布、不自动布灯：一次型号一次「更换该类型的所有灯具」。
+$('lamp-batch').onclick = async () => {
+  const ok = await askConfirm('按方案换型',
+    '工程里已有 STF 导入的灯位时，按型号「更换该类型的所有灯具」；'
+    + '工程里还没有灯时会先导入 STF。确认当前工程就是这次运行的那个。',
+    '开始换型');
+  if (!ok) return;
+  const payload = {};
+  if (RUN.job) payload.run_id = RUN.job;
+  await startJob('/real/replace_from_plan', payload,
+                 '正在按型号批量换配光（动作数 = 型号数）…');
+};
