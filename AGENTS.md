@@ -63,7 +63,7 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 - **路径输入的完整体验（2026-12-08）**：每个路径框 = 原生选择器 + 壳侧拖放。选择器走 `/api/pick?kind=<dxf|dxf_lum|pdf|ies|evo>`，后端起子进程经 `--tool tools/pick_file.py` 弹 tkinter 对话框（对话框必须独立进程：HTTP handler 是工作线程，线程里建 Tk 有坑）；`GS_PICK_FAKE` 供自动化测试。拖放必须在 Rust 壳接：WebView 页面拿不到拖入文件路径（Chromium 安全限制），`wry::DragDropEvent::Drop` → `UserEvent::Dropped` → 事件循环里 `evaluate_script` 调页面`__gsDropFiles(paths)`，按扩展名归位（第 1 个 .dxf → 布局、第 2 个 → 灯具，.pdf/.ies/.evo 同理）。
 - **合成示例 DXF 两条铁律**：① 必须写 `$INSUNITS`（4=毫米、5=厘米，写错面积差 100 倍，且 4≠cm）；② 墙线必须闭合——留门洞会让房间环拼不上。家具用 LINE 拼矩形（别用 LWPOLYLINE），灯用 CIRCLE（半径要落在 parse_config 的 luminaire_circle_radius_range 内）。
 - **验 HTTP 接口用 Python urllib 脚本**（`build_opener(ProxyHandler({}))`），别用 PowerShell curl/Invoke-RestMethod 拼中文 JSON——本机代理吃回环 + PS 对中文/反斜杠 body 的编码反复失败（2026-12-08 两次白跑）；探测一律读原始响应体，不靠字段名猜。
-- 窗口壳：**Rust + wry + 系统 WebView2**（`shell/src/main.rs`，release 1.03 MB），承载 `standalone/ui.html`。
+- 窗口壳：**Rust + wry + 系统 WebView2**（`shell/src/main.rs`，release 1.03 MB），承载 `standalone/ui.html`。界面源在 `standalone/ui_src/`，`ui.html` 是构建产物；改 UI 必须改源并跑 `python standalone/tools/build_ui.py`，`build_exe.ps1` 会在打包前跑 `--check`，漂移直接失败。
   回落路线：**tkinter**（`app_tk.py`），WebView2 预探测失败或 `builder.build()` 真失败时自动启用，**回落路径已演练过**（不是只看探测返回 false）。核对图在窗口里是 PNG（`tools/overlay_png.py`，几何仍复用 `overlay.py`）。
   ⚠️ **不要再用 pywebview** —— 它靠 pythonnet/.NET，开发态就崩 `Python.Runtime.Loader.Initialize`，已彻底移除。Edge `--app` 同样不行（页面能取走但脚本不执行），这两条 2026-10-30 实测都死了。
 - Hana App 外壳：Node（官方 v2 App 脚手架，`manifestVersion: 2`）

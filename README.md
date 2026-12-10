@@ -33,7 +33,7 @@ python standalone/app.py                 # 网页壳（exe 装的就是它对应
 python standalone/app.py --cli --dxf 布局图.dxf --dxf-lum 灯具图.dxf --repo <dialux-compiler 路径> --out out/
 ```
 
-**重新打包**：`build_all.ps1` 一条命令出三件（壳+后端 → 安装包 → 绿色版 zip）；交付包另跑 `make_exe_delivery.ps1` 把绿色版 + 使用说明打成带说明的 zip。打包脚本需 UTF-8 带 BOM（见 `AGENTS.md`）。
+**重新打包**：`build_all.ps1` 一条命令出三件（壳+后端 → 安装包 → 绿色版 zip）；交付包另跑 `make_exe_delivery.ps1` 把绿色版 + 使用说明打成带说明的 zip。打包脚本需 UTF-8 带 BOM（见 `AGENTS.md`）。界面源在 `standalone/ui_src/`（`index.html` / `app.css` / `app.js`）；改 UI 后跑 `python standalone/tools/build_ui.py` 生成 `standalone/ui.html`，不要直接编辑产物。
 
 ## 实测基准（用来判断有没有跑歪）
 

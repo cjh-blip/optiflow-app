@@ -65,6 +65,11 @@ if (-not (Test-Path $SHELL_EXE)) { throw "壳 exe 没产出：$SHELL_EXE" }
 $shellSize = (Get-Item $SHELL_EXE).Length
 
 # ── 2. 后端：PyInstaller --onedir --noconsole ──────────────────────────────
+# UI 源与产物一致性闸（0.9 D）：源文件在 standalone\ui_src\，产物 ui.html 是构建结果。
+# 只改源不重建，或只改产物不改源，都必须在这里停下，不能把赊账界面打进包。
+& $PY "$SA\tools\build_ui.py" --check
+if ($LASTEXITCODE -ne 0) { throw "UI 构建/一致性检查失败 exit=$LASTEXITCODE" }
+
 Write-Host "开始打包后端（首次约 2~5 分钟）..." -ForegroundColor Cyan
 
 # 别让打包去扫用户级 site-packages（受限令牌下会 PermissionError）
