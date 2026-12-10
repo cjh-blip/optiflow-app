@@ -713,9 +713,33 @@ def room_of(ir: dict) -> dict | None:
                default=None)
 
 
+def _platform_candidates() -> list:
+    """平台仓候选：env → 包内快照 → 同级仓 → 兄弟目录里的一层。
+
+    最后那一层是 Mac 拆分仓的现实：平台仓在 `projects/<收编目录>/optiflow`，
+    比壳仓低一层，旧的「只试 HERE.parent/optiflow」在那边永远找不到，
+    结果是主房判据静默退回顶点数（2026-10-28 实测：测试单跑红、全量跑绿，
+    绿是别的测试先把包塞进 sys.path 碰上的）。这里按名字扫一层，不写死目录名。
+    """
+    out = []
+    env = os.environ.get("GUANGSHU_OPTIFLOW")
+    if env:
+        out.append(Path(env))
+    out.append(HERE / "optiflow_repo")          # 打包快照（M5，与两壳同名约定）
+    out.append(HERE.parent / "optiflow")        # 仓库同级（单仓/并列克隆）
+    try:
+        out.extend(sorted(HERE.parent.glob("*/optiflow")))   # 兄弟目录一层（Mac 拆分仓）
+    except OSError:
+        pass
+    return out
+
+
 def _ensure_optiflow_summary() -> None:
-    """让 `optiflow.plan_summary` 可 import（候选与 app_commands/app_tk 同一套：
-    env → 包内快照 → 同级仓）。摘要口径收进平台后，平台不可用要给**人话**而不是裸栈。"""
+    """让 `optiflow.plan_summary` 可 import（候选见 `_platform_candidates`）。
+
+    摘要口径收进平台后，平台不可用要给**人话**而不是裸栈；但也不能因为找不到
+    就默默退化——`room_of` 的调用方会把退化误当成「口径改了」。
+    """
     import importlib.util
 
     try:
@@ -723,11 +747,9 @@ def _ensure_optiflow_summary() -> None:
             return
     except (ModuleNotFoundError, ValueError):
         pass
-    for c in (os.environ.get("GUANGSHU_OPTIFLOW"),
-              str(HERE / "optiflow_repo"),        # 打包快照（M5，与两壳同名约定）
-              str(HERE.parent / "optiflow")):
-        if c and (Path(c) / "src" / "optiflow").is_dir():
-            sys.path.append(str(Path(c) / "src"))
+    for c in _platform_candidates():
+        if c and (c / "src" / "optiflow").is_dir():
+            sys.path.append(str(c / "src"))
             return
     raise RuntimeError(
         "找不到 optiflow 平台仓（摘要与七项检查的唯一口径在 plan_summary.summarize_ir）。"
