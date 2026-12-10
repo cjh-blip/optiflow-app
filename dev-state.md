@@ -66,6 +66,13 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
 
 ## 五、最近记录（2026-11-24 起）
 
+- **▶ 2026-12-10 下午（另一会话）：v0.10.0 灯具选择线**：
+  - **【版本】** 0.9.0 → **0.10.0**（MINOR：新增能力；工程/报告/产物格式未变，旧 run 照读）。
+  - **【新增】** `GET/POST /api/lamps`（随包 26 件清单 + 关键词/类型/色温/功率/光通量筛选）；界面「灯具选择」面板（在「更多输入」内，默认收起）；`POST /api/lamps/verify`（IES sha256 身份闸）；`POST /api/lamps/map`（图纸灯位 ↔ 型号，歧义/缺类型一律 ask）；`POST /api/lamps/select`（候选清单）。
+  - **【修】** 随包灯库字段叫 `ies_file` 而加载器只认 `ies`/`ies_path` → **一件都读不出来**（现三种都认，并补收编灯库查找链；`flux_lm` 空时用 `flux_lm_photometric`）；0.9.0 产物隔离的**读点欠账**（overlay 写点、状态栏 facts、交付打包、组内 `parse/inputs/place` 全改走 `runs/<id>/artifacts/`）。
+  - **【门禁】** 壳 `pytest tests standalone/tests` = **174 passed / 41 skipped / 1 failed**；该红为**既存环境腐化**（`test_cancel_chain.py` 与 `test_real_stream.py` 用 `os.environ.setdefault` 把 `GUANGSHU_OPTIFLOW` 指向本机不存在的 `dialux-compiler-received`，污染整个 pytest 进程）；dc 559 passed / 3 skipped；`build_ui.py --check` 一致。
+  - **【发布】** **未合 main、未 push、未发 Release**；桌面发布件仍是 v0.9.0。
+  - **【待续】** 多选 → `lamp_plan.json` 接批量落灯（真机，须用户双击）；灯具面板展开后的布局未实测；在线取件未接（只吃用户自备 IES 与灯库 JSON）。
 - **▶ 2026-12-10（本会话）：v0.9.0 界面大改 + 首次从本机发 Release**：
   - **【版本】** 0.8.2 → **0.9.0**（MINOR：只动界面，引擎与产物格式未变，旧 run 照读）。
   - **【结构】** `ui.html`（1617 行）拆成 `standalone/ui_src/{index.html,app.css,app.js}`；`standalone/tools/build_ui.py` 用 bytes 拼回单文件；`build_exe.ps1` 打包前跑 `--check`，源与产物不一致即失败。拆分后 sha256 与原文件一致。

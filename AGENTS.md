@@ -121,6 +121,8 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 
 13. **出包验收要打到界面真实链接，不能只跑 `accept_packaged.py`。** 它的冒烟只覆盖 `/api/ping`、`/api/samples`、`/api/real/status`；2026-12-09 v0.7.0 静态+冒烟全 PASS，但报告产物已迁到 `runs/<id>/artifacts/`，界面拼的 `/file/report.html` 实测 404。每次出包至少补两条：`POST /api/report` → 用回执 `evidence.artifacts.html` 取 `/file/...` 必须 200；`POST /api/all` → `overlay.path` 取 `/file/...` 必须 200。`/file/` 只认 `work/` 与 `runs/` 两棵树，别放开 BASE。
 
+14. **灯库与身份链的契约，改之前先看这三条。** ① 灯库字段名三种写法都认（`ies`/`ies_path`/`ies_file`）——随包 26 件用的是 `ies_file`，只认前两种会让灯库「一件都读不出来」；② `POST /api/lamps/verify` 与导入前的指纹闸不许退让：`ies_sha256` 与现场文件不一致就**拒绝送进 DIALux**（`fingerprint_rejected`），宁可不送也不送错灯；③ `POST /api/lamps/map` 的 `ask` 是一等结果（歧义/缺类型/类型不符），不许在界面或后端替用户默认选一个；方案写 `lamp_plan.json`，每条带盏数与指纹。
+
 ## 当前状态与下一步
 
 **状态、版本口径、待办与下一步一律以 `dev-state.md` 为准**，本文件不再维护细节（旧详情见 git 历史，基准 `d5e55f3`）。动手前先看 dev-state.md 顶部与交接区最新一封 `_给Windows_`（见「开发分工」）。
