@@ -32,6 +32,10 @@
 
 - **生成输入换了 run，方案没跟过去**：用户先在 work/ 落 `lamp_plan.json`，再点「生成 DIALux 输入」时新开 run，STF 只读新 run 的 artifacts/，于是 `stf_luminaires.json` 里模型全空、换型失败。现 `/api/inputs` 启动前会把最近一次落盘的 `lamp_plan.json` 与 `stf_luminaires.json` 成对复制到本次 run 的 artifacts/。
 
+### 修复（刷新页面后的兜底）
+
+- **刷新后丢解析 run_id**：引擎侧不再依赖页面的 `LAST_RUN`；`/api/real/replace_from_plan` 在无 run_id 时会找最近一次落盘的 `lamp_plan.json` 与 `stf_luminaires.json`，避免拿旧的 work/ 回溯表误判「STF 还是图纸符号命名」。
+
 ### 已知限制
 
 - **真机未验收**：离线已验（真实 208 IR 28 盏 → 2 个灯名、坐标偏差 0.0000 mm），但「导入后 `Prototype` == 型号数」必须由用户双击运行后端、真机导入一次才能确认。

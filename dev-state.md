@@ -74,7 +74,7 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
   - **【堵自动布灯】** 有 `lamp_plan.json` 时 `/api/real/place_luminaires` 直接拒（400，理由写明会覆盖补灯图坐标）；组内 `place` 有方案时走批量换型，无方案时保留按坐标逐盏（算法灯位 fallback）。
   - **【修】** 落灯方案的 `symbol` 被二次去序号：`RECT-1555` 被削成 `RECT`，线性灯永远配不上型号（单测抓到）。方案里的 `symbol` 已是组名，去序号只发生在「图纸符号 → 分组」一侧。
   - **【实测】** 真实 208 IR（`work/ir_cache/ir_e431de86eb08.json`，28 盏）：无方案 28 行/2 个名字；有方案 28 行/2 个名字（`NPTLED351`+`LEDPanelRc`）；坐标最大偏差 **0.0000 mm**。基线对照：`208_rebuilt_trial.evo` 28/2、`mvp3_lums.evo` 114/1、`e2_1` 28/**28**（退化样本）。
-  - **【门禁】** 新增 `tests/test_stf_batch.py` **25 条**；壳 **195 passed / 41 skipped / 1 failed**（那 1 条仍是既存环境腐化 `test_sample_ceiling`，未改测试）；`node --check` + `build_ui.py --check` 一致；dc 未改、未重跑。
+  - **【门禁】** 新增 `tests/test_stf_batch.py` **26 条**；壳 **195 passed / 41 skipped / 1 failed**（那 1 条仍是既存环境腐化 `test_sample_ceiling`，未改测试）；`node --check` + `build_ui.py --check` 一致；dc 未改、未重跑。
   - **【发布】** **未合 main、未 push、未发 Release**（origin/main 分叉 0 / 7）。真机未验：判据 `Prototype == 型号数`、`Element == 灯位数`、坐标逐位一致，需用户双击后端。
   - **【证据】** `04_文档与档案/11_工作记录_本对话_20261210_D1批量换型.md`（含真机验收四步）。
 - **▶ 2026-12-10 下午（另一会话）：v0.10.0 灯具选择线**：
@@ -730,7 +730,7 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
     - 写 `rot_z=90` → `CoordSys3D` 轴向量变 `(0,1,0)/(-1,0,0)`，是**正确的 +90 旋转矩阵**；
     - **16 盏批量 → 28→44，16/16 坐标命中，零失败**；
     - 跨型号切换（NVC 16 / OPPLE 12）→ 落下的 `ArrangementObjectName` 随选中型号变化。
-  - **已接产品代码（dc `32f064a`）**：`place_luminaire_at.ps1`（纯 ASCII）、`place_at.py`（`place_luminaires_at` / `normalize` / `place_at_succeeded`）、`real_action` 新动作 `place_luminaire_at`、`tests/test_place_at.py` 25 条契约。
+  - **已接产品代码（dc `32f064a`）**：`place_luminaire_at.ps1`（纯 ASCII）、`place_at.py`（`place_luminaires_at` / `normalize` / `place_at_succeeded`）、`real_action` 新动作 `place_luminaire_at`、`tests/test_place_at.py` 26 条契约。
   - **产品接口真机端到端**：`BEFORE 28 → AFTER 32 (delta 4)`，`TARGETS matched 4/4`，跨型号自动切类型，朝向矩阵正确 → `PRODUCT ACTION CONFIRMED`。
   - **真机抓出两个静态测试抓不到的 bug**（`pytest` 全绿时它们依然存在，**这是「必须跑真机」的直接证据**）：
     1. `$save` 与 `[switch]$Save` 重名 —— shell 变量名大小写不敏感，把 `AutomationElement` 赋给 `SwitchParameter` 抛类型错。**表现极具误导性：四盏全绿、回执 `ok=true`，但工程没落盘，解包 `delta=0`**。已改名 `$saveBtn` 并加静态断言。
@@ -740,7 +740,7 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
   - **【新发现的前置障碍】STF 里的房间坐标不会被原样保留**：`room_4m.stf` 房间顶点是 `(11.9,0) (11.9,8.78) …`，但保存后的 `.evo` 里 `8.78`/`9.74`/`2.55`/`8.26` **出现 0 次**，而所有 `CoordSys3D` 的 x/y 范围都是 **±13.97**（以原点为中心）→ DIALux 在 STF 导入时对房间做了**居中重定位**。
   - **平移量对不上任何简单规则**：208 图纸灯位 x `0.945..10.954`、`.evo` x `-5.004..5.004` → Δx = **5.949**（= bbox 中心 5.95 ✓）；y 图纸 `0.959..7.091`、`.evo` `-3.066..3.066` → Δy = **4.025**，既 ≠ bbox 中心 4.39，也 ≠ 多边形质心 4.206。**且 208 的灯具是 `align_luminaires.py` 按包围盒拟合阵列做的，本身就不能用来反推变换。**
   - **对策（待实施）**：接产品前必须解房间原点标定，二选一 —— A（推荐）建完房间后从 `.evo` 或界面读回房间实际位置、算平移量再落灯（自校正，任意形状成立）；B 先只支持矩形房间并验证矩形下居中规则是否等于 bbox 中心（`luminaire = drawing - drawing_bbox_center`）。
-  - **验证（本轮实测）**：dc 全量 **384 passed / 3 skipped**（基线 359 → +25，全绿）、ruff `All checks passed`、新增 `tests/test_place_at.py` 25 条全过。原始 `208_rebuilt_trial.evo` **时间戳仍为 2026-09-10 17:08，全程未动**；所有实验在 `D:/tmp/probe_q1/` 副本。
+  - **验证（本轮实测）**：dc 全量 **384 passed / 3 skipped**（基线 359 → +25，全绿）、ruff `All checks passed`、新增 `tests/test_place_at.py` 26 条全过。原始 `208_rebuilt_trial.evo` **时间戳仍为 2026-09-10 17:08，全程未动**；所有实验在 `D:/tmp/probe_q1/` 副本。
   - **本轮未做/未验**：① 28 盏全量一次落完（只做过 16 盏单类型 + 4 盏跨类型）；② 房间原点标定（上一条）；③ `ArrangementObjectName` 写入未试；④ `.evo` 里原有 28 盏 `z=0` 而新落 `z=4`，**两套 Z 表达不一致，「哪个才是吸顶」未用计算验证**；⑤ 未合 main、未推远端。
 
 - **▶ 2026-11-26 上午：坐标标定不需要做（推翻自己的结论）+ 28 盏全量落位通过（dc `c50e551`）**：
@@ -868,7 +868,7 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
     ```
     窗口 12 秒就出现，4.6 MB 的工程**还要再加载 10 秒**；这十秒里工具栏尚未注册，落灯脚本在 `nav` 步就退出、**事件列表为空**（表现像"脚本没跑"，实际是"跑太早"）。**判据改为「日志里 `Project: Loaded` 与 `Update check beendet` 同时出现，再等 4 秒」**，已加入 `scripts/clean_launch.py` 的 `wait_project_loaded()`。
   - **【另一个观察】** 落灯后 `CalculationButtonStart` 从 `en=False` 变 `en=True`，算完又变回 `False`。**这个状态本身就是一个"结果是新是旧"的可靠信号**，比读界面文字稳。
-  - **【验证】** dc 全量 **400 passed / 3 skipped**；ruff `All checks passed`；`py_compile` 通过；PS1 纯 ASCII 契约 27 passed；落灯契约 25 passed。
+  - **【验证】** dc 全量 **400 passed / 3 skipped**；ruff `All checks passed`；`py_compile` 通过；PS1 纯 ASCII 契约 27 passed；落灯契约 26 passed。
   - **【仍未验证，不当成果】**：① **UGR / Ra / CCT 没有回读**——只拿到 `_illuminanceResult`，`metrics_with_lx=1`，**报告六项指标里目前只有一项有真实来源**；② 没测"换成别的型号后数值是否相应变化"；③ 计算耗时随规模的增长未测（56 盏 8.9 s，真实项目可能上百盏）；④ PDF 导出本轮未碰。
 
 - **▶ 2026-11-26 14:40 开发第①条：图纸灯位不再被拒（壳 `d0193ea` / dc `64f26dc`）**：

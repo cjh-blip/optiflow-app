@@ -358,6 +358,38 @@ def test_inputs_without_any_plan_says_so(tmp_path: Path, monkeypatch) -> None:
     assert app._ensure_lamp_plan_for_inputs({}, out)["ok"] is False
 
 
+def test_start_plan_job_recovers_latest_plan_and_trace_after_refresh(monkeypatch, tmp_path: Path) -> None:
+    """刷新页面会丢 LAST_RUN；后端要自己找最近一次方案/回溯表，不能误判旧 work/。"""
+    # work/ 里是旧表（图纸符号命名），runs/<id>/artifacts 里是新表（型号名）
+    old_work = tmp_path / "work"
+    old_work.mkdir()
+    plan = _write(old_work, "lamp_plan.json", _plan())
+    _write(old_work, "stf_luminaires.json", {"lamps": [], "models": [], "model_missing": 28})
+    recent = tmp_path / "runs" / "run-new" / "artifacts"
+    recent.mkdir(parents=True)
+    (recent / "lamp_plan.json").write_bytes(plan.read_bytes())
+    (recent / "stf_luminaires.json").write_text(
+        json.dumps({"lamps": [{"model": POINT_MODEL}], "models": [POINT_MODEL]}, ensure_ascii=False),
+        encoding="utf-8")
+
+    monkeypatch.setattr(app, "WORK", old_work)
+    monkeypatch.setattr(app, "_run_artifact_file",
+                        lambda rid, name: old_work / name)
+    monkeypatch.setattr(app, "_find_latest_artifact",
+                        lambda name: (recent / name) if (recent / name).is_file() else None)
+    monkeypatch.setattr(app, "_reserve_real", lambda *a, **k: "rid")
+    monkeypatch.setattr(app.threading, "Thread",
+                        lambda **kw: type("T", (), {"start": lambda self: None})())
+
+    # 页面刷新后 body 里没有 run_id，也没有 evo；这里只验证路径兜底，不进真机线程。
+    captured: dict = {}
+    real_reserve = lambda kind, body, action: captured.update(body) or "rid"
+    monkeypatch.setattr(app, "_reserve_real", real_reserve)
+    app._start_plan_job({})
+    assert captured["plan_path"] == str(old_work / "lamp_plan.json")
+    assert captured["trace_path"] == str(recent / "stf_luminaires.json")
+
+
 def test_batch_sends_evo_path_from_the_form() -> None:
     """启动 DIALux 是另一次 run；换型必须把界面填的 .evo 直接带过去。"""
     src = (STANDALONE / "ui_src" / "app.js").read_text(encoding="utf-8")

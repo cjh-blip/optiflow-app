@@ -1601,8 +1601,22 @@ def _start_plan_job(body: dict) -> str:
     rid = str(body.get("run_id") or "").strip() or None
     plan = _run_artifact_file(rid, "lamp_plan.json")
     if not plan.is_file():
+        plan = _find_latest_artifact("lamp_plan.json") or plan
+    if not plan.is_file():
         raise ValueError("还没有落灯方案：先勾型号、点「生成落灯方案」")
     trace = _run_artifact_file(rid, "stf_luminaires.json")
+    if not trace.is_file():
+        trace = plan.with_name("stf_luminaires.json")
+    if not trace.is_file():
+        trace = _find_latest_artifact("stf_luminaires.json") or trace
+    # 页面刷新后 LAST_RUN 会清空；这时没有 run_id，_run_artifact_file(None) 只认
+    # work/。若 work/ 的回溯表比 runs/*/artifacts 里的旧，就用最新那份，不能拿旧
+    # 表去判「STF 还是图纸符号命名」——那会把已经修好的方案误判成没方案。
+    if not rid:
+        latest_trace = _find_latest_artifact("stf_luminaires.json")
+        if latest_trace and (not trace.is_file() or
+                             latest_trace.stat().st_mtime > trace.stat().st_mtime):
+            trace = latest_trace
     payload = dict(body)
     payload["plan_path"] = str(plan)
     payload["trace_path"] = str(trace) if trace.is_file() else None
