@@ -75,9 +75,9 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 
 | 位置 | 放什么 |
 |---|---|
-| `standalone/` | 两种壳共用的那份核心与资源：`core.py`（**唯一一份核心逻辑**）、`app.py`（网页壳 + CLI + `--tool` 子任务分发）、`app_tk.py`（**tkinter 壳，现为 WebView2 不可用时的回落路线**）、`ui.html`、`samples/`（示例图纸，随包）、`tools/`（`overlay.py` 出 SVG / `overlay_png.py` 出 PNG / `report.py` / `make_*.py`）、`_pyi_runtime_hook.py`（打包后启动即写日志） |
+| `standalone/` | 两种壳共用的那份核心与资源：`core.py`（**唯一一份核心逻辑**）、`app.py`（网页壳 + CLI + `--tool` 子任务分发）、`app_tk.py`（**tkinter 壳，现为 WebView2 不可用时的回落路线**）、`ui.html`（构建产物；源在 `ui_src/`：`index.html` / `app.css` / `app.js`，由 `tools/build_ui.py` 拼回）、`samples/`（示例图纸，随包）、`tools/`（`overlay.py` 出 SVG / `overlay_png.py` 出 PNG / `report.py` / `make_*.py`）、`_pyi_runtime_hook.py`（打包后启动即写日志） |
 | `optiflow-plan-import/` | Hana App（`manifest.json` / `index.js` / `ui/` / `tools/`） |
-| `tests/` | 三个小检验（放仓库根，**不放 App 目录** —— 打包器不支持排除） |
+| `tests/` | 3 个 `.mjs` 端到端（解析 / 叠加 / 报告）+ 29 个 Python 用例（含 UI 拆分一致性、三视口布局基线、overlay 分层）；放仓库根，**不放 App 目录** —— 打包器不支持排除 |
 | `dist/` | 打包产物（`.gitignore` 内）：`光枢图纸导入\` 原始目录、`_交付\` 交付 zip |
 | `build_exe.ps1` / `make_exe_delivery.ps1` | 打包 / 出交付包（均需 UTF-8 **带 BOM**，否则 PowerShell 5.1 按 GBK 读会把中文行解析炸） |
 | `*.md` | `逻辑链合同_v0.1.md`（五段契约）、`交付单_v0.1.md`（逐条验收）、`dev-state.md`（状态）、`exe_使用说明.txt`（随交付件给用户） |
