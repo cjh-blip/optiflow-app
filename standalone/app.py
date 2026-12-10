@@ -1111,13 +1111,14 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
 
     evo = str(evo or "").strip() or (_project_evo(run_id) if run_id else None)
     counts = _evo_counts(evo)
+    expected_n = int(plan.get("total_count") or sum(plan_count.values()))
     imported = False
     if ensure_import:
         if counts is None:
             raise ValueError("没找到这次运行的 .evo：先点「启动 DIALux」并把工程打开")
-        if counts["elements"] == 0:
-            # 工程还是空的：先让 STF 把补灯图的坐标带进去（灯以占位符就位，
-            # 位置/朝向与 STF 逐位一致），再按型号换配光。顺序反了就没有源原型可换。
+        if counts["elements"] != expected_n:
+            # 工程空着、或只换了一部分（2026-12-11：第一次换型成功、第二次卡住，
+            # 重跑时工程里只剩 12 盏占位符）：重导 STF 回到干净的 28 盏起点再换。
             stf = _run_artifact_file(run_id, "room.stf")
             if not stf.is_file():
                 raise ValueError("还没有 STF：先点「生成 DIALux 输入」")
