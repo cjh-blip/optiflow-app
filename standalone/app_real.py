@@ -469,9 +469,13 @@ def _cmd_place_luminaires(*, ies: str, prototype_name: Optional[str] = None,
 
 def _cmd_replace_luminaires(*, ies: str, source_prototype: str,
                             prototype_name: Optional[str] = None,
+                            source_count: Optional[int] = None,
+                            assume_selected: bool = False,
                             scope: str = "all") -> Dict[str, Any]:
     rec = _run("replace_luminaires", {
         "ies": ies, "source_prototype": source_prototype,
+        "source_count": source_count,
+        "assume_selected": bool(assume_selected),
         "prototype_name": prototype_name, "scope": scope})
     d = rec.get("data") or {}
     return {"steps": d.get("steps"), "ies": d.get("ies"),

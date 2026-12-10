@@ -403,6 +403,19 @@ def test_batch_sends_evo_path_from_the_form() -> None:
     assert "if (evo) payload.evo = evo;" in src
 
 
+def test_replace_passes_source_count_and_assume_selected(monkeypatch, tmp_path: Path) -> None:
+    """DIALux 自己命名占位原型（点灯位 N + 盏数），所以要把盏数带下去；
+    手动兜底要把 assume_selected 透传到驱动。"""
+    models = core._lamp_plan_models_from(_plan())
+    _stub_artifacts(monkeypatch, tmp_path, plan=_plan(), trace=_trace_of(_ir(), models))
+    calls: list[dict] = []
+    monkeypatch.setattr(app, "_registry_call",
+                        lambda cmd, params: calls.append(params) or {"ok": True, "steps": []})
+    app._replace_from_plan("rid", evo=None, ensure_import=False, assume_selected=True)
+    assert [c["source_count"] for c in calls] == [16, 12]
+    assert all(c["assume_selected"] is True for c in calls)
+
+
 def test_tour_covers_batch_replacement() -> None:
     """新手指引不能停在旧四步：真机批量换型现在在主航道上。"""
     src = (STANDALONE / "ui_src" / "index.html").read_text(encoding="utf-8")

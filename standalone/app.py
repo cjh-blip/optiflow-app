@@ -1029,7 +1029,8 @@ def _plan_models(plan: dict) -> list[str]:
 def _replace_from_plan(run_id: str | None, evo: str | None = None,
                        ensure_import: bool = True,
                        plan_path: str | None = None,
-                       trace_path: str | None = None) -> dict:
+                       trace_path: str | None = None,
+                       assume_selected: bool = False) -> dict:
     """把「落灯方案」变成 DIALux 里的批量换型：一次型号一次调用。
 
     为什么不去点画布：STF 导入时灯位已经按补灯图的坐标就位（占位符，2026-10-05
@@ -1113,6 +1114,10 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
         name = stf_names[model]
         rec = _registry_call("dialux.real.replace_luminaires", {
             "ies": ies, "source_prototype": name,
+            # DIALux 给 STF 占位原型起的是它自己的名字（点灯位 N + 盏数），
+            # 用型号名找不到源类型；带上盏数，驱动可按「占位标签 + 盏数」兜底匹配。
+            "source_count": len(by_model.get(model) or []),
+            "assume_selected": bool(assume_selected),
             "prototype_name": model, "scope": "all"})
         steps = (rec.get("data") or {}).get("steps") if isinstance(rec.get("data"), dict) else rec.get("steps")
         calls.append({"model": model, "source_prototype": name, "ies": ies,
@@ -1513,7 +1518,8 @@ def _run_plan_job(run_id: str, body: dict) -> None:
     try:
         receipt = _replace_from_plan(
             run_id, evo=body.get("evo"),
-            plan_path=body.get("plan_path"), trace_path=body.get("trace_path"))
+            plan_path=body.get("plan_path"), trace_path=body.get("trace_path"),
+            assume_selected=bool(body.get("assume_selected")))
         _job_done(job, receipt)
         counts = receipt.get("evo_counts") or {}
         detail = (f"{receipt.get('models')} 个型号换型；"

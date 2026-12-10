@@ -1592,3 +1592,18 @@ $('lamp-batch').onclick = async () => {
   await startJob('/real/replace_from_plan', payload,
                  '正在按型号批量换配光（动作数 = 型号数）…');
 };
+
+// 手动兜底：DIALux 的占位原型名（点灯位 N）由它自己生成，按型号名找不到源类型。
+// 用户在 DIALux 里点好源灯位后走这条：不猜选择，只做换型。
+$('lamp-batch-manual').onclick = async () => {
+  const ok = await askConfirm('继续换型（已手动选好灯位）',
+    '确认你已经在 DIALux 里选中了要替换的源灯位（灯具目录里那一项）。'
+    + '工具不会再自动查找源类型，直接按型号换配光。', '开始换型');
+  if (!ok) return;
+  const payload = { assume_selected: true };
+  const rid = LAST_RUN || RUN.job;
+  if (rid) payload.run_id = rid;
+  const evo = ($('evo')?.value || '').trim();
+  if (evo) payload.evo = evo;
+  await startJob('/real/replace_from_plan', payload, '正在换配光（使用你手动选好的源灯位）…');
+};
