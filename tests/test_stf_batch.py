@@ -79,7 +79,7 @@ def test_same_symbol_type_shares_one_name() -> None:
     names = _lum_names(stf)
     assert len(names) == 28, "灯行数不能变：改的只是名字，不是灯"
     assert len(set(names)) == 2, f"期望 2 类名字，实际 {sorted(set(names))}"
-    assert set(names) == {"CIRCLE-r7.6", "RECT-1555"}
+    assert set(names) == {"GS_SRC_CIRCLE-r7.6", "GS_SRC_RECT-1555"}
     assert "NrLums=28" in stf
     assert len(trace) == 28
     assert {t["symbol"] for t in trace} >= {"CIRCLE-r7.6-0", "RECT-1555-0"}
@@ -98,7 +98,8 @@ def test_plan_models_become_the_luminaire_names() -> None:
     models = core._lamp_plan_models_from(plan)
     trace: list[dict] = []
     stf = core.build_stf_rooms(core.stf_rooms_from_ir(_ir(), models), trace=trace)
-    assert set(_lum_names(stf)) == {POINT_MODEL, LINEAR_MODEL}
+    assert set(_lum_names(stf)) == {core.lum_name_for({"model": POINT_MODEL}),
+                                     core.lum_name_for({"model": LINEAR_MODEL})}
     assert {t["model"] for t in trace} == {POINT_MODEL, LINEAR_MODEL}
     assert all(t["model"] for t in trace), "有方案时每盏都该配到型号"
 
@@ -121,8 +122,9 @@ def test_no_plan_still_never_falls_back_to_per_lamp_names() -> None:
 
 
 def test_lum_name_is_safe_for_stf_value() -> None:
-    assert core.lum_name_for({"model": "NVC NPN4503 55W"}) == "NVC_NPN4503_55W"
+    assert core.lum_name_for({"model": "NVC NPN4503 55W"}) == "GS_SRC_NVC_NPN4503_55W"
     assert len(core.lum_name_for({"model": "x" * 200})) == 48
+    assert core.lum_name_for({"model": "A"}).startswith("GS_SRC_")
     assert core.lum_symbol_base("CIRCLE-r7.6-27") == "CIRCLE-r7.6"
 
 
@@ -136,13 +138,16 @@ def test_make_inputs_writes_stf_and_trace_with_model_names(monkeypatch, tmp_path
 
     r = core.make_inputs(str(ir_p), tmp_path)
     assert r["prototypes"] == 2
-    assert set(r["lamp_names"]) == {POINT_MODEL, LINEAR_MODEL}
+    expect_point = core.lum_name_for({"model": POINT_MODEL})
+    expect_linear = core.lum_name_for({"model": LINEAR_MODEL})
+    assert set(r["lamp_names"]) == {expect_point, expect_linear}
     trace = json.loads((tmp_path / "stf_luminaires.json").read_text(encoding="utf-8"))
     assert trace["model_missing"] == 0
     assert set(trace["models"]) == {POINT_MODEL, LINEAR_MODEL}
     assert len(trace["lamps"]) == 28
     stf = (tmp_path / "room.stf").read_text(encoding="utf-8")
-    assert "Lum1=NPTLED351" in stf and "Lum17=LEDPanelRc" in stf
+    assert f"Lum1={expect_point}" in stf
+    assert f"Lum17={expect_linear}" in stf
 
 
 # ---------------------------------------------------------------- 2) 批量换型

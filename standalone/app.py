@@ -1511,7 +1511,6 @@ def _run_plan_job(run_id: str, body: dict) -> None:
     job = _REAL_JOBS[run_id]
     app_real.set_step_sink(lambda ev: _append_step(job, ev))
     try:
-        _begin_activity(run_id, "replace_from_plan")
         receipt = _replace_from_plan(
             run_id, evo=body.get("evo"),
             plan_path=body.get("plan_path"), trace_path=body.get("trace_path"))

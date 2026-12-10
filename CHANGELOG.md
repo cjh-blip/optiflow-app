@@ -36,6 +36,11 @@
 
 - **刷新后丢解析 run_id**：引擎侧不再依赖页面的 `LAST_RUN`；`/api/real/replace_from_plan` 在无 run_id 时会找最近一次落盘的 `lamp_plan.json` 与 `stf_luminaires.json`，避免拿旧的 work/ 回溯表误判「STF 还是图纸符号命名」。
 
+### 修复（真机 change-all-disabled）
+
+- **STF 占位原型不再与目标型号同名**：占位灯名统一加 `GS_SRC_` 前缀（按型号归并，原型数仍 == 型号数）。真机 2026-12-10 发现：占位原型直接叫 `LEDPanelRc-...`，导入同型号 IES 后目录当前项变成目标型号，「更换该类型所有灯具」按钮变灰（`change-all-disabled`）。加前缀后源/目标在目录里是两个不同原型，换型按钮才有选择对象。
+- **换型驱动失败带诊断**：`rep-source` 失败 detail 现在带 `src/matched/selected/items`，下次再灰能直接看出选中了谁、目录里有哪些项，不再只看到 `change-all-disabled`。
+
 ### 已知限制
 
 - **真机未验收**：离线已验（真实 208 IR 28 盏 → 2 个灯名、坐标偏差 0.0000 mm），但「导入后 `Prototype` == 型号数」必须由用户双击运行后端、真机导入一次才能确认。

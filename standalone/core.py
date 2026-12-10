@@ -824,11 +824,14 @@ def lum_symbol_base(symbol) -> str:
 
 
 def lum_name_for(lum: dict, index: int = 1) -> str:
-    """STF 灯名只表达「型号」，不表达「第几盏」。
+    """STF 占位灯名：按型号归并，但**不跟目标型号同名**。
 
     DIALux 按 ``LumN=`` 的**名字**归并灯具原型：逐盏唯一的名字导入后是
     「28 盏 / 28 原型」，「更换该类型的所有灯具」一次只换 1 盏——批量能力
     在源头就不成立。同型号共用同一个名字后，原型数 == 型号数，一次换型收工。
+    但 2026-12-10 真机证明：占位原型若直接叫目标型号名，导入 IES 后目录当前项
+    会变成目标型号，`aid_StartChangePrototypeAll` 变灰。加固定前缀 GS_SRC_ 后，
+    源/目标在目录里是两个不同的原型，按钮才有意义。
     原符号与逐盏坐标另存 ``stf_luminaires.json``（回溯键），不靠名字找回来。
     """
     raw = str(lum.get("model") or "").strip()
@@ -838,7 +841,9 @@ def lum_name_for(lum: dict, index: int = 1) -> str:
         raw = (f"RECT-{RECT_W_MM:.1f}x{RECT_H_MM:.1f}" if lum.get("kind") == "linear"
                else f"CIRCLE-r{CIRCLE_R_CM}")
     token = _LUM_NAME_BAD.sub("_", raw).strip("_")
-    return (token or f"Lum{index}")[:48]
+    src = f"GS_SRC_{token or f'Lum{index}'}"
+    # STF 名字和原型名都别太长；48 够区分型号，同时留得下前缀。
+    return src[:48]
 
 
 def build_stf(room_name, polygon, ceil_h, lamps, project_name="optiflow_plan", date_str=None) -> str:
