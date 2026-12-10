@@ -825,6 +825,31 @@ def _dialux_pids() -> list[int]:
     return pids
 
 
+def _dialux_tree_dump(pid: int) -> dict:
+    """只读诊断：dump DIALux 主窗口的 UIA 树，定位灯具面板真实控件名。
+
+    只在真机排障时用；不碰状态、不改工程。跑 dc 的 dump_dialux_tree.ps1。
+    """
+    try:
+        ps1 = Path(getattr(core, "REPO", "") or "") / "src/executor/uia/dump_dialux_tree.ps1"
+    except Exception:
+        ps1 = None
+    if not ps1 or not ps1.is_file():
+        return {"ok": False, "error": f"dump 脚本缺失：{ps1}"}
+    try:
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+             "-File", str(ps1), "-TargetPid", str(int(pid))],
+            capture_output=True, timeout=60, text=True, encoding="utf-8",
+            errors="replace", **core.NO_WINDOW)
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"ok": False, "error": f"dump 跑不起来：{e}"}
+    out = (r.stdout or "").strip()
+    if not out or out.startswith("NO_"):
+        return {"ok": False, "error": out or "无输出", "stderr": (r.stderr or "")[-500:]}
+    return {"ok": True, "pid": int(pid), "lines": out.splitlines()}
+
+
 def _last_real_result() -> dict:
     """最近一次登记过实算结果的运行；没有就返回空字典，不编。"""
     try:
@@ -2529,6 +2554,11 @@ class Handler(BaseHTTPRequestHandler):
             print(f"[req] GET {self.path}", flush=True)
         if self.path == "/api/ping":                       # 探针：给“是否已有实例在跑”用
             return self._json({"ok": True, "app": APP_ID, "version": APP_VERSION})
+        if self.path == "/api/debug/dialux_tree":          # 只读诊断：dump DIALux 控件树
+            pids = _dialux_pids()
+            if not pids:
+                return self._json({"ok": False, "error": "DIALux 没在运行"})
+            return self._json(_dialux_tree_dump(pids[0]))
         if self.path == "/api/samples":                    # 示例图纸（随包携带，到别人机器上也存在）
             return self._json(core.sample_paths())
         if self.path.startswith("/api/lamps"):             # 灯库清单（只读）：GET 用查询串筛选
