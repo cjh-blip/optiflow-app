@@ -155,6 +155,23 @@ def lamp_points(room):
     return out
 
 
+def lamp_records(room):
+    """灯位记录（米）：x / y，z 有就带上（None 表示 IR 没给）。
+    型号/光通量这类字段 IR 里没有就是没有——不编，界面上也不显示空壳。"""
+    out = []
+    for lum in (room or {}).get("luminaires") or []:
+        try:
+            rec = {"x": float(lum["x"]), "y": float(lum["y"])}
+        except (KeyError, TypeError, ValueError):
+            continue
+        try:
+            rec["z"] = float(lum["z"])
+        except (KeyError, TypeError, ValueError):
+            rec["z"] = None
+        out.append(rec)
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dxf", required=True)
@@ -172,7 +189,8 @@ def main() -> int:
     room = pick_room(ir)
     room_poly = [(p[0], p[1]) for p in (room or {}).get("polygon", [])]
     furns = [s for s in spaces if str(s.get("name", "")).startswith("家具_")]
-    lamps = lamp_points(room)
+    lamp_meta = lamp_records(room)
+    lamps = [(r["x"], r["y"]) for r in lamp_meta]
 
     box = viewport(room_poly)
     x0, x1, y0, y1 = box
@@ -182,9 +200,12 @@ def main() -> int:
     def P(x, y):
         return (PAD + (x - x0) * SCALE, PAD + 26 + (y1 - y) * SCALE)
 
+    # 分组只为「图层开关」服务（0.9 B）：底图 / 房间 / 家具 / 灯位。
+    # 颜色、线宽、绘制顺序一律不动 —— design.md §1 冻结了图纸色，改色等于改图例。
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {cw:.0f} {ch:.0f}" '
          f'font-family="Segoe UI, Microsoft YaHei, sans-serif">',
-         f'<rect width="{cw:.0f}" height="{ch:.0f}" fill="#ffffff"/>']
+         f'<rect width="{cw:.0f}" height="{ch:.0f}" fill="#ffffff"/>',
+         '<g class="gs-base">']
 
     n_line, n_out = 0, 0
     for e in ents:
@@ -211,21 +232,31 @@ def main() -> int:
                      f'fill="none" stroke="#c9d1d9" stroke-width="1.1"/>')
             n_line += 1
 
+    o.append('</g>')
+    o.append('<g class="gs-room">')
     if room_poly:
         pts = " ".join(f"{P(x, y)[0]:.1f},{P(x, y)[1]:.1f}" for x, y in room_poly)
         o.append(f'<polygon points="{pts}" fill="#1d4ed8" fill-opacity="0.06" stroke="#1d4ed8" stroke-width="1.8"/>')
+    o.append('</g>')
+    o.append('<g class="gs-furn">')
     for f in furns:
         poly = [(p[0], p[1]) for p in f.get("polygon", [])]
         if len(poly) < 3:
             continue
         pts = " ".join(f"{P(x, y)[0]:.1f},{P(x, y)[1]:.1f}" for x, y in poly)
         o.append(f'<polygon points="{pts}" fill="#b45309" fill-opacity="0.18" stroke="#b45309" stroke-width="1.2"/>')
+    o.append('</g>')
 
     # 灯位最后画：核对图不画灯，「落灯对不对」就没法核。半径固定像素，不随房间缩放。
-    for lx, ly in lamps:
-        px, py = P(lx, ly)
+    # data-* 是给界面弹参数用的：型号/光通量 IR 里没有，只带坐标与 z。
+    o.append('<g class="gs-lum">')
+    for i, rec in enumerate(lamp_meta):
+        px, py = P(rec["x"], rec["y"])
+        z = "" if rec["z"] is None else f' data-z="{rec["z"]:.2f}"'
         o.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.4" fill="#0f172a" '
-                 f'stroke="#ffffff" stroke-width="1.1"/>')
+                 f'stroke="#ffffff" stroke-width="1.1" data-i="{i}" '
+                 f'data-x="{rec["x"]:.2f}" data-y="{rec["y"]:.2f}"{z}/>')
+    o.append('</g>')
 
     tip = f"房间（蓝）· 灯位 {len(lamps)} 盏 · 家具 {len(furns)} 块 ／ 图纸线条 {n_line} 条"
     if n_out:

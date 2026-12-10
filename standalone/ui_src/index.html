@@ -149,11 +149,23 @@
 
     <section class="card plan">
       <div class="card-head"><h2>核对图</h2><span class="badge" id="res-badge">未跑</span></div>
-      <div id="overlay-box" class="overlay">
-        <div class="ov-empty" id="ov-empty">
-          <span>核对图还没生成</span>
-          <button class="btn sm" id="ov-make" type="button">生成核对图</button>
+      <div class="fig" id="ov-fig">
+        <div id="overlay-box" class="overlay">
+          <div class="ov-empty" id="ov-empty">
+            <span>核对图还没生成</span>
+            <button class="btn sm" id="ov-make" type="button">生成核对图</button>
+          </div>
         </div>
+        <!-- 图层胶囊（0.9 B）：只切显示，不重绘 SVG；状态只存本次会话。
+             图纸色冻结（design.md §1），这里一个色都不改。 -->
+        <div class="ov-tools" id="ov-tools" hidden>
+          <button class="pill on" data-layer="base" type="button">底图</button>
+          <button class="pill on" data-layer="room" type="button">房间</button>
+          <button class="pill on" data-layer="furn" type="button">家具</button>
+          <button class="pill on" data-layer="lum" type="button">灯位</button>
+          <button class="pill" id="ov-reset" type="button" title="复位画布（双击图 / 空格也行）">复位</button>
+        </div>
+        <div class="ov-tip" id="ov-tip" hidden></div>
       </div>
       <p class="ov-legend">蓝＝房间 ／ 橙＝家具 ／ 黑点＝灯位，压在图纸线条上，重合即对</p>
       <!-- 照度结果放这儿而不是左列：左列在 880 高下已经没有余量（摘要 + 完整性占满），

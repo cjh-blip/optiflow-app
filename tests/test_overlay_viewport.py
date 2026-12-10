@@ -135,3 +135,52 @@ def test_real_project_sample_keeps_every_line(tmp_path):
     assert stats["lamps"] == 28
     assert stats["furniture"] == 22
     assert len(re.findall(r"<circle ", svg)) == 28
+
+
+# ── 4. 分层与灯位元数据（0.9 B）──────────────────────────────────
+
+def test_layers_are_grouped_for_toggles(tmp_path):
+    """图层胶囊靠 `g.gs-base/room/furn/lum` 四个分组；没有分组就只能在界面上假装开关。
+
+    同时钉住顺序：底图 → 房间 → 家具 → 灯位。灯位必须最后画，
+    否则蓝框/橙块会盖住黑点，「灯摆在哪」就看不见了。
+    """
+    ir = STANDALONE / "work" / "ir.json"
+    if not ir.exists():
+        pytest.skip("缺 work/ir.json（先跑一次解析）")
+    svg, _ = _run_overlay(tmp_path, SAMPLES / "会议室_规则8x6_300lx", ir)
+
+    order = re.findall(r'<g class="(gs-[a-z]+)"', svg)
+    assert order == ["gs-base", "gs-room", "gs-furn", "gs-lum"], order
+    # 每层都要闭合，且只开一次
+    for name in order:
+        assert svg.count(f'<g class="{name}">') == 1
+    assert svg.count("</g>") == 4
+
+
+def test_lamps_carry_coordinates_for_popover(tmp_path):
+    """点灯位要浮出「序号 / 坐标 / z」。型号与光通量 IR 里没有就不带，不编空字段。"""
+    ir = STANDALONE / "work" / "ir.json"
+    if not ir.exists():
+        pytest.skip("缺 work/ir.json（先跑一次解析）")
+    svg, stats = _run_overlay(tmp_path, SAMPLES / "会议室_规则8x6_300lx", ir)
+
+    circles = re.findall(r"<circle [^>]*>", svg)
+    assert len(circles) == stats["lamps"] == 12
+    for i, c in enumerate(circles):
+        assert f'data-i="{i}"' in c
+        assert re.search(r'data-x="-?[\d.]+"', c)
+        assert re.search(r'data-y="-?[\d.]+"', c)
+    # 只有 IR 真给了 z 才写 data-z，且写了就要能解析成数
+    for c in circles:
+        m = re.search(r'data-z="(-?[\d.]+)"', c)
+        if m:
+            float(m.group(1))
+
+
+def test_lamp_records_keeps_missing_z_as_none():
+    room = {"luminaires": [{"x": 1, "y": 2, "z": 4.0}, {"x": "3", "y": 4}, {"bad": True}]}
+    recs = OV.lamp_records(room)
+    assert recs[0] == {"x": 1.0, "y": 2.0, "z": 4.0}
+    assert recs[1] == {"x": 3.0, "y": 4.0, "z": None}
+    assert len(recs) == 2
