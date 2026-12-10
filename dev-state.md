@@ -12,7 +12,7 @@
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
 | 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `790f657` |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `ac70ff9`（2026-12-10，已合 main 并推） |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `500496d`（2026-12-10，**未合 main**；`origin/main` 停在 `70fd514`，本地分叉 0 / 7） |
 | DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `62ac673` |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
@@ -66,6 +66,17 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
 
 ## 五、最近记录（2026-11-24 起）
 
+- **▶ 2026-12-10 晚（本会话）：D1 落灯按补灯图坐标 + 按型号批量换型**：
+  - **【版本】** 0.10.0 → **0.11.0**（MINOR：新增能力；工程/报告格式未变，旧 run 照读；唯一语义变化是 STF 灯名）。
+  - **【为什么先改灯名】** DIALux 按 `LumN=` 的**名字**归并原型。原来名字是 `CIRCLE-r7.6-0…-27`（逐盏唯一）→ 导入后 **28 盏 / 28 原型**，「更换该类型的所有灯具」一次只换 1 盏，批量能力在源头不成立。现在名字只表达型号（`NPTLED351` / `LEDPanelRc`）→ **原型数 == 型号数**；没选灯时按「图纸符号去序号」归并（原型数 = 符号种类数），**任何情况都不再逐盏唯一**。
+  - **【改名不丢回溯】** `make_inputs` 随 STF 落 `stf_luminaires.json`：名字 ↔ 原 DXF 符号 ↔ 坐标 ↔ 型号；`prototypes` 数也进回执。
+  - **【新通道】** `POST /api/real/replace_from_plan`（复合 job，与 readout 同形，不进 `_REAL_ACTIONS`——那张表对应平台命令）：读 `lamp_plan.json` + 回溯表，**一个型号一次** `dialux.real.replace_luminaires`（动作数 = 型号数）；`.evo` 0 盏时先导 STF；回执带 `LuminaireElement`/`LuminairePrototype` 两数（离线读 STEP）与终态判定。
+  - **【堵自动布灯】** 有 `lamp_plan.json` 时 `/api/real/place_luminaires` 直接拒（400，理由写明会覆盖补灯图坐标）；组内 `place` 有方案时走批量换型，无方案时保留按坐标逐盏（算法灯位 fallback）。
+  - **【修】** 落灯方案的 `symbol` 被二次去序号：`RECT-1555` 被削成 `RECT`，线性灯永远配不上型号（单测抓到）。方案里的 `symbol` 已是组名，去序号只发生在「图纸符号 → 分组」一侧。
+  - **【实测】** 真实 208 IR（`work/ir_cache/ir_e431de86eb08.json`，28 盏）：无方案 28 行/2 个名字；有方案 28 行/2 个名字（`NPTLED351`+`LEDPanelRc`）；坐标最大偏差 **0.0000 mm**。基线对照：`208_rebuilt_trial.evo` 28/2、`mvp3_lums.evo` 114/1、`e2_1` 28/**28**（退化样本）。
+  - **【门禁】** 新增 `tests/test_stf_batch.py` **17 条**；壳 **191 passed / 41 skipped / 1 failed**（那 1 条仍是既存环境腐化 `test_sample_ceiling`，未改测试）；`node --check` + `build_ui.py --check` 一致；dc 未改、未重跑。
+  - **【发布】** **未合 main、未 push、未发 Release**（origin/main 分叉 0 / 7）。真机未验：判据 `Prototype == 型号数`、`Element == 灯位数`、坐标逐位一致，需用户双击后端。
+  - **【证据】** `04_文档与档案/11_工作记录_本对话_20261210_D1批量换型.md`（含真机验收四步）。
 - **▶ 2026-12-10 下午（另一会话）：v0.10.0 灯具选择线**：
   - **【版本】** 0.9.0 → **0.10.0**（MINOR：新增能力；工程/报告/产物格式未变，旧 run 照读）。
   - **【新增】** `GET/POST /api/lamps`（随包 26 件清单 + 关键词/类型/色温/功率/光通量筛选）；界面「灯具选择」面板（在「更多输入」内，默认收起）；`POST /api/lamps/verify`（IES sha256 身份闸）；`POST /api/lamps/map`（图纸灯位 ↔ 型号，歧义/缺类型一律 ask）；`POST /api/lamps/select`（候选清单）。
