@@ -1,0 +1,1159 @@
+
+// 壳注入 window.__GS_TOKEN（每次启动随机生成）；浏览器直开（开发态）没有它，后端也不校验。
+// 包一层 fetch 自动带 Bearer，页面里其余代码不用关心鉴权。
+const GS_TOKEN = window.__GS_TOKEN || '';
+if (GS_TOKEN) {
+  const _rawFetch = window.fetch.bind(window);
+  window.fetch = (u, o) => {
+    o = Object.assign({}, o || {});
+    o.headers = Object.assign({}, o.headers || {}, { authorization: 'Bearer ' + GS_TOKEN });
+    return _rawFetch(u, o);
+  };
+}
+const $ = (id) => document.getElementById(id);
+const hint = (el, t, k = '') => { el.textContent = t || ''; el.dataset.kind = k; };
+// 页头副标题＝「现在该做什么」。只写真实回执里的数，不按点过哪些按钮推算。
+const setStatus = (t, tip = '') => {
+  const el = $('status');
+  el.textContent = t || '';
+  el.title = tip || t || '';
+};
+
+// ── 记住上次输入（零摩擦区）：路径与常用参数存本机，下次打开直接恢复 ──
+// 只存值、不校验存在性；文件不在了，解析会给出明确错误，不假装成功。
+const STORE_KEY = 'gs.inputs.v1';
+const INPUT_IDS = ['dxf', 'dxf-lum', 'pdf', 'ceil', 'flux', 'target'];
+const saveInputs = () => {
+  try {
+    const o = {};
+    INPUT_IDS.forEach((id) => { if ($(id)) o[id] = $(id).value; });
+    localStorage.setItem(STORE_KEY, JSON.stringify(o));
+  } catch (e) { /* 隐私模式/配额满：不挡主流程 */ }
+};
+const loadInputs = () => {
+  try {
+    const o = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+    let n = 0;
+    INPUT_IDS.forEach((id) => {
+      if ($(id) && o[id] !== undefined && o[id] !== '') { $(id).value = o[id]; n++; }
+    });
+    if (n) hint($('act-hint'), '已恢复上次的路径与参数；换图直接改，点「清空输入」重来');
+  } catch (e) { /* 坏数据就当没存过 */ }
+};
+INPUT_IDS.forEach((id) => {
+  const el = $(id);
+  if (el) el.addEventListener('change', saveInputs);
+});
+// 底部工程名：就是用户选的布局图文件名，不做额外猜测。
+function syncProject() {
+  const v = ($('dxf') && $('dxf').value.trim()) || '';
+  const name = v.split(/[\\/]/).pop() || '未选图纸';
+  $('sb-project').textContent = name;
+  $('sb-project').title = v || '未选图纸';
+}
+$('dxf').addEventListener('change', syncProject);
+$('dxf').addEventListener('input', syncProject);
+syncProject();
+loadInputs();
+
+// ── 通用确认框：只给高风险/不可逆动作加阻力 ──
+// 默认兜底：askConfirm 未调用时，取消/确认也能关框，避免空框卡住界面。
+$('confirm-no').onclick = () => { $('confirm').hidden = true; };
+$('confirm-yes').onclick = () => { $('confirm').hidden = true; };
+const askConfirm = (title, body, yesLabel = '继续') => new Promise((resolve) => {
+  $('confirm-title').textContent = title;
+  $('confirm-body').textContent = body;
+  $('confirm-yes').textContent = yesLabel;
+  const box = $('confirm');
+  box.hidden = false;
+  const done = (v) => {
+    box.hidden = true;
+    $('confirm-yes').onclick = null;
+    $('confirm-no').onclick = null;
+    resolve(v);
+  };
+  $('confirm-yes').onclick = () => done(true);
+  $('confirm-no').onclick = () => done(false);
+  $('confirm-no').focus();
+});
+const out = (html) => { const el = $('out-links'); el.innerHTML = html || ''; el.hidden = !el.textContent.trim(); };
+// 产物路径 → /file/ 链接。旧口径在 work/ 下只给文件名；新口径是 runs/<id>/artifacts/，
+// 路径里带 runs/ 就原样带上（后端只认 work/ 与 runs/ 两棵树）。别再把新路径压成文件名。
+const fileUrl = (p) => {
+  const s = String(p || '').replace(/\\/g, '/');
+  const i = s.indexOf('/runs/');
+  return i >= 0 ? '/file/' + s.slice(i + 1) : '/file/' + s.split('/').pop();
+};
+// 后端已给结构化错误：`error_code` 给程序判分支、`hint` 给用户看下一步（app.py:_fail）。
+// 界面只读 hint，不再拿正则去翻译后端中文——那张表本来就是「八条债」里的一条，
+// 后端一改词就失效，而且永远补不齐。
+const why = (r) => {
+  const o = (r && typeof r === 'object') ? r : { error: r };
+  return String(o.hint || '').trim() || String(o.error || '').trim()
+    || '操作没有完成，后端没给原因';
+};
+const body = () => ({ dxf: $('dxf').value.trim(), dxf_lum: $('dxf-lum').value.trim() || null,
+                      ceil_h: $('ceil').value.trim() === '' ? null : Number($('ceil').value),
+                      pdf: $('pdf').value.trim() || null });
+async function post(p, b) {
+  let r;
+  try {
+    r = await fetch('/api' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+  } catch (e) {
+    // 连不上本地服务（服务停了 / 窗口被关 / 端口不对）
+    throw new Error('连不上本地服务——服务可能已停止。请回到那个黑色窗口确认它还开着；若已关闭，重新双击「_启动光枢.bat」，然后用它给的地址打开页面。');
+  }
+  try { return await r.json(); } catch { return { ok: false, error: 'HTTP ' + r.status }; }
+}
+
+// ── 照度结果：预估 / 实测两轨，缺就写「缺」 ───────────────────────────
+// 后端 `_report_split()` 已经把两轨分开：
+//   estimate {available, source, e_avg…}   —— 只认清单里登记过的 details.estimate
+//   actual   {available, metrics{}, missing[{key,label,why}]}
+// 三种状态必须分开表达，混了就回到「报告不显示数据」的老路：
+//   还没跑   →「—」
+//   跑了但缺 →「缺」（悬停给 why）
+//   有数     → 数字 + 单位
+const RES = { est: null, real: null, crit: null };
+let SUM = null;                                    // 最近一次解析的摘要，供「复制」用
+const rnum = (v, d = 1) => {
+  const n = Number(v);
+  if (v === null || v === undefined || v === '' || !Number.isFinite(n)) return null;
+  return Number.isInteger(n) ? String(n) : n.toFixed(d);
+};
+// 六项指标 key → 判据表 metric；达标标记只做显示，不拦任何流程
+const RULE_OF = { e_avg: 'illuminance_avg', u0: 'uniformity_u0', ugr: 'ugr', ra: 'ra', lpd: 'lpd_target' };
+const judgeMark = (k, v) => {
+  const c = (RES.crit || {})[RULE_OF[k]];
+  if (!c || v == null || c.value == null || c.op == null) return '';
+  const ok = (c.op === '>=' || c.op === '≥') ? v >= c.value : v <= c.value;
+  return `<em class="mark ${ok ? 'ok' : 'bad'}" title="判据：${esc(c.clause_text || '')}">${ok ? '✓' : '✗'}</em>`;
+};
+const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g,
+  (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const resCell = (label, v, unit, mark = '') => (v == null
+  ? `<span class="na">${label} —</span>`
+  : `<span>${label} <b>${v}</b><i>${unit || ''}</i>${mark}</span>`);
+// 「缺」不是 0、也不是留白：说明白是哪一个数没拿到、为什么没拿到。
+const missCell = (label, whyText) =>
+  `<span class="na miss" title="${esc(whyText || '报告里没有这个数')}">${label} 缺</span>`;
+
+function renderRes() {
+  // 预估
+  if (!RES.est) {
+    $('res-est').innerHTML = '<span class="na">跑流水线后出数</span>';
+  } else if (RES.est.available === false) {
+    $('res-est').innerHTML = `<span class="na" title="${esc(RES.est.reason || '')}">这次没有预估</span>`;
+  } else {
+    $('res-est').innerHTML = [
+      resCell('Ē', rnum(RES.est.e_avg), 'lx'),
+      resCell('E_min', rnum(RES.est.e_min), 'lx'),
+      resCell('U₀', rnum(RES.est.u0, 3), ''),
+    ].join('');
+  }
+  // 实测
+  if (!RES.real) {
+    $('res-real').innerHTML = '<span class="na">取了 PDF 后出数</span>';
+  } else {
+    const m = RES.real.metrics || {};
+    const miss = RES.real.missing || [];
+    const whyOf = (k) => { const x = miss.find((i) => i.key === k); return x ? x.why : ''; };
+    const cell = (k, label, d, unit) => (m[k]
+      ? resCell(label, rnum(m[k].value, d), m[k].unit != null ? m[k].unit : unit, judgeMark(k, m[k].value))
+      : missCell(label, whyOf(k)));
+    $('res-real').innerHTML = [
+      cell('e_avg', 'Ē', 0, 'lx'), cell('u0', 'U₀', 2, ''),
+      cell('lpd', 'LPD', 2, 'W/m²'), cell('ugr', 'UGR', 1, ''),
+    ].join('') + (() => {
+      // 次一级的数降成一行小字：它们影响观感与合规，但不是"够不够亮"的判据。
+      const have = [
+        m.e_min ? `E_min ${rnum(m.e_min.value, 0)}` : '',
+        m.ra ? `Ra ${rnum(m.ra.value, 0)}` : '',
+        m.cct ? `${rnum(m.cct.value, 0)} K` : '',
+      ].filter(Boolean).join(' · ');
+      // 缺的项也要在界面上列出来。只写在 hint 里不够——hint 会被下一次点击冲掉。
+      // 缺项只报个数，名称与原因进 title：一行放不下六个指标的全名，挤成两行更难看。
+      const lack = miss.length ? `缺 ${miss.length} 项` : '';
+      const extra = [have, lack].filter(Boolean).join('　｜　');
+      const tip = miss.map((x) => `${x.label}：${x.why}`).join('\n');
+      return extra ? `<span class="res-extra" title="${esc(tip)}">${esc(extra)}</span>` : '';
+    })();
+  }
+  // 偏差徽章：只在两轨都有平均照度时出现；实测为分母，差值带符号与百分比。
+  // 不染色、不判达标 —— 它只回答「算法预估离实测差多少」，不是另一个判据。
+  const delta = $('res-delta');
+  const ea = RES.est && Number(RES.est.e_avg);
+  const ra = RES.real && RES.real.metrics && RES.real.metrics.e_avg && Number(RES.real.metrics.e_avg.value);
+  if (Number.isFinite(ea) && Number.isFinite(ra) && ra !== 0) {
+    const d = ea - ra;
+    const pct = (d / ra) * 100;
+    delta.textContent = `偏差 ${d >= 0 ? '+' : ''}${d.toFixed(0)} lx / ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+    delta.title = `算法预估 ${ea.toFixed(1)} lx，DIALux 实测 ${ra.toFixed(1)} lx；差值＝预估−实测`;
+    delta.hidden = false;
+  } else {
+    delta.hidden = true;
+    delta.textContent = '';
+  }
+  const b = $('res-badge');
+  if (RES.real && RES.real.available) { b.textContent = '含实测'; b.dataset.kind = 'ok'; }
+  else if (RES.real) { b.textContent = '实测缺项'; b.dataset.kind = 'est'; }
+  else if (RES.est) { b.textContent = '仅预估'; b.dataset.kind = 'est'; }
+  else { b.textContent = '未跑'; b.dataset.kind = ''; }
+}
+// ── 六步轨道：只读 manifest_stage，绝不读 stage ───────────────────────
+// 两个字段的区别（`_run_snapshot` 里能看全）：
+//   stage          —— 跑动中是"当前步骤名"（plan / export / real），终态被覆写成
+//                     done / failed / cancelled / interrupted；
+//   manifest_stage —— 七阶段 queued→parsed→confirmed→selected→inputs_ready→
+//                     real_results→delivered。
+// 拿 stage 画轨道，跑到一半会显示成「认图」，跑完显示成「已完成」，判据全错。
+const RAIL_DONE = { queued: -1, parsed: 2, confirmed: 2, selected: 3,
+                    inputs_ready: 3, real_results: 5, delivered: 6 };
+// 这张「六步 ↔ 七阶段」对应是界面侧定的：架构文档只给了六个名字，没给映射。
+// 后端改阶段名必须同改这里。认不出的阶段名一律不动轨道——停住比乱跳好。
+const RAIL = { done: -1, now: 0, realOk: null };
+
+function renderRail() {
+  const lis = $('rail').children;
+  for (let i = 0; i < lis.length; i++) {
+    const k = i + 1;
+    const li = lis[i];
+    const name = li.dataset.name || (li.dataset.name = li.textContent.trim());
+    let cls = '';
+    let tail = '';
+    if (RAIL.done >= k) cls = 'done';
+    else if (RAIL.now === k) cls = 'now';
+    // 第 4 格是唯一靠"另一个软件在场"的步骤：DIALux 没运行时如实标出来，
+    // 但不拦着点按钮——点了会拿到真机回执里的错，比灰着不解释好。
+    if (k === 4 && RAIL.realOk === false && cls !== 'done') {
+      cls = 'blocked';
+      tail = '<span class="why">未运行</span>';
+    }
+    li.className = cls;
+    li.innerHTML = esc(name) + tail;
+  }
+}
+
+// 每个动作回执都带 manifest_stage，就地推进轨道。
+// 少了这一步，只有「跑流水线」会动轨道，解析/核对/生成输入/抽数/打包都白跑。
+function noteStage(r) {
+  const ms = String((r && r.manifest_stage) || '');
+  if (!Object.prototype.hasOwnProperty.call(RAIL_DONE, ms)) return;
+  // 阶段只许前进（与 run_manifest 的 STAGE_ORDER 同义）。真机动作会新建一个 run，
+  // 它的 manifest 还是 queued——照单全收会把轨道从「选灯」打回「选图纸」，
+  // 把刚跑完的进度抹掉。倒退的一律不采纳。
+  if (RAIL_DONE[ms] < RAIL.done) return;
+  RAIL.done = RAIL_DONE[ms];
+  RAIL.now = RAIL.done >= 6 ? 0 : RAIL.done + 1;
+  renderRail();
+}
+
+async function refreshReal() {
+  const el = $('real-state');
+  try {
+    const s = await (await fetch('/api/real/status')).json();
+    if (!s.ok) { el.textContent = '状态未知'; el.dataset.kind = ''; return; }
+    RAIL.realOk = !!s.dialux_running;
+    el.dataset.kind = RAIL.realOk ? 'ok' : 'warn';
+    // 底部状态栏复用同一份只读事实，不另起判断
+    $('sb-dialux-dot').classList.toggle('on', RAIL.realOk);
+    $('sb-dialux').textContent = RAIL.realOk ? 'DIALux 在场' : 'DIALux 没运行';
+    el.textContent = RAIL.realOk
+      ? ('在场' + (s.last_calc_lux != null ? ` · 上次 ${s.last_calc_lux} lx` : ' · 还没算过'))
+      : '没运行';
+    renderRail();
+  } catch {
+    el.textContent = '连不上服务';
+    el.dataset.kind = 'warn';
+  }
+}
+
+function renderSummary(r) {
+  const f = r.furniture || {};
+  const bbox = (r.room.bbox_m || []).map((v) => v.toFixed(2)).join('×');
+  $('sum-grid').innerHTML = [
+    ['房间轮廓', r.room.points, '点'],
+    ['净面积', r.room.area_m2, 'm²'],
+    ['灯位', r.luminaires.total, '个'],
+    ['家具', `${f.adopted}/${f.count}`, '件'],
+    ['外包尺寸', bbox, 'm'],
+    ['净高', r.room.ceiling_h_m ?? '?', 'm'],
+  ].map(([k, v, u]) => `<div class="cell"><div class="ck">${k}</div><div class="cv">${v}<span class="cu">${u}</span></div></div>`).join('');
+  // 家具 0 件时要解释一句：默认示例就是空房间，不解释会像"解析坏了"
+  const noFurn = (f.count === 0 && f.excluded === 0)
+    ? '　·　这张图里没有家具实体（只有房间轮廓与灯位），属正常，不是解析失败'
+    : '';
+  $('sum-note').textContent = `灯位：线 ${r.luminaires.linear} · 点 ${r.luminaires.point}　｜　家具候选 ${f.count} 件，排除 ${f.excluded} 件柜/架` + noFurn;
+  const passed = r.checks.filter((c) => c.pass).length;
+  SUM = { area: r.room.area_m2, points: r.room.points, lum: r.luminaires.total,
+          furn: `${f.adopted}/${f.count}`, ceil: r.room.ceiling_h_m, passed, total: r.checks.length };
+  $('sum-copy').hidden = false;
+  setStatus(`已解析 ${r.room.area_m2} m² · 检查 ${passed}/${r.checks.length}`,
+    `下一步：看核对图，或跑流水线。房间 ${r.room.points} 点，灯位 ${r.luminaires.total} 个，家具 ${f.adopted}/${f.count} 件。`);
+  $('sum-when').textContent = `${passed}/${r.checks.length} 通过 · ${new Date().toLocaleTimeString()}`;
+  $('sum-when').dataset.kind = r.ok ? 'ok' : 'warn';
+  $('checks').innerHTML = r.checks.map((c) => `<li class="${c.pass ? 'ok' : 'warn'}"><span class="dot"></span>${c.name}<span class="det">${c.detail}</span></li>`).join('');
+}
+// 摘要复制：给周报/汇报用。数就在屏上，所以不弹 toast，只在操作提示里回一句。
+$('sum-copy').onclick = async () => {
+  if (!SUM) return;
+  const text = [
+    '光枢解析摘要',
+    `房间轮廓 ${SUM.points} 点 · 净面积 ${SUM.area} m² · 净高 ${SUM.ceil ?? '?'} m`,
+    `灯位 ${SUM.lum} 个 · 家具 ${SUM.furn} 件`,
+    `检查 ${SUM.passed}/${SUM.total} 通过`,
+  ].join('\n');
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove();
+  }
+  hint($('act-hint'), ok ? '摘要已复制' : '复制没成功：应用没拿到剪贴板权限', ok ? 'ok' : 'warn');
+};
+// 清空输入：高频可逆动作，一键归零并忘掉恢复记录
+$('clear-inputs').onclick = async () => {
+  const ok = await askConfirm('清空输入', '清空所有路径与参数，并忘掉上次的记录。示例图纸可以重新点「填入示例路径」。', '清空');
+  if (!ok) return;
+  ['dxf', 'dxf-lum', 'pdf', 'ies', 'evo', 'gb'].forEach((id) => { const el = $(id); if (el) el.value = ''; });
+  $('ceil').value = '4.0'; $('flux').value = '3000'; $('target').value = '300';
+  try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+  hint($('act-hint'), '已清空输入', 'ok');
+};
+
+$('demo').onclick = async () => {
+  try {                                    // 示例图纸随包携带，路径问服务要（到别人机器上也能用）
+    const s = await (await fetch('/api/samples')).json();
+    if (!s.ok) throw new Error('no samples');
+    $('dxf').value = s.dxf; $('dxf-lum').value = s.dxf_lum || '';
+    saveInputs();
+    hint($('act-hint'), '已填入示例路径');
+  } catch {
+    // 不再回落到本机开发路径：写死的 D:\dev\... 在别人电脑上必然指向不存在的位置，
+    // 而且界面还会说「已填入」，看起来一切正常。查不到就说查不到。
+    $('dxf').value = ''; $('dxf-lum').value = '';
+    hint($('act-hint'), '示例图纸没找到——请手动填你的 .dxf 完整路径');
+  }
+};
+$('run').onclick = async () => {
+  if (!body().dxf) return hint($('act-hint'), '先填布局图路径', 'warn');
+  $('run').disabled = true; hint($('act-hint'), '解析中…');
+  try {
+    const r = await post('/parse', body());
+    // 注意：`ok` 是"校验是否全绿"，不是"动作成没成"。样例 8×6 没有家具，
+    // ok=false 但房间、灯位都读出来了——这时该照常显示摘要，把没过的那项标出来，
+    // 而不是一句「没做成」把结果全吞掉。真正的失败看有没有 room。
+    if (!r.room) return hint($('act-hint'), '没做成：' + why(r), 'warn');
+    noteStage(r);
+    renderSummary(r);
+    const bad = (r.checks || []).filter((c) => !c.pass);
+    hint($('act-hint'), bad.length
+      ? `解析完成，${bad.length} 项没过：${bad.map((c) => c.name).join('、')}`
+      : '解析完成', bad.length ? 'warn' : 'ok');
+  }
+  catch (e) { hint($('act-hint'), '异常：' + e.message, 'warn'); }
+  finally { $('run').disabled = false; }
+};
+$('all').onclick = async () => {
+  if (!body().dxf) return hint($('act-hint'), '先填布局图路径', 'warn');
+  hint($('act-hint'), '一条龙进行中（解析→核对→生成输入）…');
+  try {
+    const r = await post('/all', body());
+    if (!r.summary) return hint($('act-hint'), '没做成：' + why(r), 'warn');
+    noteStage(r);
+    renderSummary(r.summary);
+    if (r.overlay?.path) { $('overlay-box').innerHTML = await (await fetch(fileUrl(r.overlay.path))).text();  }
+    out(r.inputs?.stf
+      ? `DIALux 房间文件（STF）：${r.inputs.stf} ｜ 家具模型 ${r.inputs.models} 件：${r.inputs.furniture_dir}`
+      : '');
+    const badAll = ((r.summary || {}).checks || []).filter((c) => !c.pass);
+    hint($('act-hint'), badAll.length
+      ? `一条龙完成，${badAll.length} 项没过：${badAll.map((c) => c.name).join('、')}`
+      : '一条龙完成', badAll.length ? 'warn' : 'ok');
+  } catch (e) { hint($('act-hint'), '异常：' + e.message, 'warn'); }
+};
+$('overlay').onclick = async () => {
+  hint($('act-hint'), '生成中…');
+  const r = await post('/overlay', body());
+  if (!r.ok) return hint($('act-hint'), '没做成：' + why(r), 'warn');
+  noteStage(r);
+  $('overlay-box').innerHTML = r.svg; 
+  hint($('act-hint'), `已叠出 ${r.stats?.furniture ?? '?'} 块家具轮廓`, 'ok');
+};
+$('ov-make').onclick = () => $('overlay').click();
+$('inputs').onclick = async () => {
+  hint($('act-hint'), '生成中…');
+  const r = await post('/inputs', body());
+  if (!r.ok) return hint($('act-hint'), '没做成：' + why(r), 'warn');
+  noteStage(r);
+  out(`DIALux 房间文件（STF）：${r.stf} ｜ 家具模型 ${r.models} 件 ｜ 家具落位表：${r.placement || '—'}`);
+  hint($('act-hint'), '已生成 DIALux 输入', 'ok');
+};
+$('report').onclick = async () => {
+  if (!body().pdf) return hint($('act-hint'), '先填 DIALux 报告 PDF 路径', 'warn');
+  hint($('act-hint'), '抽数中（大报告要等一两分钟）…');
+  const r = await post('/report', body());
+  if (!r.ok) return hint($('act-hint'), '没做成：' + why(r), 'warn');
+  noteStage(r);
+  // 后端分轨后：estimate / actual 直接给，values 保留给旧读法（别两边各读一套）。
+  if (r.actual) {
+    RES.real = r.actual;
+    if (r.estimate) RES.est = r.estimate;
+    if (r.criteria) RES.crit = r.criteria;
+  } else {                                  // 旧后端兜底：把 values 拼成同形状
+    const v = r.values || {};
+    const mk = (k, label, val, unit) => (val == null ? null : { label, value: val, unit });
+    const m = {};
+    [['e_avg', '平均照度 Ē', v.avg_lx, 'lx'], ['e_min', '最小照度 E_min', v.min_lx, 'lx'],
+     ['u0', '均匀度 U₀', v.u0, ''], ['lpd', '功率密度 LPD', v.lpd_w_m2, 'W/m²'],
+     ['ra', '显色指数 Ra', v.cri, ''], ['cct', '相关色温 CCT', v.cct_k, 'K']]
+      .forEach(([k, label, val, unit]) => { const o = mk(k, label, val, unit); if (o) m[k] = o; });
+    RES.real = { available: Object.keys(m).length > 0, metrics: m,
+                 missing: [{ key: 'ugr', label: '眩光 UGR', why: '报告里没有带标签的值' }] };
+  }
+  renderRes();
+  const mm = RES.real.metrics || {};
+  const miss = RES.real.missing || [];
+  const has = (k, d, u) => (mm[k] ? `${rnum(mm[k].value, d)}${u}` : '缺');
+  const htmlPath = (r.evidence && r.evidence.artifacts && r.evidence.artifacts.html) || '';
+  out(`报告页已生成：<a href="${esc(fileUrl(htmlPath || 'report.html'))}" target="_blank">打开报告</a> ｜ `
+    + `Ē ${has('e_avg', 0, ' lx')} ／ U₀ ${has('u0', 2, '')} ／ LPD ${has('lpd', 2, ' W/m²')}`
+    + ` ／ UGR ${has('ugr', 1, '')}`
+    + (miss.length ? `　｜　缺 ${miss.length} 项（悬停照度条可看原因）` : ''));
+  hint($('act-hint'), miss.length ? `抽数完成，${miss.length} 项报告里没有` : '抽数完成', miss.length ? 'warn' : 'ok');
+};
+
+// ── 运行区（P0-F）：进度、流水、停止 ─────────────────────────────────
+// 数据只有一个来源：GET /api/job/<id> → 后端 ServiceJob.to_dict()
+//   status / stage / percent / message / elapsed / steps[{name,adapter,metrics,artifacts,checks}]
+// 三条硬约束（cjh 2026-11-03 定）：
+//   ① 算法步是纯 Python 会抢 GIL，/api/job 可能十几秒答不上来 —— 界面必须自己说「还在算」，
+//      不能因为拿不到新数据就看着像死了；
+//   ② percent 口径由后端定（5 起 / 按完成步数推进 / 95 封顶 / 完成跳 100），前端只显示，不另算一套；
+//   ③ 点停止后只认后端回的 status==='cancelled'，不拿按钮变色冒充状态。
+const REAL_LABEL = { import_luminaire: '导入型号', place_luminaire_at: '按坐标落灯',
+                     import_stf: '导入 STF', place_furniture: '落家具',
+                     place_luminaires: '阵列落灯', replace_luminaires: '换型号',
+                     ugr: '算眩光', export_report: '导出报告' };
+const TERMINAL = ['done', 'failed', 'cancelled', 'interrupted'];
+// cancelled 只代表「请求已受理」。后端粒度是「步」：线程还在跑最后一步时 status 已经是 cancelled，
+// 但 finished_at 还没落，to_dict() 里就没有 elapsed。只有带 elapsed 才是真停住，否则继续轮询。
+const settled = (s) => s.status === 'done' || s.status === 'failed' || s.status === 'interrupted'
+  || (s.status === 'cancelled' && s.elapsed !== undefined && s.elapsed !== null);
+const pendingCancel = (s) => s.status === 'cancelled' && !settled(s);
+const STATUS_TEXT = { queued: '排队中', running: '运行中', done: '已完成',
+                      failed: '失败', cancelled: '已取消', interrupted: '已中断' };
+const POLL_MS = 700;          // 正常节奏：后端答得上就跟紧
+const POLL_SLOW_MS = 1200;    // 超时之后放慢，别在 GIL 上手拉手排队
+const POLL_TIMEOUT = 12000;   // 单次查询最多等 12 秒，超了就算「还没回话」，但不算失败
+
+const RUN = { job: null, phase: 'idle', poll: null, tick: null, inflight: false,
+              slow: false, flow: null, startedAt: 0, lastOk: 0, lastMove: 0, lastPct: -1, lastSteps: -1,
+              curStage: '' };      // 最近一次「正在跑哪一步」，步名只在这里留着给秒数行用
+
+const fmtNum = (v) => (typeof v === 'number' && !Number.isInteger(v))
+  ? String(Math.round(v * 100) / 100) : String(v);
+// 运行区的反馈只写在运行卡自己的消息行里；act-hint 归「解析/一条龙/核对/报告」四个按钮。
+// 消息行是 nowrap + 省略号（行高固定，不许它把卡顶高），所以必须同时挂 title——
+// 后端原话里最有用的半句（哪条校验没过）往往正好在被截掉的那一段。
+const runMsg = (t, k = '') => {
+  const el = $('run-msg');
+  el.textContent = t || '';
+  el.title = t || '';
+  el.dataset.kind = k;
+};
+
+function stepHtml(st, cur) {
+  // 真机步骤是另一套形状：{name,title,ok,detail,progress}——没有 adapter/metrics/checks。
+  // 硬套流水线那套会显示成「无校验 / （无指标）」，把真机每步的 detail 全吞掉。
+  if (st.title !== undefined || st.detail !== undefined) {
+    return `<li class="${cur && st.name === cur ? 'cur' : ''}">`
+      + `<div class="fl-head"><span class="fl-name">${esc(st.title || st.name)}</span>`
+      + `<span class="fl-ok ${st.ok ? 'pass' : 'fail'}">${st.ok ? '✓' : '✗'}</span></div>`
+      + (st.detail ? `<div class="fl-metrics" title="${esc(st.detail)}">${esc(st.detail)}</div>` : '')
+      + '</li>';
+  }
+  const checks = st.checks || [];
+  const bad = checks.filter((c) => !c.passed);
+  const cls = bad.length ? 'fail' : (checks.length ? 'pass' : 'wait');
+  const txt = bad.length ? `${bad.length}/${checks.length} 未过`
+    : (checks.length ? '校验通过' : '无校验');
+  const tip = checks.map((c) => (c.passed ? '✓ ' : '✗ ') + c.name
+    + (c.detail ? '：' + c.detail : '')).join('\n');
+  const ms = st.metrics || [];
+  const shown = ms.slice(0, 6).map((m) => `${esc(m.name)}=${esc(fmtNum(m.value))}${esc(m.unit || '')}`);
+  if (ms.length > 6) shown.push(`+${ms.length - 6} 项`);
+  // 产物只报名字和全路径（title）；不生成下载链接——平台产物不一定落在 /file/ 可服务的目录下，
+  // 给一个点开 404 的链接比不给更糟。
+  const arts = Object.entries(st.artifacts || {});
+  const art = arts.length
+    ? `<div class="fl-art">产出：${arts.slice(0, 4)
+        .map(([k, v]) => `<span title="${esc(v)}">${esc(k)}</span>`).join(' · ')}`
+      + `${arts.length > 4 ? ` · +${arts.length - 4}` : ''}</div>`
+    : '';
+  return `<li class="${cur && st.name === cur ? 'cur' : ''}">`
+    + `<div class="fl-head"><span class="fl-name">${esc(st.name)}</span>`
+    + `<span class="fl-adapter">${esc(st.adapter || '—')}</span>`
+    + `<span class="fl-ok ${cls}"${tip ? ` title="${esc(tip)}"` : ''}>${txt}</span></div>`
+    + `<div class="fl-metrics" title="${esc(shown.join(' · '))}">${shown.length ? shown.join(' · ') : '（无指标）'}</div>${art}</li>`;
+}
+
+function renderRun(s) {
+  const status = s.status || 'running';
+  // 只显示后端给的 percent。没有就 0，绝不按已跑的秒数猜一个。
+  const raw = Number(s.percent);
+  const pct = Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : 0;
+  RUN.lastOk = Date.now();
+  if (pct !== RUN.lastPct) { RUN.lastPct = pct; RUN.lastMove = Date.now(); }
+
+  $('prog-fill').style.width = pct + '%';
+  $('run-pct').textContent = (Number.isInteger(pct) ? pct : pct.toFixed(1)) + '%';
+
+  // 终态时后端把 stage 覆写成 done / failed / cancelled / error（**不是步名**），
+  // 所以「正在跑哪一步」只能从 running 期间的 stage 取；收尾文案一律以 message 为准。
+  // 真机验证：cancel 之后 stage 也从 plan 变成 cancelled，拿它拼「停在 X 之前」会出病句。
+  const STAGE_STOP = ['queued', 'running', 'done', 'failed', 'cancelled', 'error', 'interrupted'];
+  const stageRaw = (s.stage && STAGE_STOP.indexOf(String(s.stage)) < 0) ? String(s.stage) : '';
+  // 真机任务的 stage 固定是 'real'；显示成动作名才有意义。
+  const stage = stageRaw === 'real' ? (REAL_LABEL[s.action] || '真机') : stageRaw;
+  const running = status === 'running' || status === 'queued';
+  const waiting = pendingCancel(s);                 // 「已请求取消」不等于「已停」：显示 取消中
+  if (running && stage) RUN.curStage = stage;
+  // 轨道只认 manifest_stage。字段缺席就保持原样——拿 stage 补出来的就是假状态。
+  // 真机任务终态会把阶段推到 inputs_ready（或 ugr/报告推到 real_results），
+  // 所以这条在真机跑完后也会动，不用按钮自己记「点过第几步」。
+  noteStage(s);
+  $('run-stage').textContent = waiting ? '取消中'
+    : (running ? (STATUS_TEXT[status] || status) + (stage ? ' · 步骤 ' + stage : '')
+               : (STATUS_TEXT[status] || status));
+  $('run-stage').dataset.kind = status === 'done' ? 'ok'
+    : (waiting ? 'busy' : (TERMINAL.indexOf(status) >= 0 ? 'warn' : 'busy'));
+
+  if (s.message) runMsg(s.message);                    // 后端有话就以后端为准，清掉本地的 warn/ok 色
+
+  // 终态快照不一定带 steps；一旦渲染过就不许退回占位符，否则跑完那一刻列表会自己清空。
+  const steps = Array.isArray(s.steps) ? s.steps : [];
+  if (steps.length) { RUN.flow = steps; RUN.lastSteps = steps.length; RUN.lastMove = Date.now(); }
+  const shown = RUN.flow || [];
+  // plan 步的三项照度：按平台给的英文名取，不按顺序取（顺序会变）。
+  // 三个数同源同路径，界面把它们摆在一行，看不出「平均是维护值、最小是直射值」那种混账。
+  const planStep = shown.find((st) => st.name === 'plan' || st.name === 'layout');
+  if (planStep && Array.isArray(planStep.metrics)) {
+    const m = {};
+    planStep.metrics.forEach((it) => { m[it.name] = it.value; });
+    if (m.illuminance_avg != null) {
+      RES.est = { available: true, source: 'plan metrics',
+                  e_avg: m.illuminance_avg, e_min: m.illuminance_min, u0: m.uniformity_u0 };
+      renderRes();
+    }
+  }
+  const cur = (running || waiting) ? stage : '';   // 取消中这一步仍是「当前步」，别把高亮撤掉
+  $('flow').innerHTML = shown.length
+    ? shown.map((st) => stepHtml(st, cur)).join('')
+    : '<li class="muted">跑起来后逐条列出：步骤名 ／ 适配器 ／ 关键指标 ／ 校验</li>';
+  const fl = $('flow');                      // 真溢出才给底部渐隐，不然末行会被吃掉
+  fl.classList.toggle('more', fl.scrollHeight > fl.clientHeight + 1);
+
+  // 后端一旦答上话，立刻把「仍在算」收掉，别等下一个 0.5 秒的心跳。
+  RUN.slow = false;
+  $('prog').classList.remove('stale');
+  tickAge();
+}
+
+// 每 0.5 秒自己走一格：一是让「已跑 N 秒」在动（证明没死），二是判断后端是不是被 GIL 卡住了。
+function tickAge() {
+  const el = $('run-age');
+  if (!RUN.job && RUN.phase !== 'starting') { el.hidden = true; return; }
+  if (TERMINAL.indexOf(RUN.phase) >= 0) return;          // 终态文案由 finish() 定，别覆盖
+  el.hidden = false;
+  const now = Date.now();
+  const total = Math.max(0, Math.round((now - RUN.startedAt) / 1000));
+  const silent = Math.max(0, Math.round((now - RUN.lastOk) / 1000));   // 后端多久没回话
+  const idle = Math.max(0, Math.round((now - RUN.lastMove) / 1000));   // 多久没新进度
+  const prog = $('prog');
+
+  if (RUN.phase === 'starting') {
+    const stuck = silent >= 5;
+    prog.classList.toggle('stale', stuck);
+    el.dataset.kind = stuck ? 'stall' : '';
+    el.textContent = stuck
+      ? `正在解析图纸…已 ${total} 秒（解析要跑 Python，慢是正常的，别关窗口）`
+      : `正在解析图纸…已 ${total} 秒`;
+    return;
+  }
+  if (RUN.phase === 'cancelling') {
+    prog.classList.add('stale');
+    el.dataset.kind = 'stall';
+    // 真机上这条能挂几十秒：取消粒度是步，当前步跑完才停。要说清卡在谁身上。
+    el.textContent = `取消中：${RUN.curStage ? '步骤 ' + RUN.curStage + ' ' : '当前这一步'}要跑完才停 · 已 ${total} 秒`;
+    return;
+  }
+  const stuck = RUN.slow || silent >= 4;
+  prog.classList.toggle('stale', stuck || idle >= 5);
+  el.dataset.kind = (stuck || idle >= 5) ? 'stall' : '';
+  if (stuck) {
+    el.textContent = `仍在算：后端 ${silent} 秒没回话（算法步占满 CPU），还在等 · 已 ${total} 秒`;
+  } else if (idle >= 5) {
+    // 真机上最长的沉默不是「不回话」，是「一直在回、percent 不动」：
+    // 算法步只在步首/步尾报进度，一步跑 43 秒，进度条就站住 43 秒。这么说才不骗人。
+    el.textContent = `${RUN.curStage ? '步骤 ' + RUN.curStage + ' 在算' : '这一步还在算'}：`
+      + `已 ${idle} 秒没有新进度 · 总计 ${total} 秒`;
+  } else {
+    el.textContent = `已跑 ${total} 秒`;
+  }
+}
+
+function startTicker() {
+  if (RUN.tick) return;
+  RUN.tick = setInterval(tickAge, 500);
+  tickAge();
+}
+
+function stopTimers() {
+  if (RUN.poll) { clearTimeout(RUN.poll); RUN.poll = null; }
+}
+
+function schedulePoll(ms) {
+  stopTimers();
+  RUN.poll = setTimeout(pollOnce, ms);
+}
+
+// 一份 job 快照（不管来自轮询还是 cancel 的回应）都从这里进；返回 true ＝ 已经是终态。
+function ingest(s) {
+  renderRun(s);
+  const status = s.status || 'running';
+  const busy = status === 'queued' || status === 'running';
+  // 「取消中」这段窗口里任务其实还活着：不能放开开始按钮，否则会起第二条流水线。
+  const alive = busy || pendingCancel(s);
+  $('btn-start').disabled = alive || RUN.phase === 'starting';
+  $('btn-stop').disabled = !busy || RUN.phase === 'cancelling';
+  if (settled(s)) { finish(s); return true; }
+  return false;
+}
+
+function finish(s) {
+  const wasCancelling = RUN.phase === 'cancelling';
+  stopTimers();
+  if (RUN.tick) { clearInterval(RUN.tick); RUN.tick = null; }
+  RUN.phase = s.status;
+  RUN.slow = false;
+  const prog = $('prog');
+  prog.classList.remove('stale');
+  prog.classList.toggle('cancelled', s.status === 'cancelled');
+  prog.classList.toggle('failed', s.status === 'failed' || s.status === 'interrupted');
+  $('btn-start').disabled = false;
+  $('btn-stop').disabled = true;
+  const el = $('run-age');
+  el.hidden = false;
+  const secs = s.elapsed ? ` · 用时 ${s.elapsed} 秒` : '';
+  if (s.status === 'cancelled') {                       // 只在这里承认「已取消」
+    el.dataset.kind = 'stall';
+    // 不写「停在 X 之前/之后」：终态的 stage 已经被后端覆写成 cancelled，步名只剩 message 里有。
+    el.textContent = `已取消：后端在步与步之间停下${secs}`;
+    runMsg(s.message || '已取消', 'warn');
+  } else if (s.status === 'done') {
+    el.dataset.kind = '';
+    el.textContent = wasCancelling
+      ? `停止没赶上：最后一步已经跑完${secs}`
+      : `跑完${secs}`;
+    if (!s.message) runMsg(wasCancelling ? '停止没赶上：任务此时已完成' : '流水线跑完', wasCancelling ? 'warn' : 'ok');
+  } else if (wasCancelling && s.status === 'failed') {
+    // 真机撞出来的第二条（2026-11-03，布局图 4.3 秒点停止）：
+    // 取消粒度是「步」，这一步跑完后校验没过，失败先把任务收走了，cancel_requested 再没机会被看见。
+    // 既不能写「失败」（像是点停止点出来的），也不能写「已取消」（它没停住）。
+    el.dataset.kind = 'stall';
+    el.textContent = `停止没赶上：这一步跑完后校验没过，任务以失败收尾${secs}`;
+    runMsg((s.message || s.error || '校验未过') + '（停止请求未及生效）', 'warn');
+  } else {
+    el.dataset.kind = 'stall';
+    // 真机任务的失败原文是 app_real 抛的（如 init：no-window-process），没走 _fail，
+    // 所以没有 hint。它多半就是「DIALux 没开」，但这句只在真查过状态后才加。
+    const tail = (s.action && RAIL.realOk === false) ? '（DIALux 没运行：先打开工程再试）' : '';
+    el.textContent = (s.error || s.message || '中断') + tail + secs;
+    runMsg('失败：' + (s.error || s.message || '') + tail, 'warn');
+  }
+  // 「算完读数」把三段串成一个动作，回执里直接带分轨结果：
+  // 这里就地渲染，不再补打一次 /report——补打会让同一份数据有两条读法。
+  if (s.status === 'done' && s.receipt && s.receipt.actual
+      && s.receipt.actual.metrics && Object.keys(s.receipt.actual.metrics).length) {
+    RES.real = s.receipt.actual;
+    if (s.receipt.estimate) RES.est = s.receipt.estimate;
+    if (s.receipt.criteria) RES.crit = s.receipt.criteria;
+    renderRes();
+    const em = RES.real.metrics || {};
+    if (em.e_avg) setStatus(`DIALux 实测 Ē ${rnum(em.e_avg.value, 0)} lx`,
+      '实测值从 DIALux 报告里抽；达标标记按国标判据显示。');
+  }
+}
+
+async function pollOnce() {
+  if (!RUN.job || RUN.inflight) return;
+  RUN.inflight = true;
+  const ctl = new AbortController();
+  const cut = setTimeout(() => ctl.abort(), POLL_TIMEOUT);
+  try {
+    const res = await fetch('/api/job/' + encodeURIComponent(RUN.job), { signal: ctl.signal });
+    const r = await res.json();
+    if (!r.ok) {                                  // 任务不存在（服务重启过）：不能无限轮询
+      const err = new Error(r.error || '查不到任务');
+      err.fatal = true;
+      throw err;
+    }
+    RUN.slow = false;
+    if (!ingest(r)) schedulePoll(POLL_MS);
+  } catch (e) {
+    if (e && e.fatal) {
+      stopTimers();
+      if (RUN.tick) { clearInterval(RUN.tick); RUN.tick = null; }
+      RUN.phase = 'idle';
+      RUN.job = null;
+      $('btn-start').disabled = false;
+      $('btn-stop').disabled = true;
+      $('run-stage').textContent = '连接断开';
+      $('run-stage').dataset.kind = 'warn';
+      $('run-age').hidden = true;
+      runMsg('查不到任务：' + e.message + '（服务重启过？重跑一次）', 'warn');
+      return;
+    }
+    // 超时/拿不到：这就是 GIL 被算法步占住的现场。不弹错、不退出轮询，
+    // 只把 slow 立起来让 tickAge 说明白「还在算」，然后慢一拍再问。
+    RUN.slow = true;
+    schedulePoll(POLL_SLOW_MS);
+  } finally {
+    clearTimeout(cut);
+    RUN.inflight = false;
+  }
+}
+
+function resetRun() {
+  stopTimers();
+  if (RUN.tick) { clearInterval(RUN.tick); RUN.tick = null; }
+  RUN.job = null; RUN.phase = 'idle'; RUN.slow = false; RUN.flow = null; RUN.curStage = '';
+  RUN.startedAt = 0; RUN.lastOk = 0; RUN.lastMove = 0; RUN.lastPct = -1; RUN.lastSteps = -1;
+  RES.est = null; renderRes();          // 重跑时旧预估必须清掉，不能挂着上一轮的数
+  $('prog').className = 'prog';
+  $('prog-fill').style.width = '0';
+  $('run-pct').textContent = '—';
+  $('run-stage').textContent = '未开始';
+  $('run-stage').dataset.kind = '';
+  $('run-msg').textContent = '点「开始跑流水线」';
+  $('run-age').hidden = true;
+  $('run-age').textContent = '';
+  $('flow').innerHTML = '<li class="muted">跑起来后逐条列出：步骤名 ／ 适配器 ／ 关键指标 ／ 校验</li>';
+  $('btn-stop').disabled = true;
+}
+
+// 真机动作与「开始跑流水线」共用同一条轮询：回执给 run_id，轮 /api/job/<run_id>，
+// 进度、步骤流、终态判据全部复用 renderRun / pollOnce / finish，不另起一套状态机。
+async function startJob(path, payload, waitText) {
+  resetRun();
+  RUN.phase = 'starting';
+  RUN.startedAt = RUN.lastOk = RUN.lastMove = Date.now();
+  $('btn-start').disabled = true;
+  startTicker();
+  runMsg(waitText || '已提交，等后端接单…', 'busy');
+  let r;
+  try {
+    r = await post(path, payload);
+  } catch (e) {
+    RUN.phase = 'idle';
+    if (RUN.tick) { clearInterval(RUN.tick); RUN.tick = null; }
+    $('btn-start').disabled = false;
+    $('run-age').hidden = true;
+    runMsg('没发出去：' + e.message, 'warn');
+    return;
+  }
+  if (!r.ok) {
+    RUN.phase = 'failed';
+    RUN.job = null;
+    if (RUN.tick) { clearInterval(RUN.tick); RUN.tick = null; }
+    $('run-stage').textContent = '没起成';
+    $('run-stage').dataset.kind = 'warn';
+    $('run-age').hidden = true;
+    $('btn-start').disabled = false;
+    runMsg('没做成：' + why(r), 'warn');
+    return;
+  }
+  noteStage(r);
+  RUN.job = r.run_id;
+  RUN.phase = 'running';
+  RUN.startedAt = RUN.lastOk = RUN.lastMove = Date.now();
+  $('btn-stop').disabled = false;
+  renderRun({ status: 'queued', percent: 0, stage: '', manifest_stage: r.manifest_stage || '',
+              message: waitText || '已受理，等第一条进度' });
+  pollOnce();
+}
+
+// 高级输入默认收起：IES 与 evo 只在导入型号、打包交付时用得到，
+// 常驻会把卡片 1 撑高 76px，下排核对图跟着矮一截。
+const advRows = () => document.querySelectorAll('.adv');
+let advOpen = false;
+function setAdv(on) {
+  advOpen = on;
+  advRows().forEach((r) => { r.hidden = !on; });
+  $('adv').textContent = on ? '收起更多输入' : '更多输入';
+}
+$('adv').onclick = () => setAdv(!advOpen);
+
+$('btn-launch').onclick = async () => {
+  // 启动必须走后端：DIALux 只能由 WMI 拉起（子进程直启会被宿主沙箱注入 DLL，
+  // 计算进程 3 秒必崩），这条约束属于执行器，不该让界面背。
+  const evo = ($('evo')?.value || '').trim();
+  if (!evo) {
+    setAdv(true);
+    $('evo').focus();
+    return hint($('act-hint'), '先填「DIALux 工程 .evo」：落灯和计算都要有一个已打开的工程', 'warn');
+  }
+  await startJob('/real/launch_dialux', { evo }, '正在启动 DIALux 并打开工程（大工程要十几秒）…');
+  refreshReal();
+};
+
+$('btn-ies').onclick = async () => {
+  const ies = $('ies').value.trim();
+  if (!ies) {
+    setAdv(true);                        // 缺什么就把那个框露出来，别让人去猜藏在哪
+    $('ies').focus();
+    return hint($('act-hint'), '先填「灯型号 IES」：要导入 DIALux 的 .ies 文件路径', 'warn');
+  }
+  await startJob('/real/import_luminaire', { ies }, '正在把型号导入 DIALux…');
+};
+
+$('btn-place').onclick = async () => {
+  const ok = await askConfirm('按坐标落灯', '会把灯位写进当前打开的 DIALux 工程并保存。跑起来后别动鼠标；同位置已有的灯会跳过。', '开始落灯');
+  if (!ok) return;
+  // 坐标来自 IR（解析产物），不是界面猜的：x / y / z 都是解析时按净高写进去的。
+  // prototype 故意不给 —— 让 DIALux 用当前选中的型号；拿图块名（CIRCLE-r7.6）冒充型号会落错灯。
+  let ir;
+  try { ir = await (await fetch('/file/ir.json')).json(); }
+  catch { return hint($('act-hint'), '还拿不到灯位：先在卡片 2 点「解析」', 'warn'); }
+  const lum = ((ir.storeys || []).flatMap((st) => st.spaces || []))
+    .flatMap((sp) => sp.luminaires || []);
+  if (!lum.length) return hint($('act-hint'), '这张图没解析出灯位：换一张带灯位的布局图', 'warn');
+  const placements = lum.map((l) => ({ x: l.x, y: l.y, z: l.z, rot_z: l.rot_z || 0 }));
+  await startJob('/real/place_luminaire_at', { placements, save: true },
+                 `正在按图纸坐标落 ${placements.length} 盏灯…`);
+};
+
+$('btn-readout').onclick = async () => {
+  // 一条动作串三段（计算 → 导 PDF → 抽数）。分开点三次，人会在第二次和第三次
+  // 之间忘掉自己算的是哪一轮，而报告只认「当前结果」。
+  const pdf = body().pdf;
+  await startJob('/real/readout', pdf ? { pdf } : {},
+                 '正在算（大工程要一两分钟），算完自动导报告并取数…');
+};
+
+// 行动表从后端取：顺序与前置只许有一份真相，页面里不再抄一遍。
+(async () => {
+  try {
+    const r = await (await fetch('/api/group')).json();
+    const sel = $('entry');
+    (r.actions || []).forEach((a) => {
+      const o = document.createElement('option');
+      o.value = a.id;
+      o.textContent = `从「${a.label}」开始`;
+      sel.appendChild(o);
+    });
+  } catch { /* 服务没起就只留「一条龙」这一项，不假装有表 */ }
+})();
+
+$('btn-group').onclick = async () => {
+  const from = ($('entry').value || '').trim();
+  const b = { ...body(),
+              evo: ($('evo')?.value || '').trim() || null,
+              ies: ($('ies')?.value || '').trim() || null,
+              from: from || null };
+  const pick = $('entry').selectedOptions[0];
+  await startJob('/group/run', b,
+                 from ? `从「${pick.textContent}」开始跑…` : '一条龙跑起来…');
+};
+
+$('deliver').onclick = async () => {
+  const ok = await askConfirm('打包交付', '会生成一个新的交付 zip；同名旧包会被覆盖。确认当前结果就是你要交付的那一轮。', '打包');
+  if (!ok) return;
+  hint($('act-hint'), '打包中…');
+  const r = await post('/deliver', {
+    run_id: RUN.job || null,
+    evo: $('evo').value.trim() || null,
+    pdf: body().pdf,
+  });
+  if (!r.ok) return hint($('act-hint'), '没打成包：' + why(r), 'warn');
+  // 交付回执不带 manifest_stage（stage 只在包里有非 stale 实算产物时才推进），
+  // 所以这里不抢着点亮第 6 格——去问一次运行状态，以清单为准。
+  if (r.run_id) fetch('/api/job/' + encodeURIComponent(r.run_id)).then((x) => x.json())
+    .then((snap) => { if (snap && snap.ok) noteStage(snap); }).catch(() => {});
+  // 缺件必须当场列出来，不能只在包里写：用户不看 zip 里的 md。
+  const parts = String(r.zip || '').split(/[\\/]/);
+  const base = parts.pop();
+  const run = parts.pop();
+  const miss = r.missing || [];
+  out(`交付包：<a href="/file/deliver/${encodeURIComponent(run)}/${encodeURIComponent(base)}" target="_blank">${esc(base)}</a>`
+    + ` ｜ ${(r.entries || []).length} 个文件`
+    + (miss.length ? ` ｜ <b>缺 ${miss.length} 件</b>：${miss.map((m) => esc(m.what)).join('、')}`
+                   : ' ｜ 齐了'));
+  setStatus(`交付包 ${(r.entries || []).length} 个文件${miss.length ? ` · 缺 ${miss.length} 件` : ''}`,
+    miss.length ? `缺：${miss.map((m) => m.what).join('、')}。补法写在包里的「缺失清单.md」。`
+                : '包已齐，可以直接交给别人。');
+  hint($('act-hint'), miss.length
+    ? `包打好了，但缺 ${miss.length} 件 —— 补法写在包里的「缺失清单.md」`
+    : '交付包齐了', miss.length ? 'warn' : 'ok');
+};
+
+$('btn-start').onclick = async () => {
+  const b = body();
+  if (!b.dxf) return hint($('act-hint'), '先填布局图路径', 'warn');
+  resetRun();
+  RUN.phase = 'starting';
+  RUN.startedAt = RUN.lastOk = RUN.lastMove = Date.now();
+  $('btn-start').disabled = true;
+  $('run-stage').textContent = '启动中';
+  $('run-msg').textContent = '正在解析图纸并起流水线…';
+  startTicker();
+  runMsg('正在解析图纸并起流水线…', 'busy');
+  try {
+    const r = await post('/run', Object.assign({}, b, {
+      flux: Number($('flux').value) || 3000,
+      target_lux: Number($('target').value) || 300,
+    }));
+    if (!r.ok) {
+      RUN.phase = 'failed';
+      RUN.job = null;
+      if (RUN.tick) { clearInterval(RUN.tick); RUN.tick = null; }
+      $('run-stage').textContent = '失败';
+      $('run-age').hidden = true;
+      $('btn-start').disabled = false;
+      runMsg('没跑起来：' + why(r), 'warn');
+      return;
+    }
+    RUN.job = r.job_id;
+    RUN.phase = 'running';
+    RUN.startedAt = RUN.lastOk = RUN.lastMove = Date.now();
+    $('btn-stop').disabled = false;
+    // 立刻给一帧「排队中」：解析/算法步可能十几秒不回话，标题不能一直停在「启动中」
+    renderRun({ status: 'queued', percent: 0, stage: '',
+      message: `已起任务 ${r.job_id}（${r.rooms} 间房），等第一条进度` });
+    pollOnce();
+  } catch (e) {
+    RUN.phase = 'idle';
+    if (RUN.tick) { clearInterval(RUN.tick); RUN.tick = null; }
+    $('run-stage').textContent = '未开始';
+    $('run-age').hidden = true;
+    $('btn-start').disabled = false;
+    runMsg('异常：' + e.message, 'warn');
+  }
+};
+
+$('btn-stop').onclick = async () => {
+  if (!RUN.job || RUN.phase === 'cancelling') return;
+  RUN.phase = 'cancelling';
+  $('btn-stop').disabled = true;
+  startTicker();                                   // 让「取消中」的秒数也走起来
+  runMsg('已请求停止：后端粒度是「步」，正在跑的那一步要先跑完', 'busy');
+  // 这个 POST 同样可能被 GIL 卡住，给它 8 秒。超时不算失败——请求已经发出去了，
+  // 真正的判据是随后 /api/job 回的 status。
+  try {
+    const ctl = new AbortController();
+    const cut = setTimeout(() => ctl.abort(), 8000);
+    let r = null;
+    try {
+      const res = await fetch('/api/job/cancel', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ job_id: RUN.job }), signal: ctl.signal,
+      });
+      r = await res.json();
+    } finally { clearTimeout(cut); }
+    if (r && r.ok) {
+      if (!ingest(r)) pollOnce();
+    } else if (r && !r.ok) {
+      runMsg('停止没生效：' + why(r), 'warn');
+    }
+  } catch (e) {
+    runMsg('停止请求已发出，后端忙回得慢——继续看状态', 'busy');
+  }
+  pollOnce();
+};
+
+// 暂停：后端没有这个能力。原先是「可点 + 点了才解释」，但那等于让用户点一个永远不生效的键；
+// 现在按钮常驻 disabled，解释走 title（悬停即见），不进 Tab 焦点，也不冒充可用。
+
+// 心跳：每 5 秒报一次到。窗口关掉→心跳停→程序自己退出（只依赖我们自己的页面，不猜进程/标题）
+setInterval(() => { fetch('/api/ping').catch(() => {}); }, 5000);
+// 真机在场状态：8 秒一刷。只读端点，不碰 DIALux 窗口。
+renderRail();
+refreshReal();
+setInterval(refreshReal, 8000);
+
+// ── 底部状态栏留白：inline style 才会计入 body 的 scrollHeight（CSS 在 height:100% flex 下不计） ──
+// 固定状态栏占窗口最底一条；把等量空间加进可滚动内容，滚到底时最后一张卡正好停在它上方。
+function fitStatusbar() {
+  const sb = document.getElementById('statusbar');
+  if (!sb) return;
+  document.body.style.paddingBottom = (sb.offsetHeight + 14) + 'px';
+}
+fitStatusbar();
+window.addEventListener('resize', fitStatusbar);
+
+// ── 版本号：从后端读，界面不写死（2026-12-08 之前 /api/ping 里写死 0.1.0，改了十几次版本都没动）
+fetch('/api/ping').then((r) => r.json())
+  .then((s) => { if (s && s.version) { $('ver').textContent = 'v' + s.version; $('sb-ver').textContent = 'v' + s.version; } })
+  .catch(() => {});
+
+// ── 新手引导：第一次打开自动出现；勾「不再显示」就记住；右下角 ? 随时再看
+const TOUR_KEY = 'gs.tour.seen';
+const tour = $('tour');
+$('tour-open').onclick = () => { tour.hidden = false; };
+$('tour-ok').onclick = () => {
+  if ($('tour-never').checked) { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) {} }
+  tour.hidden = true;
+};
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { tour.hidden = true; $('confirm').hidden = true; } });
+// Ctrl/Cmd+Enter ＝ 一条龙。和点按钮走同一条路径，不另起一套流程。
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !$('all').disabled) {
+    e.preventDefault();
+    $('all').click();
+  }
+});
+try { if (!localStorage.getItem(TOUR_KEY)) tour.hidden = false; } catch (e) { tour.hidden = false; }
+
+// ── 文件选择器：每个路径框后面的「…」 → 后端弹原生对话框 ──
+document.querySelectorAll('.pick').forEach((b) => {
+  b.onclick = async () => {
+    const kind = b.dataset.kind;
+    b.disabled = true;
+    try {
+      const r = await (await fetch('/api/pick?kind=' + kind)).json();
+      if (r.ok && r.path) {
+        const id = b.dataset.target || (kind === 'dxf_lum' ? 'dxf-lum' : kind);
+        $(id).value = r.path;
+        saveInputs();
+        hint($('act-hint'), '已选：' + r.path);
+      } else if (!r.ok) {
+        hint($('act-hint'), '选择器没开起来：' + (r.error || r.message || '未知错误'), 'warn');
+      }
+      // r.ok && cancelled：用户取消了，不动
+    } catch (e) {
+      hint($('act-hint'), '连不上文件选择器', 'warn');
+    }
+    b.disabled = false;
+  };
+});
+
+// ── 国标判据：内置复核表 + 手改覆盖 + 导入国标 PDF 识别候选 ──
+// 判据只用于「达标/未达标」显示，不影响解析、落灯、计算。
+let CRIT = null;
+async function loadCriteria() {
+  try {
+    const r = await (await fetch('/api/criteria')).json();
+    if (!r.ok) return;
+    CRIT = r.criteria || {};
+    RES.crit = CRIT;
+    renderCrit();
+  } catch { /* 服务没起就不画，别挡主界面 */ }
+}
+function renderCrit() {
+  if (!CRIT) return;
+  $('crit-grid').innerHTML = Object.entries(CRIT).map(([m, c]) => {
+    const v = c.value == null ? '' : c.value;
+    const src = `${c.standard || ''} ${c.table || ''} 第 ${c.clause || ''} 条`.trim();
+    return `<div class="row"><label class="lbl">${esc(c.label || m)}</label>
+      <input class="num" data-metric="${esc(m)}" type="number" step="any" value="${esc(String(v))}" title="${esc(src)}">
+      <span class="unit">${esc(c.unit || '')} ${esc(c.op || '')}</span>
+      ${c.overridden ? '<span class="ov">已改</span>' : ''}</div>`;
+  }).join('');
+}
+function readCritInputs() {
+  const out = {};
+  document.querySelectorAll('#crit-grid input').forEach((i) => {
+    const v = i.value.trim();
+    out[i.dataset.metric] = v === '' ? null : Number(v);
+  });
+  return out;
+}
+$('crit-save').onclick = async () => {
+  const r = await post('/criteria', { values: readCritInputs() });
+  if (!r.ok) return hint($('act-hint'), '判据没存上：' + why(r), 'warn');
+  CRIT = r.criteria || {};
+  RES.crit = CRIT;
+  renderCrit();
+  renderRes();
+  hint($('act-hint'), '判据已保存（只影响达标显示）', 'ok');
+};
+$('crit-reset').onclick = async () => {
+  const ok = await askConfirm('恢复默认判据', '你改过的达标阈值会全部丢弃，恢复成内置复核表。', '恢复默认');
+  if (!ok) return;
+  const r = await post('/criteria/reset', {});
+  if (!r.ok) return hint($('act-hint'), '没恢复成：' + why(r), 'warn');
+  CRIT = r.criteria || {};
+  RES.crit = CRIT;
+  renderCrit();
+  renderRes();
+  hint($('act-hint'), '判据已恢复内置默认', 'ok');
+};
+$('gb-ingest').onclick = async () => {
+  const pdf = $('gb').value.trim();
+  if (!pdf) return hint($('act-hint'), '先填国标 PDF 路径（点「…」选文件）', 'warn');
+  hint($('act-hint'), '识别中（切条文＋抽数值，大文件要等一会）…', 'busy');
+  const r = await post('/criteria/ingest', { pdf });
+  if (!r.ok) return hint($('act-hint'), '没识别成：' + why(r), 'warn');
+  const cands = r.candidates || [];
+  if (!cands.length) {
+    $('crit-cand').innerHTML = `<p class="note">${esc(r.note || '没抽出条文。国标若是扫描件（没有文本层），识别不了；可手改上方数字。')}</p>`;
+    return hint($('act-hint'), '没抽出数值候选', 'warn');
+  }
+  const labelOf = (m) => ((CRIT || {})[m] || {}).label || m;
+  $('crit-cand').innerHTML = `<p class="note">入库 ${r.clauses} 条条文，抽到 ${cands.length} 条数值候选——逐条核对再点「应用」（只填进上方输入框，点「保存判据」才生效）：</p>`
+    + cands.map((c, i) => `<div class="cand"><span class="ck">第 ${esc(c.clause_no || '?')} 条 · 第 ${esc(String(c.page || '?'))} 页</span>
+        <span class="qt">${esc(c.quote)}</span>
+        <div class="acts">${Object.entries(c.values).map(([m, v]) =>
+          `<button class="btn sm" data-app="${i}:${esc(m)}:${v}">${esc(labelOf(m))} = ${v}</button>`).join(' ')}</div></div>`).join('');
+  hint($('act-hint'), `国标入库 ${r.clauses} 条，抽到 ${cands.length} 条候选`, 'ok');
+};
+$('crit-cand').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-app]');
+  if (!btn) return;
+  const [i, m, v] = btn.dataset.app.split(':');
+  const inp = document.querySelector(`#crit-grid input[data-metric="${CSS.escape(m)}"]`);
+  if (inp) inp.value = v;
+  hint($('act-hint'), `候选 ${Number(i) + 1} 已填进「${m}」输入框——核对无误后点「保存判据」生效`, 'ok');
+});
+loadCriteria();
+
+// ── 拖放：壳把落下的文件路径塞进来（网页自己拿不到路径） ──
+window.__gsDropFiles = (paths) => {
+  const dxf = [], pdf = [], ies = [], evo = [];
+  for (const p of (paths || [])) {
+    const ext = ((p || '').split('.').pop() || '').toLowerCase();
+    if (ext === 'dxf') dxf.push(p);
+    else if (ext === 'pdf') pdf.push(p);
+    else if (ext === 'ies') ies.push(p);
+    else if (ext === 'evo') evo.push(p);
+  }
+  if (dxf.length >= 1) { $('dxf').value = dxf[0]; $('dxf-lum').value = dxf.length >= 2 ? dxf[1] : $('dxf-lum').value; }
+  if (pdf.length >= 1) $('pdf').value = pdf[0];
+  if (ies.length >= 1) $('ies').value = ies[0];
+  if (evo.length >= 1) $('evo').value = evo[0];
+  const n = dxf.length + pdf.length + ies.length + evo.length;
+  hint($('act-hint'), n ? ('已放入 ' + n + ' 个文件（按类型归位）') : '没有认出的文件（要 .dxf / .pdf / .ies / .evo）', n ? '' : 'warn');
+  syncProject();
+};
+// ── 拖放提示层：壳在 Enter/Leave 时调 __gsDragState ──
+// 浏览器直开（开发态）没有 __GS_TOKEN，也没有壳，才用原生 drag 事件兜底；
+// exe 里不让页面接管 HTML5 拖放，免得挡住壳侧的路径注入。
+function dragState(on) {
+  const el = $('drop-mask');
+  if (el) el.hidden = !on;
+}
+window.__gsDragState = dragState;
+if (!GS_TOKEN) {
+  ['dragenter', 'dragover'].forEach((t) => window.addEventListener(t, (e) => {
+    const types = (e.dataTransfer && e.dataTransfer.types) || [];
+    if (Array.prototype.indexOf.call(types, 'Files') < 0) return;
+    e.preventDefault();
+    dragState(true);
+  }));
+  window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) dragState(false); });
+  window.addEventListener('drop', () => dragState(false));
+}
