@@ -1123,7 +1123,11 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
                 raise ValueError("还没有 STF：先点「生成 DIALux 输入」")
             _registry_call("dialux.real.import_stf", {"stf": str(stf)})
             imported = True
-            counts = _evo_counts(evo)
+            # DIALux 导入 STF 后把结果存回 run 目录的 room.evo（与 room.stf 同茎），
+            # 不是前端「工程 .evo」字段——那可能还指向另一个空工程。以 room.evo 为准，
+            # 读不到再退回 evo 兜底。
+            out_evo = _run_artifact_file(run_id, "room.evo")
+            counts = (_evo_counts(out_evo) if out_evo.is_file() else None) or _evo_counts(evo)
             if counts is None or int(counts.get("elements") or 0) == 0:
                 raise ValueError(
                     "STF 导入动作已跑，但工程里还是 0 个灯位（DIALux 没重建场景）。"
