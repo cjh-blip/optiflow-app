@@ -359,6 +359,7 @@ def _lamp_catalog(body: dict) -> dict:
             "cct_k": _num_or_none(item.get("cct_k")),
             "cri": _num_or_none(item.get("cri")),
             "beam_angle_deg": _num_or_none(item.get("beam_angle_deg")),
+            "size_m": item.get("size_m"),
             "ies_file": str(ies),
             "ies_path": ies_path,
             "ies_ok": ies_ok,
@@ -462,6 +463,162 @@ def _lamp_candidates(body: dict) -> dict:
             "next": ("若单选：把 ies_path 填进「型号 .ies」后走既有导入型号流程；"
                      "若多选：需要的盏数映射来自图纸灯位，下一步再接批量落灯。"),
             "note": payload["note"]}
+
+
+def _lamp_mapping(body: dict) -> dict:
+    """图纸灯位 ↔ 用户选中的型号：能确定就给方案，有歧义就 ask，**绝不猜**。
+
+    为什么要这条：落灯快照每一条都要写「这个型号落几盏」，而这个数字只能来自
+    图纸。界面只知道「用户挑了哪几个型号」。两边对不上时替用户选一个，
+    就会造出「灯是错的、但流程全绿」——比报错更危险。
+
+    规则（写死在这里，改规则要先改这段注释）：
+
+    1. 图纸灯位按「同一房间 + 去掉序号符号 + 类型」分组，序号只表示第几盏；
+    2. 类型兼容表：图纸 ``point`` 可配 ``point/downlight/panel``，``linear`` 只配 ``linear``；
+       图纸类型认不出 → 直接 ask，不静默降级；
+    3. 一组只对上**一个**型号 → 落进方案；对上两个以上 → ask（给出候选）；
+    4. 一组一个都对不上 → ask（说明缺哪一类）；
+    5. 给了 ``assignments``（用户在 ask 里选过）就按选择走，但仍要过类型兼容检查。
+    """
+    rid = str(body.get("run_id") or "").strip() or None
+    explicit = str(body.get("ir_path") or "").strip()
+    ir_path = Path(explicit).expanduser() if explicit else _run_artifact_file(rid, "ir.json")
+    if not ir_path.is_file():
+        return {"ok": False, "code": "no_ir",
+                "message": "还没有解析结果（ir.json）：先解析图纸，再谈型号对应",
+                "how": "点「解析」或「一条龙」跑一次"}
+
+    catalog = _lamp_catalog({k: v for k, v in body.items()
+                             if k not in ("skus", "assignments", "run_id", "ir_path")})
+    if not catalog.get("ok"):
+        return catalog
+    skus = body.get("skus")
+    if isinstance(skus, str):
+        skus = [s.strip() for s in skus.split(",") if s.strip()]
+    if not isinstance(skus, list) or not skus:
+        return {"ok": False, "code": "no_selection", "message": "先勾选至少一个型号"}
+    wanted = {str(s) for s in skus}
+    models = [r for r in catalog["items"] if r["sku"] in wanted and r["ies_ok"]]
+    if not models:
+        return {"ok": False, "code": "no_usable_model",
+                "message": f"选中的型号里没有可用 IES 的：{sorted(wanted)}"}
+
+    try:
+        ir = json.loads(ir_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return {"ok": False, "code": "ir_unreadable", "message": f"IR 读不了：{e}"}
+
+    groups = _drawing_groups(ir)
+    if not groups:
+        return {"ok": False, "code": "no_drawing_luminaires",
+                "message": "这张图的 IR 里没有灯位：布局图/灯具图都没给出灯的位置"}
+
+    compat = {"point": {"point", "downlight", "panel"}, "linear": {"linear"}}
+    asks: list[dict] = []
+    chosen: dict[str, dict] = {}
+    overrides = body.get("assignments") if isinstance(body.get("assignments"), dict) else {}
+
+    for g in groups:
+        allowed = compat.get(g["kind"])
+        if allowed is None:
+            asks.append({"group": g["id"], "reason": "unknown_kind",
+                         "question": (f"{g['space']} 的 {g['symbol']}（{g['count']} 盏）"
+                                      f"类型认不出（kind={g['kind'] or '空'}），"
+                                      "这一组该用哪类型号？"),
+                         "options": [{"sku": m["sku"], "model": m["model"]} for m in models]})
+            continue
+        pool = [m for m in models if str(m.get("kind") or "").lower() in allowed]
+        pick = overrides.get(g["id"])
+        if pick:
+            by_sku = {m["sku"] for m in pool}
+            if pick not in by_sku:
+                asks.append({"group": g["id"], "reason": "override_incompatible",
+                             "question": (f"{g['space']} 的 {g['symbol']} 是 {g['kind']} 型，"
+                                          f"选的 {pick} 类型对不上"),
+                             "options": [{"sku": m["sku"], "model": m["model"]} for m in pool]})
+                continue
+            chosen[g["id"]] = next(m for m in pool if m["sku"] == pick)
+            continue
+        if len(pool) == 1:
+            chosen[g["id"]] = pool[0]
+        elif len(pool) > 1:
+            asks.append({"group": g["id"], "reason": "ambiguous",
+                         "question": (f"{g['space']} 的 {g['symbol']}（{g['count']} 盏、"
+                                      f"{g['kind']} 型）对上 {len(pool)} 个型号，用哪个？"),
+                         "options": [{"sku": m["sku"], "model": m["model"],
+                                      "power_w": m["power_w"], "flux_lm": m["flux_lm"]}
+                                     for m in pool]})
+        else:
+            asks.append({"group": g["id"], "reason": "no_compatible_model",
+                         "question": (f"{g['space']} 的 {g['symbol']} 是 {g['kind']} 型，"
+                                      "但选中型号里没有这一类；要么补选一个，要么改类型"),
+                         "options": [{"sku": m["sku"], "model": m["model"], "kind": m["kind"]}
+                                     for m in models]})
+
+    used = {m["sku"] for m in chosen.values()}
+    unused = sorted({m["sku"] for m in models} - used)
+
+    if asks:
+        return {"ok": False, "status": "ask", "code": "need_mapping_decision",
+                "message": f"{len(asks)} 组灯位需要你定型号，界面不替你猜",
+                "groups": groups, "questions": asks, "unused_skus": unused,
+                "how": "选完把 assignments 传回来（group → sku），或在界面上逐个点"}
+
+    plan = {
+        "kind": "lamp_plan",
+        "note": "落灯方案：每组图纸灯位对应一个型号与盏数。盏数来自图纸，不来自估算。",
+        "ir": str(ir_path),
+        "groups": [{"id": g["id"], "space": g["space"], "symbol": g["symbol"],
+                    "kind": g["kind"], "count": g["count"], "dims": g["dims"],
+                    "sku": chosen[g["id"]]["sku"], "model": chosen[g["id"]]["model"],
+                    "ies_path": chosen[g["id"]]["ies_path"],
+                    "ies_sha256": chosen[g["id"]]["ies_sha256"]} for g in groups],
+        "total_count": sum(g["count"] for g in groups),
+        "unused_skus": unused,
+    }
+    out_dir = _run_artifact_dir(rid) if rid else WORK
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / "lamp_plan.json"
+    path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"ok": True, "status": "ok", "plan_path": str(path),
+            "total_count": plan["total_count"], "groups": plan["groups"],
+            "unused_skus": unused,
+            "note": ("方案只做「型号 ↔ 灯位组」的对应；真正的批量落灯还要接 DIALux，"
+                     "本步不碰真机。")}
+
+
+def _drawing_groups(ir: dict) -> list[dict]:
+    """按「房间 + 去序号符号 + 类型」把图纸灯位分组。
+
+    符号里的 ``-0``/``-12`` 是第几盏，不是型号：``CIRCLE-r7.6-7`` 与
+    ``CIRCLE-r7.6-8`` 是同一组。不归并就会得出「28 组各 1 盏」，
+    与 DIALux 里 28 个原型那个坑是同一个形状。
+    """
+    import re as _re
+
+    def base(sym: str) -> str:
+        return _re.sub(r"-\d+$", "", str(sym or "")).strip() or "（无符号）"
+
+    out: dict[tuple, dict] = {}
+    for st in ir.get("storeys") or []:
+        for sp in st.get("spaces") or []:
+            if str(sp.get("name", "")).startswith("家具_"):
+                continue
+            for lum in sp.get("luminaires") or []:
+                sym = base(lum.get("symbol"))
+                kind = str(lum.get("kind") or "").lower()
+                key = (str(sp.get("id") or sp.get("name") or ""), sym, kind)
+                g = out.get(key)
+                if g is None:
+                    g = {"id": f"{key[0]}|{sym}|{kind}", "space": str(sp.get("name") or key[0]),
+                         "symbol": sym, "kind": kind,
+                         "dims": lum.get("dims") or {}, "count": 0, "z_missing": 0}
+                    out[key] = g
+                g["count"] += 1
+                if lum.get("z") is None:
+                    g["z_missing"] += 1
+    return list(out.values())
 
 
 def _run_parse_config(ceil_h: float | None) -> dict:
@@ -2315,6 +2472,9 @@ class Handler(BaseHTTPRequestHandler):
 
             if self.path == "/api/lamps":                    # 灯库清单（POST：筛选参数走 body）
                 return self._json(_lamp_catalog(b))
+
+            if self.path == "/api/lamps/map":                # 图纸灯位 ↔ 型号：能定就给方案，歧义就 ask
+                return self._json(_lamp_mapping(b))
 
             if self.path == "/api/lamps/verify":             # 身份闸：核对记录里那份 IES 还在不在、是不是同一份
                 return self._json(_verify_ies_fingerprint(
