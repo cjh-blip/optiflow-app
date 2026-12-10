@@ -809,6 +809,8 @@ _reg(Command(
         Param("ies", "path", help="新灯具 IES/LDT/GLDF 文件绝对路径"),
         Param("source_prototype", "str", help="要替换的旧型号名（scope=all 必填）"),
         Param("prototype_name", "str", required=False, help="CatalogListBox 新型号名（空＝从文件名推导）"),
+        Param("source_count", "int", required=False, help="要替换的原型盏数；DIALux 占位原型名是自带的（请替换 N），按盏数兜底匹配源类型"),
+        Param("assume_selected", "bool", required=False, help="true＝调用方已在 DIALux 里手动选中源原型，驱动跳过自动查找"),
         Param("scope", "str", required=False, help="all（该类型全部）或 selected（当前选中，缺省 all）"),
     ),
 ))
