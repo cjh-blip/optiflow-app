@@ -1124,6 +1124,10 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
             _registry_call("dialux.real.import_stf", {"stf": str(stf)})
             imported = True
             counts = _evo_counts(evo)
+            if counts is None or int(counts.get("elements") or 0) == 0:
+                raise ValueError(
+                    "STF 导入动作已跑，但工程里还是 0 个灯位（DIALux 没重建场景）。"
+                    "看 DIALux 有没有弹报错框：点掉后重试；还不行就截当前 DIALux 界面发我")
 
     calls: list[dict] = []
     for model in models:
