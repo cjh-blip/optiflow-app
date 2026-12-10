@@ -288,3 +288,27 @@ def test_plan_endpoint_is_wired_before_the_generic_real_route() -> None:
 def test_plan_job_does_not_claim_a_platform_command() -> None:
     """换型是壳的编排，不是平台新命令——白名单里不该出现它。"""
     assert "replace_from_plan" not in app._REAL_ACTIONS
+
+
+def test_plan_job_pins_paths_before_reserving(monkeypatch, tmp_path: Path) -> None:
+    """方案 / 回溯表 / 工程路径在占真机前定死。
+
+    `_reserve_real` 可能因原 run 已终态而新开一次运行；到那时再按新 run 找方案
+    就会「200 之后报找不到方案」。所以路径必须随 body 传下去。
+    """
+    plan = _write(tmp_path, "lamp_plan.json", _plan())
+    monkeypatch.setattr(app, "_run_artifact_file",
+                        lambda rid, name: plan if name == "lamp_plan.json" else tmp_path / name)
+    monkeypatch.setattr(app, "_project_evo", lambda rid: str(tmp_path / "room.evo"))
+    seen: dict = {}
+
+    def _fake_reserve(kind, body, action):
+        seen.update(kind=kind, body=dict(body), action=action)
+        return "rid-new"
+
+    monkeypatch.setattr(app, "_reserve_real", _fake_reserve)
+    monkeypatch.setattr(app.threading, "Thread",
+                        lambda **kw: type("T", (), {"start": lambda self: None})())
+    assert app._start_plan_job({"run_id": "old"}) == "rid-new"
+    assert seen["body"]["plan_path"] == str(plan)
+    assert seen["body"]["evo"].endswith("room.evo")

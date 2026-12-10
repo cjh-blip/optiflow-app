@@ -1027,7 +1027,9 @@ def _plan_models(plan: dict) -> list[str]:
 
 
 def _replace_from_plan(run_id: str | None, evo: str | None = None,
-                       ensure_import: bool = True) -> dict:
+                       ensure_import: bool = True,
+                       plan_path: str | None = None,
+                       trace_path: str | None = None) -> dict:
     """把「落灯方案」变成 DIALux 里的批量换型：一次型号一次调用。
 
     为什么不去点画布：STF 导入时灯位已经按补灯图的坐标就位（占位符，2026-10-05
@@ -1039,7 +1041,7 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
       2. `stf_luminaires.json` 的灯名 == 型号名：否则 DIALux 里的原型名对不上，
          换型会找不到源类型（那时要重跑「生成 DIALux 输入」）。
     """
-    plan_path = _run_artifact_file(run_id, "lamp_plan.json")
+    plan_path = Path(plan_path) if plan_path else _run_artifact_file(run_id, "lamp_plan.json")
     if not plan_path.is_file():
         raise ValueError("还没有落灯方案（lamp_plan.json）：先勾型号、点「生成落灯方案」")
     try:
@@ -1050,7 +1052,7 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
     if not models:
         raise ValueError("落灯方案里没有型号：`groups[].model` 全空")
 
-    trace_path = _run_artifact_file(run_id, "stf_luminaires.json")
+    trace_path = Path(trace_path) if trace_path else _run_artifact_file(run_id, "stf_luminaires.json")
     try:
         trace = json.loads(trace_path.read_text(encoding="utf-8")) if trace_path.is_file() else {}
     except (OSError, ValueError):
@@ -1495,7 +1497,7 @@ def _start_readout_job(body: dict) -> str:
     return run_id
 
 
-def _run_plan_job(run_id: str) -> None:
+def _run_plan_job(run_id: str, body: dict) -> None:
     """按方案换型：复合动作（一次型号一次 replace），与 readout 同一种 job 形状。
 
     为什么不进 `_REAL_ACTIONS`：那张表里的每一项都对应**平台的一条命令**
@@ -1510,7 +1512,9 @@ def _run_plan_job(run_id: str) -> None:
     app_real.set_step_sink(lambda ev: _append_step(job, ev))
     try:
         _begin_activity(run_id, "replace_from_plan")
-        receipt = _replace_from_plan(run_id)
+        receipt = _replace_from_plan(
+            run_id, evo=body.get("evo"),
+            plan_path=body.get("plan_path"), trace_path=body.get("trace_path"))
         _job_done(job, receipt)
         counts = receipt.get("evo_counts") or {}
         detail = (f"{receipt.get('models')} 个型号换型；"
@@ -1538,12 +1542,23 @@ def _run_plan_job(run_id: str) -> None:
 
 
 def _start_plan_job(body: dict) -> str:
-    """按方案换型：先确认方案在（不在就 400，不占真机），再起线程。"""
+    """按方案换型：先确认方案在（不在就 400，不占真机），再起线程。
+
+    **方案 / 回溯表 / 工程三样路径在这里定死并随 body 传下去**：`_reserve_real`
+    可能因为原 run 已终态而新开一次运行，新 run 的 artifacts 里没有方案——
+    到那时再去按 run 找，就会「200 之后报找不到方案」。
+    """
     rid = str(body.get("run_id") or "").strip() or None
-    if not _run_artifact_file(rid, "lamp_plan.json").is_file():
+    plan = _run_artifact_file(rid, "lamp_plan.json")
+    if not plan.is_file():
         raise ValueError("还没有落灯方案：先勾型号、点「生成落灯方案」")
-    run_id = _reserve_real("real:replace_from_plan", body, "replace_from_plan")
-    threading.Thread(target=_run_plan_job, args=(run_id,),
+    trace = _run_artifact_file(rid, "stf_luminaires.json")
+    payload = dict(body)
+    payload["plan_path"] = str(plan)
+    payload["trace_path"] = str(trace) if trace.is_file() else None
+    payload["evo"] = str(body.get("evo") or "").strip() or (_project_evo(rid) if rid else None)
+    run_id = _reserve_real("real:replace_from_plan", payload, "replace_from_plan")
+    threading.Thread(target=_run_plan_job, args=(run_id, payload),
                      daemon=True, name=f"replace-plan-{run_id}").start()
     return run_id
 
