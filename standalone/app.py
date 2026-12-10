@@ -2559,6 +2559,27 @@ class Handler(BaseHTTPRequestHandler):
             if not pids:
                 return self._json({"ok": False, "error": "DIALux 没在运行"})
             return self._json(_dialux_tree_dump(pids[0]))
+        if self.path.startswith("/api/debug/dialux_invoke"):  # 诊断：点/切指定控件
+            pids = _dialux_pids()
+            if not pids:
+                return self._json({"ok": False, "error": "DIALux 没在运行"})
+            aid = _q(self.path, "aid", "")
+            toggle = _q(self.path, "toggle", "") in ("1", "true", "yes")
+            if not aid:
+                return self._json({"ok": False, "error": "缺 aid"})
+            try:
+                ps1 = Path(getattr(core, "REPO", "") or "") / "src/executor/uia/invoke_dialux_control.ps1"
+                cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                       "-File", str(ps1), "-TargetPid", str(pids[0]), "-AutomationId", aid]
+                if toggle:
+                    cmd += ["-Toggle"]
+                r = subprocess.run(cmd, capture_output=True, timeout=30, text=True,
+                                   encoding="utf-8", errors="replace", **core.NO_WINDOW)
+                return self._json({"ok": r.returncode == 0,
+                                   "out": (r.stdout or "").strip(),
+                                   "err": (r.stderr or "")[-400:]})
+            except (OSError, subprocess.SubprocessError) as e:
+                return self._json({"ok": False, "error": str(e)})
         if self.path == "/api/samples":                    # 示例图纸（随包携带，到别人机器上也存在）
             return self._json(core.sample_paths())
         if self.path.startswith("/api/lamps"):             # 灯库清单（只读）：GET 用查询串筛选
