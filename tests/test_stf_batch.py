@@ -326,3 +326,18 @@ def test_ui_keeps_parse_run_id_for_plan_and_inputs() -> None:
     assert "run_id: LAST_RUN || RUN.job || null" in src     # 生成输入
     assert "const rid = LAST_RUN || RUN.job" in src         # 方案与批量换型
 
+
+def test_batch_sends_evo_path_from_the_form() -> None:
+    """启动 DIALux 是另一次 run；换型必须把界面填的 .evo 直接带过去。"""
+    src = (STANDALONE / "ui_src" / "app.js").read_text(encoding="utf-8")
+    assert "const evo = ($('evo')?.value || '').trim();" in src
+    assert "if (evo) payload.evo = evo;" in src
+
+
+def test_tour_covers_batch_replacement() -> None:
+    """新手指引不能停在旧四步：真机批量换型现在在主航道上。"""
+    src = (STANDALONE / "ui_src" / "index.html").read_text(encoding="utf-8")
+    assert "第一次用？照这五步走" in src
+    assert "按型号批量换型" in src
+    assert "别点「按坐标落灯」" in src
+

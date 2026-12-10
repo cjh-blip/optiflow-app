@@ -1585,6 +1585,10 @@ $('lamp-batch').onclick = async () => {
   const payload = {};
   const rid = LAST_RUN || RUN.job;
   if (rid) payload.run_id = rid;
+  // 启动 DIALux 会新建一次 run；换型必须把界面填的工程路径直接带过去，
+  // 不能只靠解析那次 run 的详情去找——找不到就不会起任何步骤，看着像「没反应」。
+  const evo = ($('evo')?.value || '').trim();
+  if (evo) payload.evo = evo;
   await startJob('/real/replace_from_plan', payload,
                  '正在按型号批量换配光（动作数 = 型号数）…');
 };

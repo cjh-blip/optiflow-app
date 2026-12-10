@@ -74,7 +74,7 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
   - **【堵自动布灯】** 有 `lamp_plan.json` 时 `/api/real/place_luminaires` 直接拒（400，理由写明会覆盖补灯图坐标）；组内 `place` 有方案时走批量换型，无方案时保留按坐标逐盏（算法灯位 fallback）。
   - **【修】** 落灯方案的 `symbol` 被二次去序号：`RECT-1555` 被削成 `RECT`，线性灯永远配不上型号（单测抓到）。方案里的 `symbol` 已是组名，去序号只发生在「图纸符号 → 分组」一侧。
   - **【实测】** 真实 208 IR（`work/ir_cache/ir_e431de86eb08.json`，28 盏）：无方案 28 行/2 个名字；有方案 28 行/2 个名字（`NPTLED351`+`LEDPanelRc`）；坐标最大偏差 **0.0000 mm**。基线对照：`208_rebuilt_trial.evo` 28/2、`mvp3_lums.evo` 114/1、`e2_1` 28/**28**（退化样本）。
-  - **【门禁】** 新增 `tests/test_stf_batch.py` **21 条**；壳 **195 passed / 41 skipped / 1 failed**（那 1 条仍是既存环境腐化 `test_sample_ceiling`，未改测试）；`node --check` + `build_ui.py --check` 一致；dc 未改、未重跑。
+  - **【门禁】** 新增 `tests/test_stf_batch.py` **23 条**；壳 **195 passed / 41 skipped / 1 failed**（那 1 条仍是既存环境腐化 `test_sample_ceiling`，未改测试）；`node --check` + `build_ui.py --check` 一致；dc 未改、未重跑。
   - **【发布】** **未合 main、未 push、未发 Release**（origin/main 分叉 0 / 7）。真机未验：判据 `Prototype == 型号数`、`Element == 灯位数`、坐标逐位一致，需用户双击后端。
   - **【证据】** `04_文档与档案/11_工作记录_本对话_20261210_D1批量换型.md`（含真机验收四步）。
 - **▶ 2026-12-10 下午（另一会话）：v0.10.0 灯具选择线**：
