@@ -12,13 +12,14 @@
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
 | 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `790f657` |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `60a5e1d` |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `ac70ff9`（2026-12-10，已合 main 并推） |
 | DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `62ac673` |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
 另有 `D:\dev\OptiFlow-p0-progress`：**同一个 optiflow 远端的第二条克隆**，分支 `feat/p0-progress-visible`、`872f1dc`（11-03，已旧），入口叫 `P0工作区_OptiFlow-p0-progress`。别和平台仓改混。
 
-**只推 feature 分支；main 合入与发布归 Mac。** 同一工作树不要两个会话同时写。
+**默认只推 feature 分支；main 合入与发布归 Mac。** 2026-12-10 用户明确授权从本机合 main、推 main 并发 Release（`v0.9.0`）——
+这是一次性授权，不是新惯例；下次仍按默认走。同一工作树不要两个会话同时写。
 
 ## 二、已确立、不容再翻案（细节见权威文档）
 
@@ -57,13 +58,24 @@
 
 ## 四、尚未解决
 
-- **▶ 真机四步（运行区）12-09 下午已全绿收口**：launch ✅ → STF 建房间（8×6）✅ → 导入型号 ✅ → 落灯 12 盏 ✅（`placed=12 deduped=true`，真型号 `LEDPanelRc…(140063718)`）→ 读数 ✅（`avg_lx=516`，报告 PDF 出品）。真机脚本 `D:\dev\guangshu-real-runun_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关 DIALux）。四个真 bug 与修复见「最近记录」12-09 下午。
+- **▶ 真机四步（运行区）12-09 下午已全绿收口**：launch ✅ → STF 建房间（8×6）✅ → 导入型号 ✅ → 落灯 12 盏 ✅（`placed=12 deduped=true`，真型号 `LEDPanelRc…(140063718)`）→ 读数 ✅（`avg_lx=516`，报告 PDF 出品）。真机脚本 `D:\dev\guangshu-real-run
+un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关 DIALux）。四个真 bug 与修复见「最近记录」12-09 下午。
 - **z 坐标落盘是 0 不是 4（12-09，仍待查）**：落灯 UI 回读 `got=4.0`，但 `.evo` 里 `absolute` z=0.0。12-09 用真型号算出的照度（516 lx）与算法口径对得上，提示「独立灯具 z=0 + 排布原点 z=4」可能等价（见 `probe_place_luminaire_20261125.md` §十），但落盘本身仍未直接核对。
 - **六项指标只有平均照度能回读**：UGR / Ra / CCT / 均匀度 / LPD 未定位控件（报告「六项齐全」的前提）。
-- `standalone/ui.html` **五步导航仍未做**（界面现归本会话维护，2026-11-26 起）。
+- ~~`standalone/ui.html` 五步导航~~ **已由六步轨道覆盖**（2026-11-30 起；2026-12-10 复核）：轨道只读 `manifest_stage`、不承担跳转。界面源现为 `standalone/ui_src/`，`ui.html` 是构建产物（`tools/build_ui.py` 拼回）。
 
 ## 五、最近记录（2026-11-24 起）
 
+- **▶ 2026-12-10（本会话）：v0.9.0 界面大改 + 首次从本机发 Release**：
+  - **【版本】** 0.8.2 → **0.9.0**（MINOR：只动界面，引擎与产物格式未变，旧 run 照读）。
+  - **【结构】** `ui.html`（1617 行）拆成 `standalone/ui_src/{index.html,app.css,app.js}`；`standalone/tools/build_ui.py` 用 bytes 拼回单文件；`build_exe.ps1` 打包前跑 `--check`，源与产物不一致即失败。拆分后 sha256 与原文件一致。
+  - **【布局】** 「图纸与参数」可收起（解析成功自动收、手动展开后本次不再自动收、收起是卡内换内容不是另起一行）；核对图保底：视口 ≥760 → 300px、600–759 → 200px、<600 → 180px；单灯光通量/目标照度搬回参数卡；运行卡瘦身。
+  - **【画布】** 后端 `overlay.py` 输出四组 `g`（gs-base/gs-room/gs-furn/gs-lum）并给灯位加 `data-i/x/y/z`，颜色与绘制顺序未动；界面加图层胶囊、滚轮缩放 0.5×–8×、拖拽平移、双击/空格复位、点灯位浮层、摘要→图层联动。
+  - **【暗色】** `html[data-theme="dark"]` 换 token，底栏 `☾/☀`，记本机；主按钮钉 `--ink`（不跟 `--fg`，否则暗色下 1.9:1）；图纸区恒白。
+  - **【契约】** `design.md §7` 按实测重写：1280×880 核对图 300px / 整页 885 / 滚 97；1366×768 200 / 767 / 91；1280×720 200 / 785 / 157。**原「720p 一屏不滚」不再成立，已删除该承诺**。
+  - **【门禁】** `test_ui_bundle.py` 7 条、`test_overlay_viewport.py` 11 条全过；`build_ui.py --check` 一致；`accept_packaged` 静态 + 冒烟 PASS；包内后端 `/api/ping`=0.9.0、`/api/all` 回执 `/file/runs/<id>/artifacts/overlay.svg` 200 且四层齐全。
+  - **【发布】** 合 main（`fe8b61a`）→ 推 main 与分支（`ac70ff9`）→ tag `v0.9.0` + Release（`guangshu-v0.9.0-win64.zip` 76,444,171 / `-setup.exe` 57,425,727）。桌面 `D:\cjh\桌面\光枢_v0.9.0\`；旧 0.8.x 桌面目录移到 `D:\光枢\05_发布与交接\_旧版归档\桌面_20261210\`。
+  - **【未验】** 真机四步未在 0.9 重跑；干净机双击安装、默认参数首跑未复测。
 - **▶ 2026-12-09 傍晚（本会话续）：v0.8.0 认知五维改造（未 push）**：
   - **【依据】** Gemini 给的「五个认知维度自检」——对照后发现三处可落：实现模型外泄、摩擦力分配错、防呆靠文档。
   - **【改了什么】** `standalone/ui.html` ①记忆上次路径/参数＋「清空输入」（零摩擦区）；②高风险动作加确认框：恢复默认判据/打包交付/按坐标落灯（高摩擦区）；③净高/光通量/目标照度加单位 tooltip，真机四按钮加前置与耗时，STF→「DIALux 房间文件（STF）」、落位计划→「家具落位表」，IES/evo 短标签带扩展名；④确认框 Esc/取消兜底，引导加「随时按右下角 ? 重看」。

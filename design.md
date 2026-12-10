@@ -1,6 +1,6 @@
 # design.md · 光枢（OptiFlow）视觉设计规范
 
-> 本文是光枢界面层的唯一视觉真相源。**主形态 = `standalone/ui.html` 跑在 Rust 壳的 WebView2 里（2026-10-30 起）；回落形态 = tkinter 的 `standalone/app_tk.py`（WebView2 不可用时自动启用，已演练）。两套都遵守下面的 token。**
+> 本文是光枢界面层的唯一视觉真相源。**主形态 = `standalone/ui.html`（构建产物；源在 `standalone/ui_src/`，2026-12-10 起）跑在 Rust 壳的 WebView2 里（2026-10-30 起）；回落形态 = tkinter 的 `standalone/app_tk.py`（WebView2 不可用时自动启用，已演练）。两套都遵守下面的 token。**
 > 任何界面改动必须从本文取 token，禁止现场编造颜色、字号、间距。
 > 原则：先改本文，再改代码；先做基准页，再逐模块扩展。
 
@@ -8,7 +8,7 @@
 
 - 目标用户：照明设计师、课程验收老师、cjh 本人（开发自用）。
 - 核心任务：填两张 DXF → 解析核对 → 生成 DIALux 输入 → 抽数出报告。
-- 使用场景：桌面端为主。交付形态是 **Rust 壳 + 系统 WebView2**（双击即开，`ui.html` 装在里面，壳 release 1.03 MB）；WebView2 不可用时自动回落到 tkinter 窗口，**回落界面同样要遵守本文 token**。
+- 使用场景：桌面端为主。交付形态是 **Rust 壳 + 系统 WebView2**（双击即开，`ui.html` 装在里面）；WebView2 不可用时自动回落到 tkinter 窗口，**回落界面同样要遵守本文 token**。
 - 设备范围：桌面 1024px+ 窗口；网页壳适配窄窗至 640px，不做移动端专门优化。
 - 品牌气质：专业、克制、简洁、可信。视觉服务于"核对"这一核心动作，一切装饰不得干扰数据阅读。
 
@@ -18,7 +18,7 @@
 版式语法也一致——左侧 0.08in 琥珀竖条贯穿版心、标题前 0.69×0.06in 短横、卡片底在 `#f9f9f9` 与 `#fff5eb` 之间交替。
 **只换主色不换灰，界面会脏**，所以中性色整套暖化：冷灰 `#f7f8fa / #dddee1 / #c3c8d1` → 暖灰 `#f9f9f9 / #e8e4de / #cfc8be`。
 
-| Token | 值 | CSS 变量（ui.html） | tkinter 常量（app_tk.py） | 用途 |
+| Token | 值 | CSS 变量（`ui_src/app.css`） | tkinter 常量（app_tk.py） | 用途 |
 |---|---|---|---|---|
 | primary | `#e8923c` | `--accent` | `ACCENT` | 主按钮底、选中态、进度 |
 | primary-deep | `#c9741f` | `--accent-deep` | `ACCENT_DEEP` | 浅底上的琥珀线条与图形：主按钮描边、聚焦环、选中勾 |
