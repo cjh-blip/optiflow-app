@@ -46,6 +46,10 @@
 
 - **换型不再拿错旧方案**：`work/lamp_plan.json` 可能是新的，但旁边 `work/stf_luminaires.json` 仍是旧的图纸符号表。现在按方案与回溯表「同源有效」配对后按 mtime 选最新；搜索 `runs/*/artifacts/` 而不是 `runs/*/`，避免永远只看 work/。
 
+### 修复（IES 文件选择器错目录）
+
+- 真机 `lum-pick row-missing-after-copy have=__pycache__ | _build_logs | ...`：DIALux 文件对话框的目录探测落到旧工作目录，复制进去的 IES 不在列表里。现将路径输入（`Invoke-PathRoute`）提前，目录复制/重开只作为兜底。
+
 ### 已知限制
 
 - **真机未验收**：离线已验（真实 208 IR 28 盏 → 2 个灯名、坐标偏差 0.0000 mm），但「导入后 `Prototype` == 型号数」必须由用户双击运行后端、真机导入一次才能确认。
