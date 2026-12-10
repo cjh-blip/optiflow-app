@@ -1541,6 +1541,56 @@ def _run_plan_job(run_id: str, body: dict) -> None:
                 _REAL_ACTIVE = None
 
 
+
+
+def _find_latest_artifact(name: str) -> Path | None:
+    """按 mtime 找最近一次落盘的同名产物（work/ 与 runs/*/artifacts/）。
+
+    只用于「方案/STF 必须成对」的兜底；找到的是路径，不是内容猜测。
+    """
+    cands: list[Path] = [WORK / name]
+    try:
+        cands += [d / name for d in (WORK.parent / "runs").glob("run-*")]
+    except OSError:
+        pass
+    files = [p for p in cands if p.is_file()]
+    return max(files, key=lambda p: p.stat().st_mtime) if files else None
+
+
+def _ensure_lamp_plan_for_inputs(body: dict, out_dir: Path) -> dict:
+    """生成输入前确保本次 run 有 lamp_plan.json + stf_luminaires.json。
+
+    不猜型号，只搬已经落盘的方案：缺就明说，不伪造。返回给回执的 detail 用。
+    """
+    pair: list[Path] = []
+    explicit = str(body.get("plan_path") or "").strip()
+    if explicit and Path(explicit).is_file():
+        pair.append(Path(explicit))
+    if not pair:
+        here = out_dir / "lamp_plan.json"
+        if here.is_file():
+            pair.append(here)
+    if not pair:
+        latest = _find_latest_artifact("lamp_plan.json")
+        if latest:
+            pair.append(latest)
+    if not pair:
+        return {"ok": False, "detail": "没有落灯方案，STF 将按图纸符号命名"}
+
+    plan_src = pair[0]
+    trace_src = plan_src.with_name("stf_luminaires.json")
+    if not trace_src.is_file():
+        trace_src = _find_latest_artifact("stf_luminaires.json") or Path()
+    moved = []
+    for src in (plan_src, trace_src):
+        if src.is_file() and src.resolve() != (out_dir / src.name).resolve():
+            (out_dir / src.name).write_bytes(src.read_bytes())
+            moved.append(src.name)
+    return {"ok": True, "plan": str(out_dir / "lamp_plan.json"),
+            "trace": str(out_dir / "stf_luminaires.json"),
+            "reused": str(plan_src), "copied": moved}
+
+
 def _start_plan_job(body: dict) -> str:
     """按方案换型：先确认方案在（不在就 400，不占真机），再起线程。
 
@@ -2679,6 +2729,7 @@ class Handler(BaseHTTPRequestHandler):
                 if ceil_h is None:
                     return self._json(_fail("missing_ceiling_height", MISSING_CEIL_ERROR), 400)
                 run_id = _ensure_run(b)
+                plan_copy = _ensure_lamp_plan_for_inputs(b, _run_artifact_dir(run_id))
                 try:
                     ir_path = str(b.get("ir_path") or "").strip()
                     if not ir_path or not Path(ir_path).is_file():
@@ -2694,7 +2745,8 @@ class Handler(BaseHTTPRequestHandler):
                     stage="inputs_ready",
                     artifacts=artifacts,
                     details={"inputs": {"stf": r.get("stf"), "models": r.get("models"),
-                                        "furniture_dir": r.get("furniture_dir")}},
+                                        "furniture_dir": r.get("furniture_dir"),
+                                        "plan_reuse": plan_copy}},
                     receipt={"action": "inputs", "ok": True,
                              "detail": f"STF + {r.get('models', 0)} 个模型"})
                 return self._json({**r, "ok": True, "run_id": run_id,

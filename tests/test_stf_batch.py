@@ -327,6 +327,37 @@ def test_ui_keeps_parse_run_id_for_plan_and_inputs() -> None:
     assert "const rid = LAST_RUN || RUN.job" in src         # 方案与批量换型
 
 
+def test_inputs_reuses_latest_plan_when_run_has_none(tmp_path: Path, monkeypatch) -> None:
+    """方案落在 work/ 而生成输入另开 run 时，STF 仍要读得到型号名。
+
+    现场：用户先生成方案（落 work/），再点生成输入（新 run 的 artifacts/ 没方案），
+    stf_luminaires.json 的模型全空，换型失败。这里钉住「搬到本 run」这条兜底。
+    """
+    import io
+    import contextlib
+
+    # 临时把 core.WORK 指到 tmp，避免碰真实 work/
+    plan = _write(tmp_path, "lamp_plan.json", _plan())
+    _write(tmp_path, "stf_luminaires.json", {"lamps": [], "models": []})
+    monkeypatch.setattr(app, "WORK", tmp_path)
+    out = tmp_path / "newrun" / "artifacts"
+    out.mkdir(parents=True)
+
+    r = app._ensure_lamp_plan_for_inputs({}, out)
+    assert r["ok"] is True
+    assert (out / "lamp_plan.json").read_bytes() == plan.read_bytes()
+    assert (out / "stf_luminaires.json").is_file()
+    assert r["copied"] == ["lamp_plan.json", "stf_luminaires.json"]
+
+
+def test_inputs_without_any_plan_says_so(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app, "WORK", tmp_path / "empty")
+    (tmp_path / "empty").mkdir()
+    out = tmp_path / "newrun" / "artifacts"
+    out.mkdir(parents=True)
+    assert app._ensure_lamp_plan_for_inputs({}, out)["ok"] is False
+
+
 def test_batch_sends_evo_path_from_the_form() -> None:
     """启动 DIALux 是另一次 run；换型必须把界面填的 .evo 直接带过去。"""
     src = (STANDALONE / "ui_src" / "app.js").read_text(encoding="utf-8")
