@@ -1111,28 +1111,24 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
 
     evo = str(evo or "").strip() or (_project_evo(run_id) if run_id else None)
     counts = _evo_counts(evo)
-    expected_n = int(plan.get("total_count") or sum(plan_count.values()))
     imported = False
     if ensure_import:
-        if counts is None:
-            raise ValueError("没找到这次运行的 .evo：先点「启动 DIALux」并把工程打开")
-        if counts["elements"] != expected_n:
-            # 工程空着、或只换了一部分（2026-12-11：第一次换型成功、第二次卡住，
-            # 重跑时工程里只剩 12 盏占位符）：重导 STF 回到干净的 28 盏起点再换。
-            stf = _run_artifact_file(run_id, "room.stf")
-            if not stf.is_file():
-                raise ValueError("还没有 STF：先点「生成 DIALux 输入」")
-            _registry_call("dialux.real.import_stf", {"stf": str(stf)})
-            imported = True
-            # DIALux 导入 STF 后把结果存回 run 目录的 room.evo（与 room.stf 同茎），
-            # 不是前端「工程 .evo」字段——那可能还指向另一个空工程。以 room.evo 为准，
-            # 读不到再退回 evo 兜底。
-            out_evo = _run_artifact_file(run_id, "room.evo")
-            counts = (_evo_counts(out_evo) if out_evo.is_file() else None) or _evo_counts(evo)
-            if counts is None or int(counts.get("elements") or 0) == 0:
-                raise ValueError(
-                    "STF 导入动作已跑，但工程里还是 0 个灯位（DIALux 没重建场景）。"
-                    "看 DIALux 有没有弹报错框：点掉后重试；还不行就截当前 DIALux 界面发我")
+        # 总是重导 STF（2026-12-11）：盏数相等不代表「全是占位符」——换了一半的
+        # 工程也是 28 盏（16 真 + 12 占位），只按盏数判会跳过导入，把剩余占位符
+        # 错当成第一个型号换掉。重导回 28 占位符再按型号换，动作数=型号数。
+        stf = _run_artifact_file(run_id, "room.stf")
+        if not stf.is_file():
+            raise ValueError("还没有 STF：先点「生成 DIALux 输入」")
+        _registry_call("dialux.real.import_stf", {"stf": str(stf)})
+        imported = True
+        # DIALux 导入 STF 后把结果存回 run 目录的 room.evo（与 room.stf 同茎），
+        # 不是前端「工程 .evo」字段——那可能还指向另一个空工程。以 room.evo 为准。
+        out_evo = _run_artifact_file(run_id, "room.evo")
+        counts = _evo_counts(out_evo) if out_evo.is_file() else None
+        if counts is None or int(counts.get("elements") or 0) == 0:
+            raise ValueError(
+                "STF 导入动作已跑，但工程里还是 0 个灯位（DIALux 没重建场景）。"
+                "看 DIALux 有没有弹报错框：点掉后重试；还不行就截当前 DIALux 界面发我")
 
     calls: list[dict] = []
     for model in models:
