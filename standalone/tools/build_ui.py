@@ -8,21 +8,21 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SRC = ROOT / "standalone" / "ui_src"
 DEFAULT_OUT = ROOT / "standalone" / "ui.html"
 
-CSS_MARK = "<!--GS_CSS-->"
-JS_MARK = "<!--GS_JS-->"
+CSS_MARK = b"<!--GS_CSS-->"
+JS_MARK = b"<!--GS_JS-->"
 
 
 def build_ui(src_dir: Path, out_file: Path) -> None:
-    """Deterministically assemble ui.html from three source files."""
-    index = (src_dir / "index.html").read_text(encoding="utf-8")
-    css = (src_dir / "app.css").read_text(encoding="utf-8")
-    js = (src_dir / "app.js").read_text(encoding="utf-8")
+    """Deterministically assemble ui.html from three source files (bytes-preserving)."""
+    index = (src_dir / "index.html").read_bytes()
+    css = (src_dir / "app.css").read_bytes()
+    js = (src_dir / "app.js").read_bytes()
     if index.count(CSS_MARK) != 1 or index.count(JS_MARK) != 1:
         raise ValueError("index.html must contain exactly one CSS_MARK and one JS_MARK")
-    html = index.replace(CSS_MARK, "<style>\n" + css + "\n</style>").replace(
-        JS_MARK, "<script>\n" + js + "\n</script>"
+    html = index.replace(CSS_MARK, b"<style>" + css + b"</style>").replace(
+        JS_MARK, b"<script>" + js + b"</script>"
     )
-    out_file.write_text(html, encoding="utf-8", newline="\n")
+    out_file.write_bytes(html)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>光枢 · 图纸导入</title>
+<!--GS_CSS-->
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div class="mark"></div>
+    <div class="who"><h1>光枢 · 独立版 <span class="ver" id="ver"></span></h1><p class="sub" id="status" aria-live="polite">填房间布局图（灯具图可空），点「一条龙」开始。</p></div>
+    <ol class="rail" id="rail">
+      <li data-k="1">选图纸</li>
+      <li data-k="2">认图</li>
+      <li data-k="3">选灯</li>
+      <li data-k="4">送进 DIALux</li>
+      <li data-k="5">算完读数</li>
+      <li data-k="6">出报告交付</li>
+    </ol>
+  </div>
+
+  <div class="top">
+    <section class="card">
+      <div class="card-head"><span class="k">1</span><h2>图纸与参数</h2>
+        <span class="hint">
+          <button class="btn sm" id="adv" type="button" title="灯型号 IES 与 DIALux 工程：只在导入型号、打包交付时用得到">更多输入</button>
+          <button class="btn sm" id="demo" type="button">填入示例路径</button>
+          <button class="btn sm" id="clear-inputs" type="button" title="清空路径与参数，并忘掉上次记录">清空输入</button></span>
+      </div>
+      <div class="row"><label class="lbl" for="dxf">房间布局</label>
+        <input id="dxf" class="path" spellcheck="false" placeholder="布局图.dxf 的完整路径"><button class="btn sm pick" data-kind="dxf" type="button" title="打开文件选择器">…</button></div>
+      <div class="row"><label class="lbl" for="dxf-lum">灯具布置</label>
+        <input id="dxf-lum" class="path" spellcheck="false" placeholder="灯具图.dxf（不给则从布局图里找灯）"><button class="btn sm pick" data-kind="dxf_lum" type="button" title="打开文件选择器">…</button></div>
+      <div class="row"><label class="lbl" for="pdf">DIALux 报告 PDF</label>
+        <input id="pdf" class="path" spellcheck="false" placeholder="DIALux 算完导出的报告（抽实测值；国标判据已内置）"><button class="btn sm pick" data-kind="pdf" type="button" title="打开文件选择器">…</button></div>
+      <div class="row adv" hidden><label class="lbl" for="ies">型号 .ies</label>
+        <input id="ies" class="path" spellcheck="false" placeholder="要送进 DIALux 的 .ies 文件"><button class="btn sm pick" data-kind="ies" type="button" title="打开文件选择器">…</button></div>
+      <div class="row adv" hidden><label class="lbl" for="evo">工程 .evo</label>
+        <input id="evo" class="path" spellcheck="false" placeholder="DIALux 工程（打包交付用，可空）"><button class="btn sm pick" data-kind="evo" type="button" title="打开文件选择器">…</button></div>
+      <div class="row adv" hidden><label class="lbl" for="gb">国标 PDF</label>
+        <input id="gb" class="path" spellcheck="false" placeholder="国标文件（如 GB/T 50034），导入后识别判据候选"><button class="btn sm pick" data-kind="pdf" data-target="gb" type="button" title="打开文件选择器">…</button>
+        <button class="btn sm" id="gb-ingest" type="button">识别判据</button></div>
+      <div class="adv crit" hidden>
+        <p class="note" id="crit-note">国标判据：内置 GB/T 50034-2024 复核表（会议室口径，人工核对过），只用于「达标/未达标」显示，不影响解析与真机。可直接改数字后「保存判据」，或导入国标 PDF → 识别 → 点候选「应用」。</p>
+        <div id="crit-grid"></div>
+        <div class="acts">
+          <button class="btn sm" id="crit-save" type="button">保存判据</button>
+          <button class="btn sm" id="crit-reset" type="button">恢复默认</button>
+        </div>
+        <div id="crit-cand"></div>
+      </div>
+      <div class="row"><label class="lbl" for="ceil">净高 m</label>
+        <input id="ceil" class="num" type="number" step="0.1" min="0" value="4.0" title="净高，单位 m；影响灯位 z 与照度估算"></div>
+      <div class="note">第一次用？点「填入示例路径」——两张示例图纸就在包里，不用自己准备。
+        房间布局<b>必填</b>；灯具布置、DIALux 报告 PDF 可以先空着（不填灯图就从布局图里找灯）。国标判据（Ē ≥ 目标照度、U₀ ≥ 0.60 等）已内置，不用提供文件。</div>
+    </section>
+
+    <section class="card act">
+      <div class="card-head"><span class="k">2</span><h2>核对与产出</h2></div>
+      <div class="acts">
+        <button id="all" class="btn primary" type="button" title="快捷键 Ctrl+Enter">一条龙（解析、核对、输入）</button>
+        <button id="run" class="btn" type="button">解析</button>
+        <button id="overlay" class="btn" type="button">叠加核对</button>
+        <button id="inputs" class="btn" type="button">生成 DIALux 输入</button>
+        <button id="report" class="btn" type="button">从 PDF 取实测</button>
+        <button id="deliver" class="btn" type="button">打包交付</button>
+      </div>
+      <div class="act-foot">
+        <p class="hint" id="act-hint" aria-live="polite"></p>
+        <p class="foot" id="out-links" hidden>—</p>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><span class="k">R</span><h2>运行</h2>
+        <span class="hint" id="run-stage">未开始</span></div>
+      <p class="note">真机四步按顺序点：启动 DIALux → 导入型号 → 按坐标落灯 → 算完读数。缺什么会自己弹出输入框；跑起来后别动鼠标（它在替你操作 DIALux）。</p>
+      <div class="prog-meta"><span id="run-msg">点「开始跑流水线」</span><b id="run-pct">—</b></div>
+      <div class="prog" id="prog"><div class="prog-fill" id="prog-fill"></div></div>
+      <p class="run-age" id="run-age" hidden></p>
+      <div class="row"><label class="lbl" for="flux">单灯光通量</label>
+        <input id="flux" class="num" type="number" step="100" min="1" value="3000" title="单灯光通量，单位 lm（流明）"></div>
+      <div class="row"><label class="lbl" for="target">目标照度</label>
+        <input id="target" class="num" type="number" step="50" min="1" value="300" title="目标平均照度，单位 lx"></div>
+      <div class="acts">
+        <button id="btn-start" class="btn-run primary" type="button">开始跑流水线</button>
+        <button id="btn-stop" class="btn-run" type="button" disabled>停止</button>
+      </div>
+      <!-- 从哪一步开始：前面已经做过的（比如 DIALux 已经开着、型号已经导过）不用重做。
+           切片不是恢复——跳过的步在步骤流里标「本次未做」，不会冒充做过。 -->
+      <div class="entry">
+        <label for="entry">从哪步开始</label>
+        <select id="entry">
+          <option value="">一条龙（从解析开始）</option>
+        </select>
+        <button id="btn-group" class="btn" type="button" title="按顺序跑完剩余步骤；跳过的步会标「本次未做」，不会冒充做过">从这一步开始</button>
+      </div>
+      <div class="realbox">
+        <div class="realbox-h"><span>DIALux 真机</span><em id="real-state">检测中…</em></div>
+        <div class="acts">
+          <button id="btn-launch" class="btn-run primary" type="button" title="用 WMI 启动 DIALux 并打开「工程 .evo」">启动 DIALux</button>
+          <button id="btn-ies" class="btn-run" type="button" title="把「型号 .ies」导入当前 DIALux 工程；工程要先打开">导入型号</button>
+          <button id="btn-place" class="btn-run" type="button" title="把图纸灯位写入当前工程并保存；同位置已有的灯会跳过">按坐标落灯</button>
+          <button id="btn-readout" class="btn-run primary" type="button" title="计算 → 导出 PDF → 抽实测数；大工程要一两分钟">算完读数</button>
+        </div>
+      </div>
+      <ul class="flow" id="flow">
+        <li class="muted">跑起来后逐条列出：步骤名 ／ 适配器 ／ 关键指标 ／ 校验</li></ul>
+    </section>
+
+  </div>
+
+  <div class="main">
+    <div class="col">
+
+      <section class="card">
+        <div class="card-head"><h2>摘要</h2>
+          <button class="btn sm" id="sum-copy" type="button" title="把当前数值复制成文本" hidden>复制</button>
+          <span class="hint" id="sum-when">尚未解析</span></div>
+        <div class="grid" id="sum-grid">
+          <div class="cell"><div class="ck">房间轮廓</div><div class="cv">—</div></div>
+          <div class="cell"><div class="ck">净面积</div><div class="cv">—</div></div>
+          <div class="cell"><div class="ck">灯位</div><div class="cv">—</div></div>
+          <div class="cell"><div class="ck">家具</div><div class="cv">—</div></div>
+          <div class="cell"><div class="ck">外包尺寸</div><div class="cv">—</div></div>
+          <div class="cell"><div class="ck">净高</div><div class="cv">—</div></div>
+        </div>
+        <p class="note" id="sum-note">解析后显示房间、灯位与家具的统计</p>
+        <ul class="checks" id="checks"><li class="muted">解析后逐项列出</li></ul>
+      </section>
+
+
+    </div>
+
+    <section class="card plan">
+      <div class="card-head"><h2>核对图</h2><span class="badge" id="res-badge">未跑</span></div>
+      <div id="overlay-box" class="overlay">
+        <div class="ov-empty" id="ov-empty">
+          <span>核对图还没生成</span>
+          <button class="btn sm" id="ov-make" type="button">生成核对图</button>
+        </div>
+      </div>
+      <p class="ov-legend">蓝＝房间 ／ 橙＝家具 ／ 黑点＝灯位，压在图纸线条上，重合即对</p>
+      <!-- 照度结果放这儿而不是左列：左列在 880 高下已经没有余量（摘要 + 完整性占满），
+           硬塞就要滚动。放核对图下面同栏，图和数一屏共存，也正好是「看图 → 读数」的顺序。 -->
+      <div class="resbar">
+        <div class="rescol" data-kind="est"><em>算法预估 · 直射×MF + 均匀反射</em>
+          <div class="resrow" id="res-est"><span class="na">跑流水线后出数</span></div></div>
+        <span class="delta" id="res-delta" hidden></span>
+        <div class="rescol" data-kind="real"><em>DIALux 报告实测 · 从 PDF 抽</em>
+          <div class="resrow" id="res-real"><span class="na">取了 PDF 后出数</span></div></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="statusbar" id="statusbar" aria-live="off">
+  <span>工程：<b id="sb-project">未选图纸</b></span>
+  <span><i class="dot" id="sb-dialux-dot"></i><span id="sb-dialux">DIALux 未检测</span></span>
+  <span class="spacer"></span>
+  <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 一条龙</span>
+  <span id="sb-ver">v—</span>
+</div>
+
+<button class="help-btn" id="tour-open" type="button" title="再看一次新手引导">?</button>
+
+<div class="drop-mask" id="drop-mask" hidden>
+  <div class="drop-box"><b>松开即可放入</b><span>图纸 .dxf ／ 报告 .pdf ／ 型号 .ies ／ 工程 .evo</span></div>
+</div>
+
+<div class="tour-mask" id="tour" hidden>
+  <div class="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+    <h3 id="tour-title">第一次用？照这四步走</h3>
+    <ol>
+      <li><b>点「填入示例路径」</b><span>包里自带两张示例图纸，不用自己准备。</span></li>
+      <li><b>点橙色的「一条龙（解析、核对、输入）」</b><span>等十几秒：解析图纸 → 核对 → 生成 DIALux 输入。</span></li>
+      <li><b>看两处：7 项检查是否全绿、核对图里的轮廓是不是你的房间</b><span>这一步是肉眼验，不是只看绿点。</span></li>
+      <li><b>换自己的图时，只改前两格</b><span>「房间布局」必填；「灯具布置」「DIALux 报告 PDF」可以先空着。国标判据已内置，想换在「更多输入」里改。</span></li>
+    </ol>
+    <p class="note">随时按右下角 ? 重看这四步。</p>
+    <label class="tour-remember"><input type="checkbox" id="tour-never"> 下次不再显示</label>
+    <div class="tour-act"><button class="btn primary" id="tour-ok" type="button">知道了，开始</button></div>
+  </div>
+</div>
+
+<div class="tour-mask" id="confirm" hidden>
+  <div class="tour" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <h3 id="confirm-title">确认</h3>
+    <p class="note" id="confirm-body"></p>
+    <div class="tour-act">
+      <button class="btn" id="confirm-no" type="button">取消</button>
+      <button class="btn primary" id="confirm-yes" type="button">继续</button>
+    </div>
+  </div>
+</div>
+
+<!--GS_JS-->
+</body>
+</html>
