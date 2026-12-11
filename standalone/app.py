@@ -884,6 +884,7 @@ _REAL_ACTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "place_luminaires": ("dialux.real.place_luminaires", ("ies",)),
     "replace_luminaires": ("dialux.real.replace_luminaires", ("ies", "source_prototype")),
     "place_furniture": ("dialux.real.place_furniture", ("furniture",)),
+    "calc_surfaces": ("dialux.real.calc_surfaces", ()),
     "ugr": ("dialux.real.ugr", ()),
     "export_report": ("dialux.real.export_report", ("pdf",)),
 }
