@@ -3,7 +3,7 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
-## v0.11.0 — 2026-12-10（**未合 main、未 push、未发 Release**）
+## v0.11.0 — 2026-12-10～2026-12-11（**未合 main、未 push、未发 Release**）
 
 100 倍方案 **D1**：落灯不再逐盏点画布，也不再自动布灯——**位置来自补灯图（STF），配光按型号批量换**。
 工程/报告格式未变，旧 run 照读；唯一语义变化是 **STF 的灯名**（见下）。
@@ -60,9 +60,16 @@
 
 - `source-prototype-not-found` 真根因：DIALux 占位原型的 ListItem 名是「请替换」、AutomationId 含非 ASCII，型号名永远对不上；且目录视图里盏数计数文本（12/16）不稳定出现。改为按占位符序号（占位符 1/2，读 `_textBlockName` 里的数字）匹配，全链路新增 `source_ordinal`（1=第一个 STF 型号）。
 
+### 修复（2026-12-11 真机联调与收尾）
+
+- **排障诊断端点**：新增只读 `GET /api/debug/dialux_tree` 与点控 `GET /api/debug/dialux_invoke`，直接抓取 DIALux UIA 控件树定位真实控件名。
+- **热启动与半成品重跑兜底**：`import-settled` 放宽对已开 `.evo` 工程的 title/tree 要求，改为由壳在导入后回读 `room.evo` 的 `LuminaireElement` 校验；`_replace_from_plan` 每次换型前总是先重导 STF，避免「换了一半（16 真 + 12 占位 = 28 盏）」按总盏数比对被误判为已就绪。
+- **参数注册对齐**：`app_real.py` 为 `dialux.real.replace_luminaires` 补齐 `source_count` / `source_ordinal` / `assume_selected` 参数声明。
+- **开放桌面计算面 HTTP 入口**：`_REAL_ACTIONS` 补入 `calc_surfaces`（`dialux.real.calc_surfaces`），供算前放置每桌计算面。
+
 ### 已知限制
 
-- **真机未验收**：离线已验（真实 208 IR 28 盏 → 2 个灯名、坐标偏差 0.0000 mm），但「导入后 `Prototype` == 型号数」必须由用户双击运行后端、真机导入一次才能确认。
+- **D1 核心已真机通过，按钮一键复验与计算面闭环待续**：2026-12-11 通过 `import_stf` + 两次 `replace_luminaires` 在真机跑通 `run-cd64e714ee/artifacts/room.evo`（`LuminaireElement = 28`、`LuminairePrototype = 2`，`28/28` 坐标匹配）；重启桌面后端后的一键「按型号批量换型」按钮复验（`2e2bf7b`），以及 17 个桌面计算面（`calc_surfaces`）→ 重算 → 导出 PDF 闭环待下轮真机跑。
 - 逐盏按坐标落位通道保留（无方案时的 fallback），未删。
 
 ## v0.10.0 — 2026-12-10

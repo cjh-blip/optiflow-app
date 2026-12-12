@@ -12,8 +12,8 @@
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
 | 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `790f657` |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `500496d`（2026-12-10，**未合 main**；`origin/main` 停在 `70fd514`，本地分叉 0 / 7） |
-| DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `62ac673` |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `57549cf`（2026-12-11，**未合 main**；`origin/main` 停在 `70fd514`，本地分叉 `0 / 29`） |
+| DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `8919ad6`（2026-12-11） |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
 另有 `D:\dev\OptiFlow-p0-progress`：**同一个 optiflow 远端的第二条克隆**，分支 `feat/p0-progress-visible`、`872f1dc`（11-03，已旧），入口叫 `P0工作区_OptiFlow-p0-progress`。别和平台仓改混。
@@ -66,17 +66,15 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
 
 ## 五、最近记录（2026-11-24 起）
 
-- **▶ 2026-12-10 晚（本会话）：D1 落灯按补灯图坐标 + 按型号批量换型**：
+- **▶ 2026-12-11（D1 真机打通 + 全链排障收尾，2026-12-12 复核门禁）**：
+  - **【真机结论】** D1 核心闭环在 DIALux evo 14.1 真机跑通：`runs/run-cd64e714ee/artifacts/room.evo` 经 `probe_evo.py` 实测 **`LuminaireElement = 28`、`LuminairePrototype = 2`**（`批量换型（正确终态）`），`evo_inspect.match_positions` 核对 `stf_luminaires.json` **28/28 坐标零偏差**（`missing=[]`、`extra=[]`）。
+  - **【修掉 9 类真机断点】** 壳新增 `/api/debug/dialux_tree` & `dialux_invoke`、注册 `source_count`/`assume_selected`/`source_ordinal`、热导入改读 `room.evo`、换型前总是重导 STF（防 28==28 半成品跳过）、开放 `calc_surfaces` HTTP 入口（`57549cf`）；dc 修复 `real_action.py` 丢参、STF 占位符按 `SourceOrdinal` + Name=「请替换」匹配、目录弹层按 `CatalogListBox` 重试、WPF 弹框点名关闭、死 PID 与 WMI `MainWindowHandle=0` 兜底（5 个 `.ps1`）、`report.ps1` 适配 14.1 覆盖确认框 `ControlType.Pane`（`8919ad6`）。
+  - **【门禁实测 2026-12-12】** 壳：`build_ui.py --check` ok，`tests/test_stf_batch.py` **27 passed**，全套 `tests standalone/tests` **199 passed / 41 skipped / 3 failed**（3 条均为既存环境/夹具：`test_sample_ceiling` 环境变量旧路径 + 2 条 `test_overlay_viewport` 旧 12 盏预期）；dc：**560 passed / 3 skipped**、ruff **0 errors**。
+  - **【待续】** ① 重启桌面后端后用界面「按型号批量换型」按钮一键复验 `2e2bf7b`；② 用 `calc_surfaces` 放 17 个桌面计算面 → `readout` → 取桌面口径照度与 U₀（当前 `work/report.pdf` `Ē=908 lx / U₀=0.31` 系无计算面全房地面试算，不代表桌面）；③ `0.11.0` 仍未合 main、未 push、未发 Release（发布件仍是 `v0.9.0`）。详记 `D:\光枢\04_文档与档案\13_工作记录_本对话_20261211_D1真机打通与全链复盘.md`。
+
+- **▶ 2026-12-10 晚：D1 离线主线（已并入上条，见 `11_工作记录_本对话_20261210_D1批量换型.md`）**：
   - **【版本】** 0.10.0 → **0.11.0**（MINOR：新增能力；工程/报告格式未变，旧 run 照读；唯一语义变化是 STF 灯名）。
-  - **【为什么先改灯名】** DIALux 按 `LumN=` 的**名字**归并原型。原来名字是 `CIRCLE-r7.6-0…-27`（逐盏唯一）→ 导入后 **28 盏 / 28 原型**，「更换该类型的所有灯具」一次只换 1 盏，批量能力在源头不成立。现在名字只表达型号（`NPTLED351` / `LEDPanelRc`）→ **原型数 == 型号数**；没选灯时按「图纸符号去序号」归并（原型数 = 符号种类数），**任何情况都不再逐盏唯一**。
-  - **【改名不丢回溯】** `make_inputs` 随 STF 落 `stf_luminaires.json`：名字 ↔ 原 DXF 符号 ↔ 坐标 ↔ 型号；`prototypes` 数也进回执。
-  - **【新通道】** `POST /api/real/replace_from_plan`（复合 job，与 readout 同形，不进 `_REAL_ACTIONS`——那张表对应平台命令）：读 `lamp_plan.json` + 回溯表，**一个型号一次** `dialux.real.replace_luminaires`（动作数 = 型号数）；`.evo` 0 盏时先导 STF；回执带 `LuminaireElement`/`LuminairePrototype` 两数（离线读 STEP）与终态判定。
-  - **【堵自动布灯】** 有 `lamp_plan.json` 时 `/api/real/place_luminaires` 直接拒（400，理由写明会覆盖补灯图坐标）；组内 `place` 有方案时走批量换型，无方案时保留按坐标逐盏（算法灯位 fallback）。
-  - **【修】** 落灯方案的 `symbol` 被二次去序号：`RECT-1555` 被削成 `RECT`，线性灯永远配不上型号（单测抓到）。方案里的 `symbol` 已是组名，去序号只发生在「图纸符号 → 分组」一侧。
-  - **【实测】** 真实 208 IR（`work/ir_cache/ir_e431de86eb08.json`，28 盏）：无方案 28 行/2 个名字；有方案 28 行/2 个名字（`NPTLED351`+`LEDPanelRc`）；坐标最大偏差 **0.0000 mm**。基线对照：`208_rebuilt_trial.evo` 28/2、`mvp3_lums.evo` 114/1、`e2_1` 28/**28**（退化样本）。
-  - **【门禁】** 新增 `tests/test_stf_batch.py` **26 条**；壳 **195 passed / 41 skipped / 1 failed**（那 1 条仍是既存环境腐化 `test_sample_ceiling`，未改测试）；`node --check` + `build_ui.py --check` 一致；dc 未改、未重跑。
-  - **【发布】** **未合 main、未 push、未发 Release**（origin/main 分叉 0 / 7）。真机未验：判据 `Prototype == 型号数`、`Element == 灯位数`、坐标逐位一致，需用户双击后端。
-  - **【证据】** `04_文档与档案/11_工作记录_本对话_20261210_D1批量换型.md`（含真机验收四步）。
+  - **【内容】** STF `LumN=` 按型号复用 + `stf_luminaires.json` 回溯表 + `POST /api/real/replace_from_plan` + 有方案时 `/api/real/place_luminaires` 拒 400 + 修 `symbol` 二次去序号 + 同源有效方案配对（`eeaf04e`）。离线 208 IR 实测：28 盏 → 2 个名字，坐标偏差 0.0000 mm。
 - **▶ 2026-12-10 下午（另一会话）：v0.10.0 灯具选择线**：
   - **【版本】** 0.9.0 → **0.10.0**（MINOR：新增能力；工程/报告/产物格式未变，旧 run 照读）。
   - **【新增】** `GET/POST /api/lamps`（随包 26 件清单 + 关键词/类型/色温/功率/光通量筛选）；界面「灯具选择」面板（在「更多输入」内，默认收起）；`POST /api/lamps/verify`（IES sha256 身份闸）；`POST /api/lamps/map`（图纸灯位 ↔ 型号，歧义/缺类型一律 ask）；`POST /api/lamps/select`（候选清单）。
@@ -919,9 +917,3 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
   - **【验证】** dc 全量 **423 passed / 3 skipped**、ruff 全过、`place_luminaire_at.ps1` 非 ASCII=0、`luminaire.ps1` 维持 150/150；壳全量 **71 passed / 1 skipped**；两条旧契约（钉剪贴板粘贴 + 回读闸）已按新机制更新，理由写进 docstring。
   - **【环境备注】** 今天两次被"输出缓冲"坑：`python` 输出接管道/重定向时块缓冲，进程被中断就整块丢。已统一用 `-u` + 每行 flush。另：`git` 偶发 `index.lock` 残留（另一会话在同仓操作），清锁前先确认无 git 进程（`tasklist` 无 git.exe 且锁 <1 min）。
   - **【仍待做】** ① 新型号导入（上面的目录复制方案）；② 导入后跑计算并回读 PDF（六项里仍只有平均照度有真实来源）；③ `design.md` / `standalone/ui.html` 是他人未提交改动，全程未碰。
-
-
-## 19:30 更新：同源方案配对
-
-- 用户截图确认新方案已在 `runs/*/artifacts`，但 `work/stf_luminaires.json` 还是 16:43 的旧表；换型只按方案存在选中 work，导致误判。
-- 现按「方案+回溯表型号一致」选最新有效配对，并修正搜索路径为 `runs/*/artifacts/`。

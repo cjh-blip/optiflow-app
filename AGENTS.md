@@ -77,7 +77,7 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 |---|---|
 | `standalone/` | 两种壳共用的那份核心与资源：`core.py`（**唯一一份核心逻辑**）、`app.py`（网页壳 + CLI + `--tool` 子任务分发）、`app_tk.py`（**tkinter 壳，现为 WebView2 不可用时的回落路线**）、`ui.html`（构建产物；源在 `ui_src/`：`index.html` / `app.css` / `app.js`，由 `tools/build_ui.py` 拼回）、`samples/`（示例图纸，随包）、`tools/`（`overlay.py` 出 SVG / `overlay_png.py` 出 PNG / `report.py` / `make_*.py`）、`_pyi_runtime_hook.py`（打包后启动即写日志） |
 | `optiflow-plan-import/` | Hana App（`manifest.json` / `index.js` / `ui/` / `tools/`） |
-| `tests/` | 3 个 `.mjs` 端到端（解析 / 叠加 / 报告）+ 29 个 Python 用例（含 UI 拆分一致性、三视口布局基线、overlay 分层）；放仓库根，**不放 App 目录** —— 打包器不支持排除 |
+| `tests/` | 3 个 `.mjs` 端到端（解析 / 叠加 / 报告）+ Python 测试套件（`tests/` 与 `standalone/tests/`，实测计数见 `dev-state.md`）；放仓库根，**不放 App 目录** —— 打包器不支持排除 |
 | `dist/` | 打包产物（`.gitignore` 内）：`光枢图纸导入\` 原始目录、`_交付\` 交付 zip |
 | `build_exe.ps1` / `make_exe_delivery.ps1` | 打包 / 出交付包（均需 UTF-8 **带 BOM**，否则 PowerShell 5.1 按 GBK 读会把中文行解析炸） |
 | `*.md` | `逻辑链合同_v0.1.md`（五段契约）、`交付单_v0.1.md`（逐条验收）、`dev-state.md`（状态）、`exe_使用说明.txt`（随交付件给用户） |
@@ -122,6 +122,8 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 13. **出包验收要打到界面真实链接，不能只跑 `accept_packaged.py`。** 它的冒烟只覆盖 `/api/ping`、`/api/samples`、`/api/real/status`；2026-12-09 v0.7.0 静态+冒烟全 PASS，但报告产物已迁到 `runs/<id>/artifacts/`，界面拼的 `/file/report.html` 实测 404。每次出包至少补两条：`POST /api/report` → 用回执 `evidence.artifacts.html` 取 `/file/...` 必须 200；`POST /api/all` → `overlay.path` 取 `/file/...` 必须 200。`/file/` 只认 `work/` 与 `runs/` 两棵树，别放开 BASE。
 
 14. **灯库与身份链的契约，改之前先看这三条。** ① 灯库字段名三种写法都认（`ies`/`ies_path`/`ies_file`）——随包 26 件用的是 `ies_file`，只认前两种会让灯库「一件都读不出来」；② `POST /api/lamps/verify` 与导入前的指纹闸不许退让：`ies_sha256` 与现场文件不一致就**拒绝送进 DIALux**（`fingerprint_rejected`），宁可不送也不送错灯；③ `POST /api/lamps/map` 的 `ask` 是一等结果（歧义/缺类型/类型不符），不许在界面或后端替用户默认选一个；方案写 `lamp_plan.json`，每条带盏数与指纹。
+
+15. **真机热重启与 STF 换型两条边界（2026-12-11 实测）。** ① dc 仓 `.ps1` / `scripts/real_action.py` 由壳子进程每次现读，改完**不用重启后端**；改壳仓 `standalone/app.py` / `app_real.py` **必须重启桌面后端**。② evo 14.1 导入 STF 会把灯具建为「占位符 N（ListItem Name=请替换）」并忽略 `LumN=` 型号名，且「换了一半」的工程总盏数仍等于方案盏数——因此驱动按 `source_ordinal` + Name=「请替换」匹配，`_replace_from_plan` 每次换型前总是先重导 STF 回到全占位起点。
 
 ## 当前状态与下一步
 
