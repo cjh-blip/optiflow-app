@@ -893,14 +893,25 @@ def build_stf_rooms(rooms, project_name="optiflow_plan", date_str=None, trace=No
         lamps = room.get("lamps") or []
         ceil_h = room.get("ceil_h") or DEFAULT_CEIL_H
         L += [f"[ROOM.R{idx}]", f"Name={name}", f"Description={name}",
-              f"Height={_f3(ceil_h)}", f"NrPoints={len(poly)}"]
+              f"Height={_f3(ceil_h)}"]
+        refl = room.get("reflectances") or {}
+        for r_key, stf_key in (("ceiling", "R_Ceiling"), ("wall", "R_Wall"), ("floor", "R_Floor")):
+            if r_key in refl and refl[r_key] is not None:
+                L.append(f"{stf_key}={_f3(refl[r_key])}")
+        L.append(f"NrPoints={len(poly)}")
         L += [f"Point{i + 1}={_f3(p[0])} {_f3(p[1])} 0" for i, p in enumerate(poly)]
         for i, r in enumerate(lamps):
             lum_name = lum_name_for(r, i + 1)
             z = r.get("z") or ceil_h
+            rot = r.get("rotation") or (0.0, 0.0, 0.0)
+            if isinstance(rot, (int, float)):
+                rot = (0.0, 0.0, float(rot))
+            rot_t = tuple(float(v) for v in rot)
+            if len(rot_t) != 3:
+                rot_t = (0.0, 0.0, 0.0)
             L += [f"Lum{i + 1}={lum_name}",
                   f"Lum{i + 1}.Pos={_f_lum(r['x'])} {_f_lum(r['y'])} {_f_lum(z)}",
-                  f"Lum{i + 1}.Rot=0 0 0"]
+                  f"Lum{i + 1}.Rot={_f3(rot_t[0])} {_f3(rot_t[1])} {_f3(rot_t[2])}"]
             if trace is not None:
                 trace.append({"room": str(name), "index": i + 1, "name": lum_name,
                               "symbol": str(r.get("symbol") or ""),
@@ -963,26 +974,104 @@ def stf_rooms_from_ir(ir: dict, plan_models: dict | None = None) -> list[dict]:
     单独抽出来是为了能不起子进程就把「灯名」验一遍：家具模型那两步是
     subprocess，测试里不跑它们，但 STF 语义必须能单测。
     """
+    _ensure_optiflow_summary()
+    from optiflow.interior_context import extract_room_reflectances, resolve_luminaire_z
+
     plan_models = plan_models or {}
     # 全量房间（排除家具伪空间）：STF 要装下所有房间，不只主房
     rooms_raw = [s for s in (ir.get("storeys") or [{}])[0].get("spaces") or []
                  if not _is_furniture_space(s) and len(s.get("polygon") or []) >= 3]
     if not rooms_raw:
         rooms_raw = [room_of(ir) or {}]
-    return [{"name": s.get("name"),
-             "polygon": [(p[0], p[1]) for p in s.get("polygon") or []],
-             "ceil_h": (s.get("luminaires") or [{}])[0].get("z") or DEFAULT_CEIL_H,
-             "lamps": [{"kind": lum.get("kind"), "x": lum.get("x"), "y": lum.get("y"),
-                        "z": lum.get("z"), "symbol": lum.get("symbol"),
-                        "model": _lamp_model_of(lum, s, plan_models)}
-                       for lum in s.get("luminaires") or []]}
-            for s in rooms_raw]
+    out = []
+    for s in rooms_raw:
+        ceil_h = s.get("ceil_h") or (s.get("luminaires") or [{}])[0].get("z") or DEFAULT_CEIL_H
+        zones = s.get("ceiling_zones") or []
+        lamps_out = []
+        for lum in s.get("luminaires") or []:
+            z_val = resolve_luminaire_z(lum, s, float(ceil_h))[0] if zones else lum.get("z")
+            item = {
+                "kind": lum.get("kind"),
+                "x": lum.get("x"),
+                "y": lum.get("y"),
+                "z": z_val,
+                "symbol": lum.get("symbol"),
+                "model": _lamp_model_of(lum, s, plan_models),
+            }
+            if lum.get("rotation") is not None:
+                item["rotation"] = lum.get("rotation")
+            lamps_out.append(item)
+        room_entry: dict = {
+            "name": s.get("name"),
+            "polygon": [(p[0], p[1]) for p in s.get("polygon") or []],
+            "ceil_h": ceil_h,
+            "lamps": lamps_out,
+        }
+        refl = extract_room_reflectances(s)
+        if refl:
+            room_entry["reflectances"] = refl
+        out.append(room_entry)
+    return out
 
 
-def make_inputs(ir_path: str, out_dir: Path) -> dict:
+def merge_interior(
+    ir_path: str | Path,
+    interior_source: str | Path | dict,
+    out_ir_path: str | Path | None = None,
+) -> dict:
+    """把 interior.json（门窗/分区吊顶挂高 Z/表面反射比）合并进 IR 并可选落盘。"""
+    _ensure_optiflow_summary()
+    from optiflow.interior_context import extract_room_reflectances, merge_interior_context
+
+    ir_p = Path(ir_path).expanduser()
+    ir = json.loads(ir_p.read_text(encoding="utf-8"))
+    if isinstance(interior_source, dict):
+        interior = interior_source
+    else:
+        interior = json.loads(Path(interior_source).expanduser().read_text(encoding="utf-8"))
+    merged = merge_interior_context(ir, interior)
+    if out_ir_path is not None:
+        out_p = Path(out_ir_path).expanduser()
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    spaces = [
+        sp for st in (merged.get("storeys") or [])
+        for sp in (st.get("spaces") or [])
+        if not _is_furniture_space(sp)
+    ]
+    sp0 = spaces[0] if spaces else {}
+    z_levels = sorted({
+        round(float(lum["z"]), 3)
+        for sp in spaces
+        for lum in (sp.get("luminaires") or [])
+        if lum.get("z") is not None
+    })
+    return {
+        "ok": True,
+        "ir": merged,
+        "summary": {
+            "openings": len(sp0.get("openings") or []),
+            "ceiling_zones": len(sp0.get("ceiling_zones") or []),
+            "reflectances": extract_room_reflectances(sp0),
+            "z_levels": z_levels,
+        },
+    }
+
+
+def make_inputs(ir_path: str, out_dir: Path, *, interior_path: str | Path | None = None) -> dict:
     """出 STF + 家具模型 + 合并网格 + 落位计划（复用已验证的两个生成器）"""
     out_dir.mkdir(parents=True, exist_ok=True)
     ir = json.loads(Path(ir_path).read_text(encoding="utf-8"))
+    interior_applied = False
+    cand_interior = Path(interior_path).expanduser() if interior_path else (out_dir / "interior.json")
+    if cand_interior.is_file():
+        _ensure_optiflow_summary()
+        from optiflow.interior_context import merge_interior_context
+
+        interior_data = json.loads(cand_interior.read_text(encoding="utf-8"))
+        ir = merge_interior_context(ir, interior_data)
+        interior_applied = True
     plan_models = _lamp_plan_models(out_dir)
 
     trace: list[dict] = []
@@ -1019,6 +1108,7 @@ def make_inputs(ir_path: str, out_dir: Path) -> dict:
             "prototypes": len(names), "lamp_names": names,
             "stf_trace": str(trace_path),
             "models": len(manifest.get("items", [])) if manifest else 0,
+            "interior_applied": interior_applied,
             "furniture_dir": str(furn_dir), "placement": str(mp) if mp.exists() else None,
             "error": (r1["err"] or r2["err"]).strip()[-300:] if (r1["code"] or r2["code"]) else None}
 

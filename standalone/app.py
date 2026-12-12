@@ -2933,6 +2933,77 @@ def _handoff_ingest(b: dict) -> tuple[int, dict]:
     }
 
 
+def _interior_merge(b: dict) -> tuple[int, dict]:
+    """Task 2.4：把 interior.json（门窗/分区挂高 Z/表面反射比）合并进本次 run 的 ir.json。"""
+    raw_interior = b.get("interior")
+    if not raw_interior:
+        return 400, _fail("missing_interior", "缺少 interior 参数（JSON 对象或 interior.json 文件路径）")
+
+    if isinstance(raw_interior, dict):
+        interior_data = raw_interior
+    else:
+        p = Path(str(raw_interior)).expanduser()
+        if not p.is_file():
+            return 400, _fail("missing_interior", f"找不到 interior 文件：{raw_interior}")
+        try:
+            interior_data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            return 400, _fail("invalid_interior", f"interior.json 解析失败：{exc}")
+        if not isinstance(interior_data, dict):
+            return 400, _fail("invalid_interior", "interior.json 必须是 JSON 对象")
+
+    rid = str(b.get("run_id") or "").strip()
+    ir_raw = str(b.get("ir") or b.get("ir_path") or "").strip()
+    if not ir_raw and rid:
+        cand_ir = _run_artifact_file(rid, "ir.json")
+        if cand_ir.is_file():
+            ir_raw = str(cand_ir)
+    if not ir_raw or not Path(ir_raw).expanduser().is_file():
+        return 400, _fail("missing_ir", "缺少 ir 路径（先解析图纸或传 run_id）")
+
+    run_id = _ensure_run(b, kind="interior")
+    art_dir = _run_artifact_dir(run_id)
+    ir_src = Path(ir_raw).expanduser()
+    ir_dest = art_dir / "ir.json"
+    base_bak = art_dir / "ir_base.json"
+    if not base_bak.is_file():
+        shutil.copy2(ir_src, base_bak)
+
+    interior_dest = art_dir / "interior.json"
+    interior_dest.write_text(json.dumps(interior_data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    try:
+        merged_res = core.merge_interior(ir_src, interior_data, out_ir_path=ir_dest)
+    except ValueError as exc:
+        return 400, _fail("invalid_interior", str(exc), run_id=run_id)
+
+    summary = merged_res["summary"]
+    snap = _note_action(
+        run_id,
+        artifacts=[
+            {"key": "interior_json", "path": str(interior_dest),
+             "source": "input", "step": "interior"},
+            {"key": "ir", "path": str(ir_dest),
+             "source": "input", "step": "interior"},
+        ],
+        details={"interior": summary},
+        receipt={
+            "action": "interior_merge",
+            "ok": True,
+            "detail": (f"门窗 {summary['openings']} / 分区 {summary['ceiling_zones']} / "
+                       f"挂高 {summary['z_levels']}"),
+        },
+    )
+    return 200, {
+        "ok": True,
+        "run_id": run_id,
+        "manifest_stage": snap["stage"],
+        "interior_path": str(interior_dest),
+        "ir_path": str(ir_dest),
+        "summary": summary,
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "guangshu/0.1"
     def log_message(self, fmt, *args):     # 安静点
@@ -3256,13 +3327,24 @@ class Handler(BaseHTTPRequestHandler):
                 if ceil_h is None:
                     return self._json(_fail("missing_ceiling_height", MISSING_CEIL_ERROR), 400)
                 run_id = _ensure_run(b)
-                plan_copy = _ensure_lamp_plan_for_inputs(b, _run_artifact_dir(run_id))
+                art_dir = _run_artifact_dir(run_id)
+                if b.get("interior"):
+                    raw_int = b.get("interior")
+                    if isinstance(raw_int, dict):
+                        (art_dir / "interior.json").write_text(
+                            json.dumps(raw_int, ensure_ascii=False, indent=2), encoding="utf-8")
+                    else:
+                        int_p = Path(str(raw_int)).expanduser()
+                        if not int_p.is_file():
+                            return self._json(_fail("missing_interior", f"找不到 interior 文件：{raw_int}"), 400)
+                        shutil.copy2(int_p, art_dir / "interior.json")
+                plan_copy = _ensure_lamp_plan_for_inputs(b, art_dir)
                 try:
                     ir_path = str(b.get("ir_path") or "").strip()
                     if not ir_path or not Path(ir_path).is_file():
                         ir_path = _parse_cached(
                             b.get("dxf", ""), b.get("dxf_lum"), ceil_h)["ir_path"]
-                    r = _registry_call("dialux.inputs", {"ir": ir_path, "out_dir": str(_run_artifact_dir(run_id))})
+                    r = _registry_call("dialux.inputs", {"ir": ir_path, "out_dir": str(art_dir)})
                 except Exception as e:
                     return self._json(_fail("bad_request", str(e)[-500:]))
                 artifacts = [{"key": "stf", "path": r["stf"],
@@ -3425,6 +3507,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(payload, code)
                 except Exception as exc:  # noqa: BLE001
                     return self._json(_fail("handoff_ingest_failed", f"外部成果入库失败：{exc}"[-300:]), 500)
+
+            if self.path == "/api/interior/merge":            # Task 2.4：补充室内构件与分区挂高 Z 合并
+                try:
+                    code, payload = _interior_merge(b)
+                    return self._json(payload, code)
+                except Exception as exc:  # noqa: BLE001
+                    return self._json(_fail("interior_merge_failed", f"室内语境合并失败：{exc}"[-300:]), 500)
 
             if self.path == "/api/group/preflight":           # 按当前填的路径体检每一步（只读、不起任务）
                 import group as G
