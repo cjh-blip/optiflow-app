@@ -3133,6 +3133,78 @@ def _interior_merge(b: dict) -> tuple[int, dict]:
     }
 
 
+_RESUME_EXECUTOR = None
+
+
+def _default_resume_executor(step_id: str, ctx: dict) -> dict:
+    """Task 3.1 A2 续跑默认步骤调度器（离线步走 core，真机步走注册表）。"""
+    run_id = str(ctx["run_id"])
+    art_dir = Path(ctx["artifact_dir"])
+    manifest = ctx.get("manifest") or {}
+    if step_id == "parse_inputs":
+        ir_p = art_dir / "ir.json"
+        if not ir_p.is_file():
+            inp = manifest.get("input") or {}
+            dxf = str(inp.get("path") or "").strip()
+            if not dxf:
+                raise RuntimeError("缺少 ir.json 与上游 dxf 路径，无法恢复 parse_inputs")
+            parsed = core.parse(dxf, None, core.DEFAULT_CEIL_H, art_dir / "ir.json")
+            if not parsed.get("ok"):
+                raise RuntimeError(str(parsed.get("error") or "DXF 解析失败"))
+            ir_p = Path(parsed["ir_path"])
+        out = core.make_inputs(str(ir_p), art_dir)
+        return {"detail": f"生成 STF + {out.get('models', 0)} 个模型"}
+
+    if step_id == "import_stf":
+        stf_p = art_dir / "room.stf"
+        evo_p = art_dir / "room.evo"
+        _registry_call("dialux.real.import_stf", {"stf": str(stf_p), "out": str(evo_p)})
+        return {"detail": "已洁净重导 STF 到 room.evo"}
+
+    if step_id == "replace_from_plan":
+        evo_p = art_dir / "room.evo"
+        res = _replace_from_plan({"run_id": run_id, "evo": str(evo_p)})
+        return {"detail": f"已按方案整批换型（{res.get('total_count', 0)} 盏）"}
+
+    if step_id == "calc_objects":
+        ep_p = art_dir / "eval_plan.json"
+        if not ep_p.is_file():
+            return {"detail": "无 eval_plan.json，跳过放置计算对象"}
+        ep = json.loads(ep_p.read_text(encoding="utf-8"))
+        evo_p = art_dir / "room.evo"
+        surfaces = ep.get("surfaces") or []
+        points = ep.get("points") or []
+        if surfaces:
+            _registry_call("dialux.real.calc_surfaces", {"evo": str(evo_p), "surfaces": surfaces})
+        if points:
+            _registry_call("dialux.real.calc_points", {"evo": str(evo_p), "points": points, "dedupe": False})
+        return {"detail": f"放置工作面 {len(surfaces)} / 计算点 {len(points)}"}
+
+    if step_id == "calculate_report":
+        pdf_p = art_dir / "report.pdf"
+        vals = _readout_once(str(pdf_p), run_id)
+        return {"detail": f"重算导出完成（{len(vals)} 项）"}
+
+    raise RuntimeError(f"未知续跑步骤：{step_id}")
+
+
+def _resume_workflow(run_id: str, b: dict) -> tuple[int, dict]:
+    wf = _workflow()
+    dry_run = bool(b.get("dry_run", False))
+    allow_failed = bool(b.get("allow_failed", False))
+    try:
+        if dry_run:
+            plan = wf.plan_resume(run_id)
+            return 200, {"ok": True, "dry_run": True, **plan}
+        exec_fn = _RESUME_EXECUTOR if _RESUME_EXECUTOR is not None else _default_resume_executor
+        out = wf.resume(run_id, exec_fn, dry_run=False, allow_failed=allow_failed)
+        return 200, out
+    except KeyError as exc:
+        return 404, _fail("not_found", str(exc))
+    except ValueError as exc:
+        return 409, _fail("resume_rejected", str(exc))
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "guangshu/0.1"
     def log_message(self, fmt, *args):     # 安静点
@@ -3286,6 +3358,13 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 3:
                 try:
                     return self._json({"ok": True, **_run_snapshot(parts[2])})
+                except KeyError as e:
+                    return self._json(_fail("not_found", str(e)), 404)
+                except ValueError as e:
+                    return self._json(_fail("bad_request", str(e)), 400)
+            if len(parts) == 4 and parts[3] == "resume":
+                try:
+                    return self._json({"ok": True, **_workflow().plan_resume(parts[2])})
                 except KeyError as e:
                     return self._json(_fail("not_found", str(e)), 404)
                 except ValueError as e:
@@ -3821,6 +3900,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": True, **_run_snapshot(run_id)})
                 except KeyError as e:
                     return self._json(_fail("not_found", str(e)), 404)
+
+            if self.path.startswith("/api/workflows/") and self.path.endswith("/resume"):
+                run_id = [p for p in self.path.split("/") if p][2]
+                try:
+                    code, payload = _resume_workflow(run_id, b)
+                    return self._json(payload, code)
+                except Exception as exc:  # noqa: BLE001
+                    return self._json(_fail("resume_failed", f"断点续跑失败：{exc}"[-300:]), 500)
 
             if self.path == "/api/job/cancel":                 # 停止按钮走这里
                 job_id = str(b.get("job_id") or "")
