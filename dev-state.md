@@ -11,8 +11,8 @@
 
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
-| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `790f657` |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `57549cf`（2026-12-11，**未合 main**；`origin/main` 停在 `70fd514`，本地分叉 `0 / 29`） |
+| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `c1201d5`（2026-12-12） |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `0b02cd6`（2026-12-12，**未合 main**；`origin/main` 停在 `70fd514`） |
 | DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `8919ad6`（2026-12-11） |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
@@ -65,6 +65,11 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
 - ~~`standalone/ui.html` 五步导航~~ **已由六步轨道覆盖**（2026-11-30 起；2026-12-10 复核）：轨道只读 `manifest_stage`、不承担跳转。界面源现为 `standalone/ui_src/`，`ui.html` 是构建产物（`tools/build_ui.py` 拼回）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-12（Task 1.2：多工作面与计算点报告回读接通 + 修复 OLD_ACCOUNT 误杀重算，壳 `0b02cd6` / 平台 `c1201d5`，未 push）**：
+  - **【解决了什么】** 消除《15_总计划》发现的壳与平台抽数断层：① `standalone/tools/report.py`（逐字节同步至 `optiflow-plan-import/tools/report.py`）支持多工作面逐面抽数与多页去重（`surfaces[]`），整房 WP1（`room_workplane`）仅作总览参考、绝不参与桌面达标否决，存在桌面面时以桌面逐面均达标为准并在 `judge()` / HTML 报告点名最差桌面；② 支持真机 4 行（含 `高度:`）与紧凑 3 行计算点行（`points[]`，`judged="point"`，`-`/`–` 不转 0，严禁出现 `u0` / `uniform*` 键）；③ 修复 `OLD_ACCOUNT` 硬编码误杀同值重算，新增 `check_old_account()`（冻结 SHA-256 指纹 + `--not-before` 计算时间戳 + 09-10 历史时间闸），`core.extract_report` 与 `app._readout_once` 传入 `calc_started_at - 2.0`，`app._report_split` 透传 `surfaces` / `points` / `room_workplane` / `desktop_summary`；④ 平台仓 `adapters/dialux/report.py` 同步补齐真机 4 行计算点与多页多工作面去重及面名提取（`CSn`/`Sn` 与无边缘区）。
+  - **【实测门禁】** 壳定向套件（含新增 `tests/test_report_multisurface.py` 等 7 个文件）**76 passed**（0 failed）；`build_ui.py --check` ok；真机存档 `208_v33_report.pdf`（31 页）/ `ugr_report_sample.pdf`（3 页）实跑分别抽得计算点 `964.0 lx`、`843.0 lx`（无 `u0` 键）；平台仓全量 `pytest -q` **764 passed / 10 skipped**（`test_dialux_report.py` + `test_report_assembler.py` **93 passed / 1 skipped**）。
+  - **【未做】** 尚未跑真机 DIALux（Task 1.1 一键换型按钮复验 & Task 1.3 17 桌面+4 点闭环，须用户桌面双击 `07_真机验证后端.cmd`）。详记 `D:\光枢\04_文档与档案\18_工作记录_本对话_20261212_Task1_2多面与计算点报告回读.md`。
 
 - **▶ 2026-12-11（D1 真机打通 + 全链排障收尾，2026-12-12 复核门禁）**：
   - **【真机结论】** D1 核心闭环在 DIALux evo 14.1 真机跑通：`runs/run-cd64e714ee/artifacts/room.evo` 经 `probe_evo.py` 实测 **`LuminaireElement = 28`、`LuminairePrototype = 2`**（`批量换型（正确终态）`），`evo_inspect.match_positions` 核对 `stf_luminaires.json` **28/28 坐标零偏差**（`missing=[]`、`extra=[]`）。
