@@ -1234,6 +1234,42 @@ def inspect_evo_fast(
     }
 
 
+def build_eval_plan(
+    ir_path: str | Path,
+    out_json: Path | None = None,
+    *,
+    answers: dict | None = None,
+    resolve_unanswered: str | None = None,
+    room_type: str | None = None,
+) -> dict:
+    """Task 2.1：按 `evaluation_mode` + UGR 坐席点 + 全室标准网格生成 `eval_plan.json`。"""
+    src = Path(ir_path).expanduser()
+    if not src.is_file():
+        return {"ok": False, "code": "missing_ir", "error": f"找不到 IR 文件：{ir_path}"}
+    try:
+        ir = json.loads(src.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "code": "invalid_ir", "error": f"IR 读不了：{exc}"}
+
+    _ensure_optiflow_summary()
+    from optiflow.eval_plan import build_eval_plan as _build
+
+    plan = _build(
+        ir,
+        answers=answers,
+        resolve_unanswered=resolve_unanswered,
+        room_type=room_type,
+    )
+    if out_json is not None:
+        out_json.parent.mkdir(parents=True, exist_ok=True)
+        out_json.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {
+        "ok": True,
+        "path": str(out_json) if out_json is not None else None,
+        "plan": plan,
+    }
+
+
 # ── 一条龙（不碰界面的部分全自动）────────────────────────────────
 def run_all(dxf: str, dxf_lum: str | None, pdf: str | None, work: Path,
             ceil_h: float = DEFAULT_CEIL_H, steps: dict | None = None) -> dict:

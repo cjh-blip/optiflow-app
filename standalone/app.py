@@ -3020,6 +3020,47 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 return self._json(res, 200 if res.get("ok") else 400)
 
+            if self.path == "/api/eval_plan":                 # Task 2.1：评估口径三态路由 + UGR 坐席点 + 全室网格
+                rid = str(b.get("run_id") or "").strip()
+                ir_path = str(b.get("ir") or "").strip()
+                if not ir_path and rid:
+                    cand_ir = _run_artifact_file(rid, "ir.json")
+                    if cand_ir.is_file():
+                        ir_path = str(cand_ir)
+                if not ir_path:
+                    return self._json(_fail("missing_ir", "缺少 ir 路径（先解析图纸或传 run_id）"), 400)
+                if not Path(ir_path).expanduser().is_file():
+                    return self._json(_fail("missing_ir", f"找不到 IR 文件：{ir_path}"), 400)
+                run_id = _ensure_run(b, kind="eval_plan")
+                out_path = _run_artifact_dir(run_id) / "eval_plan.json"
+                res = core.build_eval_plan(
+                    ir_path,
+                    out_path,
+                    answers=b.get("answers") if isinstance(b.get("answers"), dict) else None,
+                    resolve_unanswered=b.get("resolve_unanswered"),
+                    room_type=b.get("room_type"),
+                )
+                if not res.get("ok"):
+                    return self._json(_fail(str(res.get("code") or "eval_plan_failed"),
+                                            str(res.get("error") or "评估计划生成失败"), run_id=run_id), 400)
+                snap = _note_action(
+                    run_id,
+                    artifacts=[{"key": "eval_plan", "path": str(out_path),
+                                "source": "input", "step": "eval_plan"}],
+                    details={"eval_plan": res["plan"]["summary"]},
+                    receipt={"action": "eval_plan", "ok": True,
+                             "detail": (f"面 {res['plan']['summary']['surface_count']} / "
+                                        f"点 {res['plan']['summary']['point_count']} / "
+                                        f"问 {res['plan']['summary']['ask_count']}")},
+                )
+                return self._json({
+                    "ok": True,
+                    "run_id": run_id,
+                    "manifest_stage": snap["stage"],
+                    "path": str(out_path),
+                    "plan": res["plan"],
+                })
+
             if self.path == "/api/group/preflight":           # 按当前填的路径体检每一步（只读、不起任务）
                 import group as G
                 facts, details = _group_facts(b)
