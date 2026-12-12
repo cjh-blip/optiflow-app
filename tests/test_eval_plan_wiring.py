@@ -68,8 +68,10 @@ def test_real_208_ir_eval_plan_surfaces_points_ugr_and_grid(tmp_path: Path) -> N
 
 
 def test_http_eval_plan_ask_and_fallback(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("GUANGSHU_HOME", str(tmp_path))
     monkeypatch.setattr(app, "BASE", tmp_path)
     monkeypatch.setattr(app, "WORK", tmp_path / "work")
+    monkeypatch.setattr(app, "_PLATFORM", None)
     monkeypatch.setattr(app, "TOKEN", "")
 
     r_poly = [
