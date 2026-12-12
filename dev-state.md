@@ -11,8 +11,8 @@
 
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
-| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `c1201d5`（2026-12-12） |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `0b02cd6`（2026-12-12，**未合 main**；`origin/main` 停在 `70fd514`） |
+| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `c421a54`（2026-12-12） |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `f954930`（2026-12-12，**未合 main**；`origin/main` 停在 `70fd514`） |
 | DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `8919ad6`（2026-12-11） |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
@@ -65,6 +65,11 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
 - ~~`standalone/ui.html` 五步导航~~ **已由六步轨道覆盖**（2026-11-30 起；2026-12-10 复核）：轨道只读 `manifest_stage`、不承担跳转。界面源现为 `standalone/ui_src/`，`ui.html` 是构建产物（`tools/build_ui.py` 拼回）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-12（Task 2.2 `.evo` 快检 + Task 2.1 `eval_plan` 离线底座，平台 `158d011` + `c421a54` / 壳 `8559663` + `f954930`，未 push）**：
+  - **【Task 2.2（D2-A `.evo` 容器 STEP 毫秒级快检）】** 平台仓新增纯标准库 `optiflow/adapters/dialux/evo_container.py`（解析 `ProjectData.dat`、`LuminaireElement`/`Prototype`、`.RealProduct.` vs `.Placeholder.`、`Project/STF/*.tmp` sha256、`Project/Results/*.rsl`、`ScenegraphScene` 及 `QuantityMismatch`）；壳仓接入 `core.inspect_evo_fast`、`POST /api/evo/inspect`、`_run_readout_job` 自动登记 `dialux_project` + 附带 `evo_check`、`_build_delivery` 在灯数不符时将 `QuantityMismatch` 列入 `missing` 与 `方案说明.md`。实测 5 份真实 `.evo` 耗时 **1.6–11.9 ms**，`run-cd64e714ee` 28 灯 / 2 原型与 `report.json` 100% 一致，28 vs 26 注入用例通过。
+  - **【Task 2.1（`evaluation_mode` + 坐席 UGR 观察点 + 全室标准网格）】** 平台仓新增 `optiflow/eval_plan.py` 接通 `evaluation_mode`（规整大面进 `surfaces` 并读家具 `height_m`；L 形/小桌进 `points` 且多边形极点严格落内；圆桌进 `asks`，无人回答降级 `point` 并标「用途未确认」），并依 v1.1 计划自动生成坐席 `ugr_points[]`（1.2 m 眼高房内桌外）、全室固定 `room_grid` 与视频会议室 `vertical_surfaces[]`；壳仓开放 `POST /api/eval_plan` 落盘 `eval_plan.json` 并入 manifest（`"source": "input"`）。真 208 `ir.json` 实跑：`surface=2, point=13, ask=0, excluded=10, ugr_point=8, room_grid=74`。
+  - **【实测门禁】** 壳仓定向 8 套件（含 `test_evo_container_wiring.py`、`test_eval_plan_wiring.py`、`test_report_multisurface.py` 等）**55 passed**，`test_app_action_contract.py` **26 passed**，`build_ui.py --check` **ok**；平台仓全量 `pytest -q` **772 passed / 10 skipped**。尚未跑真机 DIALux，未 push。详记 `D:\光枢\04_文档与档案\19_工作记录_本对话_20261212_Task2_2与2_1离线底座落地.md`。
 
 - **▶ 2026-12-12（Task 1.2：多工作面与计算点报告回读接通 + 修复 OLD_ACCOUNT 误杀重算，壳 `0b02cd6` / 平台 `c1201d5`，未 push）**：
   - **【解决了什么】** 消除《15_总计划》发现的壳与平台抽数断层：① `standalone/tools/report.py`（逐字节同步至 `optiflow-plan-import/tools/report.py`）支持多工作面逐面抽数与多页去重（`surfaces[]`），整房 WP1（`room_workplane`）仅作总览参考、绝不参与桌面达标否决，存在桌面面时以桌面逐面均达标为准并在 `judge()` / HTML 报告点名最差桌面；② 支持真机 4 行（含 `高度:`）与紧凑 3 行计算点行（`points[]`，`judged="point"`，`-`/`–` 不转 0，严禁出现 `u0` / `uniform*` 键）；③ 修复 `OLD_ACCOUNT` 硬编码误杀同值重算，新增 `check_old_account()`（冻结 SHA-256 指纹 + `--not-before` 计算时间戳 + 09-10 历史时间闸），`core.extract_report` 与 `app._readout_once` 传入 `calc_started_at - 2.0`，`app._report_split` 透传 `surfaces` / `points` / `room_workplane` / `desktop_summary`；④ 平台仓 `adapters/dialux/report.py` 同步补齐真机 4 行计算点与多页多工作面去重及面名提取（`CSn`/`Sn` 与无边缘区）。
