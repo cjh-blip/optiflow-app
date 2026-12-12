@@ -1332,6 +1332,7 @@ def _readout_once(pdf: str, run_id: str | None = None) -> dict:
     ``run_id`` 给了就把 report.html/json 落进该运行的 artifacts/；
     没给（CLI 一条龙、旧调用方）仍落 WORK，保持原契约不变。
     """
+    calc_started_at = time.time()
     _registry_call("dialux.real.calculate", {})
     try:
         _registry_call("dialux.real.export_report", {"pdf": pdf})
@@ -1343,7 +1344,12 @@ def _readout_once(pdf: str, run_id: str | None = None) -> dict:
             "填进「DIALux 报告 PDF」再点「从 PDF 取实测」，实测值照样能出。"
         ) from exc
     out_dir = _run_artifact_dir(run_id) if run_id else WORK
-    rep = core.extract_report(pdf, out_dir / "report.html", out_dir / "report.json")
+    import inspect
+    if "not_before" in inspect.signature(core.extract_report).parameters:
+        rep = core.extract_report(pdf, out_dir / "report.html", out_dir / "report.json",
+                                  not_before=calc_started_at - 2.0)
+    else:
+        rep = core.extract_report(pdf, out_dir / "report.html", out_dir / "report.json")
     if not rep.get("ok"):
         # 把脚本给的 code 带进异常里：job 快照要能给出 code + message 两个平级字段，
         # 别让界面只能原样打印一句 JSON。
@@ -2299,8 +2305,21 @@ def _report_split(values: dict, manifest: dict | None) -> tuple[dict, dict]:
         estimate = {"available": False, "source": "missing",
                     "reason": "这次运行没有算法预估：预估来自运行区 plan 步的 metrics，"
                               "单独抽数不产生预估"}
-    return estimate, {"available": bool(metrics), "source": "dialux_report",
-                      "metrics": metrics, "missing": missing}
+    actual_payload = {
+        "available": bool(metrics),
+        "source": "dialux_report",
+        "metrics": metrics,
+        "missing": missing,
+    }
+    if values.get("surfaces") is not None:
+        actual_payload["surfaces"] = values.get("surfaces") or []
+    if values.get("points") is not None:
+        actual_payload["points"] = values.get("points") or []
+    if values.get("room_workplane") is not None:
+        actual_payload["room_workplane"] = values.get("room_workplane")
+    if values.get("desktop_summary") is not None:
+        actual_payload["desktop_summary"] = values.get("desktop_summary")
+    return estimate, actual_payload
 
 
 def _sha256_file(path: Path) -> str:

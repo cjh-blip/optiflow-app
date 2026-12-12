@@ -1152,7 +1152,7 @@ def run_report(pdf: str, lum_drawing: str | None, out_dir: str) -> dict:
     }
 
 
-def extract_report(pdf: str, out_html: Path, out_json: Path) -> dict:
+def extract_report(pdf: str, out_html: Path, out_json: Path, *, not_before: float | None = None) -> dict:
     out_html.parent.mkdir(parents=True, exist_ok=True)
     # 先按人话挡一刀：把 .dxf 填进「报告 PDF」时，之前会抛
     # `pymupdf.FileDataError: Failed to open file ... as type dxf` 甩给用户。
@@ -1172,9 +1172,11 @@ def extract_report(pdf: str, out_html: Path, out_json: Path) -> dict:
         except FileNotFoundError:
             pass
     try:
-        r = _run(_script_cmd("tools/report.py", ["--pdf", pdf,
-                                                 "--out-html", str(out_html), "--out-json", str(out_json),
-                                                 "--criteria-dir", str(out_json.parent)]))
+        args = ["--pdf", pdf, "--out-html", str(out_html), "--out-json", str(out_json),
+                "--criteria-dir", str(out_json.parent)]
+        if not_before is not None:
+            args.extend(["--not-before", str(not_before)])
+        r = _run(_script_cmd("tools/report.py", args))
     except Exception as exc:  # noqa: BLE001 - 起不来也要落成 ok=False，不甩栈
         msg = f"抽数脚本起不来：{exc}"
         return {"ok": False, "code": "report.runner_failed", "message": msg, "error": msg}
