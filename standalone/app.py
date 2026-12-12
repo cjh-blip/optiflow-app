@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 import hashlib
 import json
 import mimetypes
@@ -90,6 +91,132 @@ os.environ.setdefault("GUANGSHU_HOME", str(BASE))
 
 
 _PLATFORM = None
+SERVER_LOCK_NAME = ".server.lock"
+
+
+def _pid_is_alive(pid: int) -> bool:
+    """只读判断进程是否存活（洁净室纯 stdlib 实现，思路参考 BetterGI P0 单实例护栏）。"""
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        return False
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            k32.OpenProcess.restype = wintypes.HANDLE
+            k32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+            k32.GetExitCodeProcess.restype = wintypes.BOOL
+            k32.CloseHandle.argtypes = [wintypes.HANDLE]
+            k32.CloseHandle.restype = wintypes.BOOL
+
+            handle = k32.OpenProcess(0x1000, False, pid)
+            if not handle:
+                return ctypes.get_last_error() == 5
+            try:
+                code = wintypes.DWORD(0)
+                if not k32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                    return False
+                return code.value == 259
+            finally:
+                k32.CloseHandle(handle)
+        except Exception:  # noqa: BLE001
+            return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def inspect_server_lock(runs_dir: Path) -> dict | None:
+    """读取 runs/.server.lock；若仍由存活实例持有则返回持锁信息，否则返回 None。"""
+    lock_path = Path(runs_dir) / SERVER_LOCK_NAME
+    if not lock_path.is_file():
+        return None
+    try:
+        data = json.loads(lock_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or not data.get("active", True):
+        return None
+    pid = data.get("pid")
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        return None
+    if not _pid_is_alive(pid):
+        return None
+    return {
+        "pid": pid,
+        "port": data.get("port"),
+        "started_at": data.get("started_at"),
+    }
+
+
+def acquire_server_lock(runs_dir: Path, *, port: int | None = None) -> tuple[bool, dict]:
+    """登记 runs/.server.lock（防止第二个 --serve 进程启动时误杀在途 run）。"""
+    runs = Path(runs_dir)
+    holder = inspect_server_lock(runs)
+    me = os.getpid()
+    if holder is not None and holder["pid"] != me:
+        return False, holder
+    runs.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "pid": me,
+        "port": port,
+        "started_at": time.time(),
+        "active": True,
+    }
+    lock_path = runs / SERVER_LOCK_NAME
+    tmp = runs / f"{SERVER_LOCK_NAME}.{me}.tmp"
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, lock_path)
+    return True, payload
+
+
+def release_server_lock(runs_dir: Path) -> None:
+    """进程退出时把本人持有的 .server.lock 标为 active=False（不删文件，保留审计轨迹）。"""
+    lock_path = Path(runs_dir) / SERVER_LOCK_NAME
+    if not lock_path.is_file():
+        return
+    try:
+        data = json.loads(lock_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    me = os.getpid()
+    if not isinstance(data, dict) or data.get("pid") != me:
+        return
+    data["active"] = False
+    data["released_at"] = time.time()
+    tmp = lock_path.with_name(f"{SERVER_LOCK_NAME}.{me}.tmp")
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, lock_path)
+    except OSError:
+        pass
+
+
+def _release_all_input_keys() -> None:
+    """真机动作收尾统一释放修饰键与鼠标按键（GPL-3.0 洁净室自写，思路参考 BetterGI P0 ReleaseAll）。"""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        keyeventf_keyup = 0x0002
+        # Shift / Ctrl / Alt (含左右扩展键) / LWin / RWin
+        for vk in (0x10, 0xA0, 0xA1, 0x11, 0xA2, 0xA3, 0x12, 0xA4, 0xA5, 0x5B, 0x5C):
+            user32.keybd_event(vk, 0, keyeventf_keyup, 0)
+        # Mouse Left/Right/Middle UP: 0x0004 | 0x0010 | 0x0040
+        for flag in (0x0004, 0x0010, 0x0040):
+            user32.mouse_event(flag, 0, 0, 0, 0)
+    except Exception:  # noqa: BLE001 - 桌面隔离或无头环境绝不因清键抛错
+        pass
 
 
 def _platform():
@@ -1319,6 +1446,7 @@ def _run_real_job(run_id: str, command: str, params: dict) -> None:
                 print(f"[real] placement evidence failed: {inner}", flush=True)
         _job_failed(run_id, job, exc, short)
     finally:
+        _release_all_input_keys()
         _end_activity(run_id, f"动作收尾：{short}")
         app_real.set_step_sink(None)
         with _REAL_LOCK:
@@ -1483,6 +1611,7 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
     except Exception as exc:  # noqa: BLE001
         _job_failed(run_id, job, exc, "readout")
     finally:
+        _release_all_input_keys()
         _end_activity(run_id, "读数收尾")
         app_real.set_step_sink(None)
         with _REAL_LOCK:
@@ -3923,6 +4052,8 @@ def main() -> int:
     ap.add_argument("--boot-trace", help="把启动各阶段时间戳追加到这个文件（排障用）")
     ap.add_argument("--no-probe", action="store_true",
                     help="跳过「已有实例」探测（端口由调用方分配好时用，避免本机端口超时拖慢启动）")
+    ap.add_argument("--allow-multi-instance", action="store_true",
+                    help="允许绕过 .server.lock 多实例启动（仅排障/隔离测试使用）")
     a = ap.parse_args()
     _trace("args_parsed")             # 值已由 _prescan_env 取走，这里只为让参数被接受
 
@@ -3967,6 +4098,19 @@ def main() -> int:
                 print(f"浏览器没自动打开的话，手动访问：{u}", flush=True)
             return 0
 
+    # ①-b 单实例锁预检：同 BASE/runs 下已有存活后端时直接退出，防止第二个进程启动后误杀在途 run
+    runs_dir = BASE / "runs"
+    if not a.allow_multi_instance:
+        holder = inspect_server_lock(runs_dir)
+        if holder is not None and holder["pid"] != os.getpid():
+            port_hint = f"，端口 {holder['port']}" if holder.get("port") else ""
+            print(
+                f"已有「光枢」后端实例运行中（PID={holder['pid']}{port_hint}），"
+                "拒绝重复启动，以免误标在途运行为中断。",
+                flush=True,
+            )
+            return 0
+
     # ② 没有的话：绑定（端口被别的程序占就往下试；--port 0 交给系统挑，永不撞）
     srv, port, last_err = None, None, None
     ports = [0] if a.port == 0 else range(a.port, a.port + 6)
@@ -3983,6 +4127,17 @@ def main() -> int:
         print("       请关掉其它实例，或用 --port 指定别的端口。", flush=True)
         return 1
 
+    if not a.allow_multi_instance:
+        ok_lock, lock_info = acquire_server_lock(runs_dir, port=port)
+        if not ok_lock:
+            srv.server_close()
+            print(
+                f"已有「光枢」后端实例抢先获锁（PID={lock_info.get('pid')}），本实例退出。",
+                flush=True,
+            )
+            return 0
+        atexit.register(release_server_lock, runs_dir)
+
     url = f"http://127.0.0.1:{port}/"
     _trace("bound")                    # 端口已绑：从这里往后就对壳可见了
     print("-" * 46, flush=True)
@@ -3998,6 +4153,9 @@ def main() -> int:
         srv.serve_forever()
     except KeyboardInterrupt:
         print("\n已停止。")
+    finally:
+        if not a.allow_multi_instance:
+            release_server_lock(runs_dir)
     return 0
 
 
