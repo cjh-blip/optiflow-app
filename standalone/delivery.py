@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import zipfile
 from dataclasses import dataclass, field
@@ -398,3 +399,260 @@ def build_handoff_zip(
         "manifest_sha256": manifest_sha256,
         "task_md": task_md,
     }
+
+
+def _fmt_num(val: Any, suffix: str = "", digits: int = 2) -> str:
+    if val is None or val == "":
+        return "—"
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return html.escape(str(val))
+    txt = f"{num:.{digits}f}".rstrip("0").rstrip(".") if digits else str(int(round(num)))
+    return f"{txt}{html.escape(suffix)}"
+
+
+def _sanitize_inline_svg(svg_text: Optional[str]) -> str:
+    """保留内联 SVG 矢量核对图（剔除任何 <script> 标签），为空则返回空态提示。"""
+    raw = (svg_text or "").strip()
+    if not raw or "<svg" not in raw:
+        return '<div class="empty">尚未生成核对图（overlay.svg），仅作数据存档。</div>'
+    start = raw.find("<svg")
+    end = raw.rfind("</svg>")
+    if start < 0 or end < 0:
+        return '<div class="empty">核对图格式不完整，已跳过嵌入。</div>'
+    frag = raw[start:end + len("</svg>")]
+    if "<script" in frag.lower():
+        return '<div class="empty">核对图包含脚本标签，已拦截嵌入。</div>'
+    return frag
+
+
+def render_standalone_report_html(
+    *,
+    run_id: str,
+    manifest: Optional[Dict[str, Any]],
+    report_values: Optional[Dict[str, Any]],
+    overlay_svg: Optional[str],
+    lamps: Optional[Dict[str, Any]],
+    assets: Sequence[Dict[str, Any]],
+    revision: str = "V1",
+    note: str = "",
+) -> str:
+    """生成纯自包含轻量方案报告 HTML（零外链 CDN/脚本，<512 KB，分轨展示实测与资产指纹）。"""
+    man = manifest or {}
+    details = man.get("details") or {}
+    real_res = details.get("real_results") or {}
+    rv = dict(report_values or real_res.get("values") or {})
+    metrics = real_res.get("metrics") or {}
+
+    surfaces = [s for s in (rv.get("surfaces") or []) if isinstance(s, dict)]
+    points = [p for p in (rv.get("points") or []) if isinstance(p, dict)]
+    room_wp = rv.get("room_workplane") if isinstance(rv.get("room_workplane"), dict) else None
+    desktop_sum = rv.get("desktop_summary") if isinstance(rv.get("desktop_summary"), dict) else None
+
+    lamp_items = [i for i in ((lamps or {}).get("items") or []) if isinstance(i, dict)]
+    rev_str = html.escape(str(revision or "V1"))
+    rid_str = html.escape(str(run_id or "manual"))
+    ts_str = _datetime.now(_timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    stage_str = html.escape(str(man.get("stage") or "—"))
+
+    # 汇总徽章
+    if desktop_sum:
+        passed = bool(desktop_sum.get("all_compliant"))
+        badge_cls = "ok" if passed else "warn"
+        badge_txt = (
+            f"桌面全达标（{desktop_sum.get('count', len(surfaces))} 面）"
+            if passed
+            else f"存在未达标桌面（最差：{desktop_sum.get('worst_name') or '—'}）"
+        )
+    elif rv.get("avg_lx") is not None or metrics.get("e_avg") is not None:
+        badge_cls = "info"
+        badge_txt = f"DIALux 实测已回读 · 均照 {_fmt_num(rv.get('avg_lx') or metrics.get('e_avg'), ' lx', 1)}"
+    else:
+        badge_cls = "muted"
+        badge_txt = "尚无 DIALux 实测读数"
+
+    # 概览指标卡（只列实测）
+    summary_cards = []
+    for label, val, unit, dig in (
+        ("平均照度 Ē", rv.get("avg_lx") if rv.get("avg_lx") is not None else metrics.get("e_avg"), " lx", 1),
+        ("均匀度 U₀", rv.get("u0") if rv.get("u0") is not None else metrics.get("u0"), "", 2),
+        ("眩光 UGR", rv.get("ugr") if rv.get("ugr") is not None else metrics.get("ugr"), "", 1),
+        ("显指 Ra / 色温", rv.get("cri") if rv.get("cri") is not None else metrics.get("ra"), "", 0),
+        ("功率密度 LPD", rv.get("lpd_w_m2") if rv.get("lpd_w_m2") is not None else metrics.get("lpd"), " W/m²", 2),
+    ):
+        shown = _fmt_num(val, unit, dig)
+        if label.startswith("显指") and (rv.get("cct_k") or metrics.get("cct")):
+            cct = rv.get("cct_k") or metrics.get("cct")
+            shown = f"{shown} / {_fmt_num(cct, ' K', 0)}"
+        summary_cards.append(
+            f'<div class="kpi"><div class="k">{html.escape(label)}</div><div class="v">{shown}</div></div>'
+        )
+
+    # 1. 多工作面表
+    if surfaces:
+        surf_rows = []
+        for s in surfaces:
+            comp = s.get("compliant")
+            ctag = "达标" if comp is True else ("未达标" if comp is False else "—")
+            ccls = "ok" if comp is True else ("warn" if comp is False else "muted")
+            surf_rows.append(
+                "<tr>"
+                f"<td>{html.escape(str(s.get('name') or '工作面'))}</td>"
+                f"<td class='num'>{_fmt_num(s.get('height_m'), ' m', 2)}</td>"
+                f"<td class='num'>{_fmt_num(s.get('avg_lx'), ' lx', 1)}</td>"
+                f"<td class='num'>{_fmt_num(s.get('min_lx'), ' lx', 1)}</td>"
+                f"<td class='num'>{_fmt_num(s.get('max_lx'), ' lx', 1)}</td>"
+                f"<td class='num'>{_fmt_num(s.get('u0'), '', 2)}</td>"
+                f"<td><span class='pill {ccls}'>{ctag}</span></td>"
+                "</tr>"
+            )
+        surfaces_html = (
+            "<table><thead><tr>"
+            "<th>工作面</th><th class='num'>高度</th><th class='num'>Ē</th>"
+            "<th class='num'>E_min</th><th class='num'>E_max</th><th class='num'>U₀</th><th>结论</th>"
+            "</tr></thead><tbody>" + "".join(surf_rows) + "</tbody></table>"
+        )
+    else:
+        surfaces_html = '<div class="empty">本次报告未拆分逐桌工作面行（可参考总览指标或补跑多工作面计算）。</div>'
+
+    if room_wp:
+        surfaces_html += (
+            f"<p class='note'>整房参考工作面（{html.escape(str(room_wp.get('name') or 'WP1'))}）："
+            f"Ē={_fmt_num(room_wp.get('avg_lx'), ' lx', 1)}，"
+            f"U₀={_fmt_num(room_wp.get('u0'), '', 2)}（仅供审计总览，不参与桌面达标否决）。</p>"
+        )
+
+    # 2. 计算点表（严禁出现 U₀ 列）
+    if points:
+        pt_rows = []
+        for p in points:
+            comp = p.get("compliant")
+            ctag = "达标" if comp is True else ("未达标" if comp is False else "仅测照度")
+            ccls = "ok" if comp is True else ("warn" if comp is False else "muted")
+            pt_rows.append(
+                "<tr>"
+                f"<td>{html.escape(str(p.get('name') or '计算点'))}</td>"
+                f"<td class='num'>{_fmt_num(p.get('height_m'), ' m', 2)}</td>"
+                f"<td class='num'>{_fmt_num(p.get('lx'), ' lx', 1)}</td>"
+                f"<td><span class='pill {ccls}'>{ctag}</span></td>"
+                "</tr>"
+            )
+        points_html = (
+            "<table><thead><tr>"
+            "<th>计算点</th><th class='num'>高度</th><th class='num'>水平照度 E</th><th>判定</th>"
+            "</tr></thead><tbody>" + "".join(pt_rows) + "</tbody></table>"
+        )
+    else:
+        points_html = '<div class="empty">本次报告未含独立计算点行。</div>'
+
+    # 3. 灯具身份表
+    if lamp_items:
+        l_rows = []
+        for item in lamp_items:
+            fp = str(item.get("ies_sha256") or "")[:8] or "无指纹"
+            src = str(item.get("source_url") or "").strip() or "用户/内置"
+            l_rows.append(
+                "<tr>"
+                f"<td><code>{html.escape(str(item.get('model') or item.get('sku') or '—'))}</code></td>"
+                f"<td>{html.escape(str(item.get('manufacturer') or '—'))}</td>"
+                f"<td class='num'>{_fmt_num(item.get('power_w'), ' W', 1)}</td>"
+                f"<td class='num'>{_fmt_num(item.get('flux_lm'), ' lm', 0)}</td>"
+                f"<td><code>{html.escape(fp)}</code></td>"
+                f"<td>{html.escape(src)}</td>"
+                "</tr>"
+            )
+        lamps_html = (
+            "<table><thead><tr>"
+            "<th>型号</th><th>厂商</th><th class='num'>功率</th><th class='num'>光通量</th>"
+            "<th>IES SHA-256 前 8 位</th><th>来源</th>"
+            "</tr></thead><tbody>" + "".join(l_rows) + "</tbody></table>"
+        )
+    else:
+        lamps_html = '<div class="empty">暂无灯具候选身份表（lamp_candidates.json）。</div>'
+
+    # 4. SHA-256 资产校验卡
+    if assets:
+        a_rows = []
+        for a in assets:
+            a_rows.append(
+                "<tr>"
+                f"<td><code>{html.escape(str(a.get('path') or ''))}</code></td>"
+                f"<td class='num'>{int(a.get('bytes') or 0):,}</td>"
+                f"<td><code class='sha'>{html.escape(str(a.get('sha256') or ''))}</code></td>"
+                "</tr>"
+            )
+        assets_html = (
+            "<table><thead><tr><th>资产路径</th><th class='num'>字节数</th><th>SHA-256</th></tr></thead>"
+            "<tbody>" + "".join(a_rows) + "</tbody></table>"
+        )
+    else:
+        assets_html = '<div class="empty">无资产校验记录。</div>'
+
+    svg_block = _sanitize_inline_svg(overlay_svg)
+    note_block = (
+        f'<section class="card"><h2>补充说明</h2><p>{html.escape(note.strip())}</p></section>'
+        if note.strip()
+        else ""
+    )
+
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>光枢方案报告 · {rid_str} ({rev_str})</title>
+<style>
+  :root {{ --bg:#faf8f5; --surface:#ffffff; --fg:#1f1c18; --muted:#6b645c; --line:#e6dfd6; --accent:#d97706; }}
+  * {{ box-sizing:border-box; }}
+  body {{ margin:0; padding:24px; background:var(--bg); color:var(--fg); font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif; }}
+  .wrap {{ max-width:1040px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }}
+  header {{ background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:18px 20px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; }}
+  h1 {{ margin:0; font-size:20px; }}
+  h2 {{ margin:0 0 10px; font-size:16px; border-left:3px solid var(--accent); padding-left:8px; }}
+  .meta {{ color:var(--muted); font-size:13px; }}
+  .card {{ background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px 20px; }}
+  .kpis {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; }}
+  .kpi {{ border:1px solid var(--line); border-radius:8px; padding:10px 12px; background:#fffdf9; }}
+  .kpi .k {{ font-size:12px; color:var(--muted); }}
+  .kpi .v {{ font-size:17px; font-weight:600; margin-top:2px; }}
+  .pill {{ display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:600; }}
+  .pill.ok {{ background:#dcfce7; color:#166534; }}
+  .pill.warn {{ background:#fef3c7; color:#92400e; }}
+  .pill.info {{ background:#e0f2fe; color:#075985; }}
+  .pill.muted {{ background:#f3f4f6; color:#4b5563; }}
+  table {{ width:100%; border-collapse:collapse; font-size:13px; }}
+  th,td {{ border-bottom:1px solid var(--line); padding:7px 8px; text-align:left; vertical-align:top; }}
+  th {{ color:var(--muted); font-weight:600; }}
+  .num {{ text-align:right; font-variant-numeric:tabular-nums; }}
+  code {{ font-family:Consolas,monospace; font-size:12px; background:#f5f2ed; padding:1px 5px; border-radius:4px; }}
+  code.sha {{ word-break:break-all; }}
+  .svgbox {{ overflow:auto; max-height:520px; border:1px solid var(--line); border-radius:8px; background:#fff; padding:8px; }}
+  .svgbox svg {{ max-width:100%; height:auto; display:block; margin:0 auto; }}
+  .empty {{ color:var(--muted); font-size:13px; padding:8px 0; }}
+  .note {{ color:var(--muted); font-size:12px; margin:8px 0 0; }}
+  footer {{ color:var(--muted); font-size:12px; text-align:center; padding:8px 0; }}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>光枢照明方案交付报告 · {rev_str}</h1>
+      <div class="meta">运行编号 <code>{rid_str}</code> · 阶段 <code>{stage_str}</code> · 生成于 {ts_str}</div>
+    </div>
+    <span class="pill {badge_cls}">{html.escape(badge_txt)}</span>
+  </header>
+  {note_block}
+  <section class="card"><h2>实测指标总览（仅限 DIALux 实算）</h2><div class="kpis">{''.join(summary_cards)}</div></section>
+  <section class="card"><h2>逐桌工作面达标明细</h2>{surfaces_html}</section>
+  <section class="card"><h2>计算点照度明细（无 U₀ 项）</h2>{points_html}</section>
+  <section class="card"><h2>平面核对图（overlay.svg）</h2><div class="svgbox">{svg_block}</div></section>
+  <section class="card"><h2>灯具选型与 IES 指纹身份</h2>{lamps_html}</section>
+  <section class="card"><h2>交付资产 SHA-256 校验卡</h2>{assets_html}</section>
+  <footer>数字纪律：本表仅列 DIALux 实测与资产实算哈希；未布测项明标「—」，严禁以进程内 <code>predicted_</code> 预估值充当实测结论。</footer>
+</div>
+</body>
+</html>
+"""
+

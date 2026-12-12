@@ -2564,6 +2564,28 @@ def _delivery_note(manifest: dict | None, entries: list, missing: list, note: st
     return "\n".join(lines)
 
 
+def _record_revision(
+    manifest: dict | None,
+    *,
+    source: str,
+    summary: str,
+    assets: dict | None = None,
+) -> tuple[str, list[dict]]:
+    """追加可审计的工程迭代版本记录（V1 / V2 / ...），兼容无此字段的历史 run。"""
+    details = (manifest or {}).get("details") or {}
+    existing = details.get("revisions")
+    revs: list[dict] = [dict(r) for r in existing] if isinstance(existing, list) else []
+    rev = f"V{len(revs) + 1}"
+    revs.append({
+        "revision": rev,
+        "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "source": source,
+        "summary": summary,
+        "assets": assets or {},
+    })
+    return rev, revs
+
+
 def _build_delivery(run_id: str, evo: str | None, pdf: str | None, note: str = "") -> dict:
     """把一次运行的产物打成一个 zip，并列出缺件。
 
@@ -2650,24 +2672,96 @@ def _build_delivery(run_id: str, evo: str | None, pdf: str | None, note: str = "
         missing.append({"what": "抽数结果（report.json）", "why": "没跑过报告抽数",
                         "how": "点「抽数报告」跑一次"})
 
+    import delivery
+
     entries: list[dict] = []
     for arc, src in files:
         entries.append({"path": arc, "bytes": src.stat().st_size, "sha256": _sha256_file(src)})
 
+    rep_json_p = _run_artifact_file(run_id, "report.json")
+    report_values = _read_json_opt(rep_json_p)
+    if report_values and isinstance(report_values.get("values"), dict):
+        report_values = report_values["values"]
+    ov_svg_p = _run_artifact_file(run_id, "overlay.svg")
+    overlay_svg = None
+    if ov_svg_p.is_file():
+        try:
+            overlay_svg = ov_svg_p.read_text(encoding="utf-8")
+        except OSError:
+            overlay_svg = None
+
+    rev, revisions = _record_revision(
+        manifest,
+        source="delivery",
+        summary=f"交付打包（{len(entries)} 项资产 / 缺 {len(missing)} 项）",
+        assets={e["path"]: e["sha256"] for e in entries},
+    )
+
     note_md = _delivery_note(manifest, entries, missing, note, lamps, evo_check=evo_check)
+    report_html = delivery.render_standalone_report_html(
+        run_id=run_id or f"manual-{stamp}",
+        manifest=manifest,
+        report_values=report_values,
+        overlay_svg=overlay_svg,
+        lamps=lamps,
+        assets=entries,
+        revision=rev,
+        note=note,
+    )
+    standalone_html_path = root / "方案报告.html"
+    standalone_html_path.write_text(report_html, encoding="utf-8")
+    if run_id:
+        try:
+            art_html = _run_artifact_dir(run_id) / "方案报告.html"
+            art_html.write_text(report_html, encoding="utf-8")
+            standalone_html_path = art_html
+        except Exception:  # noqa: BLE001 - 单测伪 _workflow 没有 store 时退回 root
+            pass
+
+    missing_md = "\n".join(
+        ["# 缺件清单", ""] + ([f"- **{m['what']}**：{m['why']}。补法：{m['how']}" for m in missing]
+                              or ["齐了。"])
+    ) + "\n"
+    artifacts_json_str = json.dumps(entries, ensure_ascii=False, indent=2)
+    manifest_json_str = json.dumps(manifest, ensure_ascii=False, indent=2) if manifest else None
+
+    generated_members: list[tuple[str, bytes]] = [
+        ("方案说明.md", note_md.encode("utf-8")),
+        ("方案报告.html", report_html.encode("utf-8")),
+        ("证据/artifacts.json", artifacts_json_str.encode("utf-8")),
+        ("缺失清单.md", missing_md.encode("utf-8")),
+    ]
+    if manifest_json_str is not None:
+        generated_members.append(("证据/manifest.json", manifest_json_str.encode("utf-8")))
+
+    all_sha_entries: list[dict] = list(entries)
+    for arc, raw_bytes in generated_members:
+        all_sha_entries.append({
+            "path": arc,
+            "bytes": len(raw_bytes),
+            "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+        })
+    manifest_sha256 = {
+        "kind": "delivery_manifest_sha256",
+        "run_id": run_id or None,
+        "revision": rev,
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "complete": not missing,
+        "missing_count": len(missing),
+        "files": all_sha_entries,
+        "digests": {e["path"]: e["sha256"] for e in all_sha_entries},
+    }
+
     zip_path = root / f"光枢交付_{stamp}.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for arc, src in files:
             zf.write(src, arc)
-        zf.writestr("方案说明.md", note_md)
-        if manifest:
-            zf.writestr("证据/manifest.json",
-                        json.dumps(manifest, ensure_ascii=False, indent=2))
-        zf.writestr("证据/artifacts.json",
-                    json.dumps(entries, ensure_ascii=False, indent=2))
-        zf.writestr("缺失清单.md", "\n".join(
-            ["# 缺件清单", ""] + ([f"- **{m['what']}**：{m['why']}。补法：{m['how']}" for m in missing]
-                                  or ["齐了。"])) + "\n")
+        for arc, raw_bytes in generated_members:
+            zf.writestr(arc, raw_bytes)
+        zf.writestr(
+            "manifest_sha256.json",
+            json.dumps(manifest_sha256, ensure_ascii=False, indent=2).encode("utf-8"),
+        )
 
     if run_id:
         try:
@@ -2686,11 +2780,24 @@ def _build_delivery(run_id: str, evo: str | None, pdf: str | None, note: str = "
             has_real = any((a or {}).get("source") == "dialux_report"
                            for a in ((manifest or {}).get("artifacts") or []))
             params = {
-                "artifacts": [{"key": "delivery_zip", "path": str(zip_path),
-                               "source": "delivery", "step": "deliver"}],
-                "details": {"delivery": {"zip": str(zip_path), "missing": len(missing)}},
+                "artifacts": [
+                    {"key": "delivery_zip", "path": str(zip_path),
+                     "source": "delivery", "step": "deliver"},
+                    {"key": "delivery_report_html", "path": str(standalone_html_path),
+                     "source": "report", "step": "deliver"},
+                ],
+                "details": {
+                    "delivery": {
+                        "zip": str(zip_path),
+                        "missing": len(missing),
+                        "complete": not missing,
+                        "revision": rev,
+                    },
+                    "revision": rev,
+                    "revisions": revisions,
+                },
                 "receipt": {"action": "deliver", "ok": True,
-                            "detail": f"{len(entries)} 个文件 / 缺 {len(missing)} 件"},
+                            "detail": f"{rev} · {len(entries)} 个文件 / 缺 {len(missing)} 件"},
             }
             if has_real:
                 params["stage"] = "delivered"
@@ -2706,6 +2813,9 @@ def _build_delivery(run_id: str, evo: str | None, pdf: str | None, note: str = "
         "entries": entries,
         "missing": missing,
         "complete": not missing,
+        "revision": rev,
+        "manifest_sha256": manifest_sha256,
+        "standalone_report_html": str(standalone_html_path),
         "hint": "" if not missing else ERROR_HINTS["deliver_incomplete"],
         **({"evo_check": evo_check} if evo_check is not None else {}),
     }
@@ -3026,6 +3136,12 @@ def _handoff_ingest(b: dict) -> tuple[int, dict]:
         "quantity_mismatch": quantity_mismatch,
     }
     stage_target = "real_results" if (not quantity_mismatch and (actual is not None or evo_check is not None)) else None
+    rev, revisions = _record_revision(
+        manifest,
+        source="handoff_ingest",
+        summary=("外部成果入库 QuantityMismatch" if quantity_mismatch else "外部成果验收入库"),
+        assets={k: v.get("sha256") for k, v in assets.items() if isinstance(v, dict) and v.get("sha256")},
+    )
     try:
         _note_action(
             run_id,
@@ -3037,13 +3153,16 @@ def _handoff_ingest(b: dict) -> tuple[int, dict]:
                     "quantity_mismatch": quantity_mismatch,
                     "warnings": warnings,
                     "manifest_sha256": str(manifest_sha_path),
+                    "revision": rev,
                 },
                 "real_results": real_details,
+                "revision": rev,
+                "revisions": revisions,
             },
             receipt={
                 "action": "handoff_ingest",
                 "ok": not quantity_mismatch,
-                "detail": ("QuantityMismatch" if quantity_mismatch else "外部成果验收入库完成"),
+                "detail": (f"{rev} · QuantityMismatch" if quantity_mismatch else f"{rev} · 外部成果验收入库完成"),
             },
         )
     except Exception as exc:  # noqa: BLE001
@@ -3052,6 +3171,7 @@ def _handoff_ingest(b: dict) -> tuple[int, dict]:
     return 200, {
         "ok": True,
         "run_id": run_id,
+        "revision": rev,
         "assets": assets,
         "evo_check": evo_check,
         "quantity_mismatch": quantity_mismatch,
