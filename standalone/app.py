@@ -1435,6 +1435,32 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
                       "source": "dialux_report", "step": "readout"},
                      {"key": "report_json", "path": str(_run_artifact_dir(run_id) / "report.json"),
                       "source": "report", "step": "readout"}]
+        evo_art = _run_artifact_file(run_id, "room.evo")
+        evo_summary = None
+        if evo_art.is_file():
+            artifacts.append({"key": "dialux_project", "path": str(evo_art),
+                              "source": "dialux_project", "step": "readout"})
+            try:
+                sel = (manifest or {}).get("selection") or {}
+                sel_count = sel.get("total_count")
+                if sel_count is None and sel.get("items"):
+                    sel_count = sum(int(i.get("count") or 0) for i in sel["items"])
+                stf_art = _run_artifact_file(run_id, "room.stf")
+                evo_raw = core.inspect_evo_fast(
+                    evo_art,
+                    expected_count=int(sel_count) if sel_count is not None else None,
+                    expected_stf_path=stf_art if stf_art.is_file() else None,
+                )
+                evo_summary = {
+                    "ok": evo_raw.get("ok"),
+                    "luminaire_count": evo_raw.get("luminaire_count"),
+                    "prototype_count": evo_raw.get("prototype_count"),
+                    "replacement_mode": evo_raw.get("replacement_mode"),
+                    "parse_ms": evo_raw.get("parse_ms"),
+                    "verify": evo_raw.get("verify"),
+                }
+            except Exception as exc:  # noqa: BLE001 - 容器快检失败不打断已有读数结果
+                evo_summary = {"ok": False, "error": str(exc)[-200:]}
         try:
             _note_action(
                 run_id, stage="real_results", artifacts=artifacts,
@@ -1447,7 +1473,8 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
                                           "metrics": (actual.get("metrics") or {}),
                                           "values": values,
                                           "actual_count": values.get("luminaire_count"),
-                                          "count_check": count_note},
+                                          "count_check": count_note,
+                                          **({"evo_check": evo_summary} if evo_summary else {})},
                          "report": {"fields": len(values)}},
                 receipt={"action": "readout", "ok": True,
                          "detail": f"{len(actual.get('metrics') or {})} 项实测"})
@@ -2331,7 +2358,7 @@ def _sha256_file(path: Path) -> str:
 
 
 def _delivery_note(manifest: dict | None, entries: list, missing: list, note: str,
-                   lamps: dict | None = None) -> str:
+                   lamps: dict | None = None, evo_check: dict | None = None) -> str:
     """方案说明.md：一页纸说清「这是什么、数从哪来、还缺什么」。"""
     d = (manifest or {}).get("details") or {}
     real = d.get("real_results") or {}
@@ -2347,6 +2374,10 @@ def _delivery_note(manifest: dict | None, entries: list, missing: list, note: st
     # 这份包「有没有人核对过」必须写在第一屏：数是真的，但没对过的也得说没对过。
     if real.get("count_check"):
         lines.append(f"- 落灯数核对：{real['count_check']}")
+    if evo_check:
+        ver = evo_check.get("verify") or {}
+        if ver.get("summary"):
+            lines.append(f"- 工程容器快检：{ver['summary']}")
     if not (manifest or {}).get("confirmations"):
         lines.append("- 确认快照：没有（这次没有人工或自动确认记录）")
     if not (manifest or {}).get("selection"):
@@ -2426,10 +2457,30 @@ def _build_delivery(run_id: str, evo: str | None, pdf: str | None, note: str = "
     files: list[tuple[str, Path]] = []
     missing: list[dict] = []
 
+    evo_check = None
     if evo:
         p = Path(evo).expanduser()
         if p.is_file():
             files.append((f"工程/{p.name}", p))
+            try:
+                sel = (manifest or {}).get("selection") or {}
+                sel_count = sel.get("total_count")
+                if sel_count is None and sel.get("items"):
+                    sel_count = sum(int(i.get("count") or 0) for i in sel["items"])
+                stf_cand = _run_artifact_file(run_id, "room.stf") if run_id else None
+                evo_check = core.inspect_evo_fast(
+                    p,
+                    expected_count=int(sel_count) if sel_count is not None else None,
+                    expected_stf_path=stf_cand if (stf_cand and stf_cand.is_file()) else None,
+                )
+                if (evo_check.get("verify") or {}).get("code") == "QuantityMismatch":
+                    missing.append({
+                        "what": "工程灯数不一致（QuantityMismatch）",
+                        "why": evo_check["verify"]["summary"],
+                        "how": "核对选灯数量并在 DIALux 中按方案批量换型或重导 STF",
+                    })
+            except Exception as exc:  # noqa: BLE001 - 容器快检异常降级为提示，不阻断已有档案打包
+                evo_check = {"ok": False, "error": str(exc)[-200:]}
         else:
             missing.append({"what": "DIALux 工程（.evo）", "why": f"给的路径不存在：{evo}",
                             "how": "在 DIALux 里另存一份，再把路径填进来"})
@@ -2474,7 +2525,7 @@ def _build_delivery(run_id: str, evo: str | None, pdf: str | None, note: str = "
     for arc, src in files:
         entries.append({"path": arc, "bytes": src.stat().st_size, "sha256": _sha256_file(src)})
 
-    note_md = _delivery_note(manifest, entries, missing, note, lamps)
+    note_md = _delivery_note(manifest, entries, missing, note, lamps, evo_check=evo_check)
     zip_path = root / f"光枢交付_{stamp}.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for arc, src in files:
@@ -2527,6 +2578,7 @@ def _build_delivery(run_id: str, evo: str | None, pdf: str | None, note: str = "
         "missing": missing,
         "complete": not missing,
         "hint": "" if not missing else ERROR_HINTS["deliver_incomplete"],
+        **({"evo_check": evo_check} if evo_check is not None else {}),
     }
 
 
@@ -2935,6 +2987,38 @@ class Handler(BaseHTTPRequestHandler):
                         str(b.get("note") or "")))
                 except Exception as e:  # noqa: BLE001 - 打包失败要落到回执，不甩堆栈给界面
                     return self._json(_fail("bad_request", f"打包失败：{e}"[-300:]), 500)
+
+            if self.path == "/api/evo/inspect":               # D2-A .evo 容器 STEP 毫秒级快检
+                evo_path = str(b.get("evo") or "").strip()
+                rid = str(b.get("run_id") or "").strip()
+                if not evo_path and rid:
+                    cand_evo = _run_artifact_file(rid, "room.evo")
+                    if cand_evo.is_file():
+                        evo_path = str(cand_evo)
+                if not evo_path:
+                    return self._json(_fail("missing_evo", "缺少 evo 工程路径"), 400)
+                exp_count = b.get("expected_count")
+                exp_stf = None
+                if rid:
+                    try:
+                        man = _workflow().status(rid)
+                    except (KeyError, ValueError):
+                        man = None
+                    if exp_count is None and man:
+                        sel = man.get("selection") or {}
+                        exp_count = sel.get("total_count")
+                        if exp_count is None and sel.get("items"):
+                            exp_count = sum(int(i.get("count") or 0) for i in sel["items"])
+                    stf_cand = _run_artifact_file(rid, "room.stf")
+                    if stf_cand.is_file():
+                        exp_stf = stf_cand
+                res = core.inspect_evo_fast(
+                    evo_path,
+                    expected_count=int(exp_count) if exp_count is not None else None,
+                    expected_stf_path=exp_stf,
+                    require_real_products=bool(b.get("require_real_products", False)),
+                )
+                return self._json(res, 200 if res.get("ok") else 400)
 
             if self.path == "/api/group/preflight":           # 按当前填的路径体检每一步（只读、不起任务）
                 import group as G

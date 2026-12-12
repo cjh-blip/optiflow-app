@@ -1199,6 +1199,41 @@ def extract_report(pdf: str, out_html: Path, out_json: Path, *, not_before: floa
     return {"ok": True, "html": str(out_html), "values": json.loads(out_json.read_text(encoding="utf-8"))}
 
 
+def inspect_evo_fast(
+    evo_path: str | Path,
+    *,
+    expected_count: int | None = None,
+    expected_stf_path: str | Path | None = None,
+    require_real_products: bool = False,
+) -> dict:
+    """D2-A `.evo` 容器 STEP 毫秒级快检，返回结构化容器摘要与比对校验。"""
+    import hashlib
+
+    _ensure_optiflow_summary()
+    from optiflow.adapters.dialux.evo_container import (
+        inspect_evo_container,
+        verify_evo_against_plan,
+    )
+
+    info = inspect_evo_container(evo_path)
+    stf_sha256: str | None = None
+    if expected_stf_path is not None:
+        sp = Path(expected_stf_path)
+        if sp.is_file():
+            stf_sha256 = hashlib.sha256(sp.read_bytes()).hexdigest()
+
+    verify = verify_evo_against_plan(
+        info,
+        expected_count=expected_count,
+        expected_stf_sha256=stf_sha256,
+        require_real_products=require_real_products,
+    )
+    return {
+        **info,
+        "verify": verify,
+    }
+
+
 # ── 一条龙（不碰界面的部分全自动）────────────────────────────────
 def run_all(dxf: str, dxf_lum: str | None, pdf: str | None, work: Path,
             ceil_h: float = DEFAULT_CEIL_H, steps: dict | None = None) -> dict:
