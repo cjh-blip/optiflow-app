@@ -620,7 +620,8 @@ def _cmd_calc_surfaces(*, furniture: Any = None, surfaces: Any = None,
                 f"取不到平台排除口径（optiflow.plan_summary.calc_surface_excludes）：{exc}；"
                 "要么装好平台仓，要么显式传 exclude_ids") from exc
 
-    params: Dict[str, Any] = {"save": bool(save)}
+    params: Dict[str, Any] = {"save": bool(save),
+                              "target_pid": int(_ACTIVE.get("dialux_pid") or 0)}
     if surfaces is not None:
         params["surfaces"] = surfaces
     else:
@@ -687,7 +688,8 @@ def _cmd_calc_points(*, furniture: Any = None, points: Any = None,
                 f"取不到平台排除口径（optiflow.plan_summary.calc_surface_excludes）：{exc}；"
                 "要么装好平台仓，要么显式传 exclude_ids") from exc
 
-    params: Dict[str, Any] = {"save": bool(save)}
+    params: Dict[str, Any] = {"save": bool(save),
+                              "target_pid": int(_ACTIVE.get("dialux_pid") or 0)}
     if points is not None:
         params["points"] = points
     else:
@@ -737,14 +739,26 @@ def _cmd_ugr(*, point: Any = None, step_deg: Optional[float] = None,
                                     "target": target, "ids": ids}}}
 
 
-def _cmd_export_report(*, pdf: str, ids: Any = None) -> Dict[str, Any]:
-    rec = _run("export_report", {"pdf": pdf, "ids": ids,
-                                 "target_pid": int(_ACTIVE.get("dialux_pid") or 0)})
+def _cmd_export_report(*, pdf: str, ids: Any = None,
+                       mode: Optional[str] = None,
+                       render_full: Optional[bool] = None) -> Dict[str, Any]:
+    params: Dict[str, Any] = {
+        "pdf": pdf,
+        "ids": ids,
+        "target_pid": int(_ACTIVE.get("dialux_pid") or 0),
+    }
+    if mode not in (None, ""):
+        params["mode"] = str(mode).strip().lower()
+    if render_full is not None:
+        params["render_full"] = bool(render_full)
+    rec = _run("export_report", params)
     d = rec.get("data") or {}
     return {"pdf": d.get("pdf"), "text_chars": d.get("text_chars"),
             "pages": d.get("pages"), "steps": d.get("steps"),
+            "mode": d.get("mode"),
             "state": {"pages": d.get("pages"), "text_chars": d.get("text_chars")},
-            "evidence": {"inputs": {"pdf": pdf, "ids": ids}}}
+            "evidence": {"inputs": {"pdf": pdf, "ids": ids,
+                                    "mode": mode, "render_full": render_full}}}
 
 
 # ---------------------------------------------------------------- 登记
@@ -924,10 +938,12 @@ _reg(Command(
 ))
 _reg(Command(
     id="dialux.real.export_report", handler=_cmd_export_report, group="dialux.real",
-    description="真机：DIALux 报表打印到 PDF（report.ps1 骨架，首跑用 ids 钉控件 id）＋离线段提文本层",
-    returns="{pdf, text_chars, pages, steps, state, evidence}",
+    description="真机：DIALux 报表导出 PDF（默认原生「另存为 → PDF」含完整渲染，失败退打印）＋离线段提文本层",
+    returns="{pdf, text_chars, pages, steps, mode, state, evidence}",
     params=(
         Param("pdf", "path", help="输出 PDF 绝对路径"),
-        Param("ids", "json", required=False, help="控件 id 逃生舱（report-mode/打印/保存对话框 id）"),
+        Param("ids", "json", required=False, help="控件 id 逃生舱（report.ps1 / saveas 控件 id）"),
+        Param("mode", "str", required=False, help="导出模式：auto（默认，原生另存为优先）/ saveas / print"),
+        Param("render_full", "bool", required=False, help="原生另存为前是否渲染完整多页报表（默认 True）"),
     ),
 ))

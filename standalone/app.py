@@ -1012,6 +1012,7 @@ _REAL_ACTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "replace_luminaires": ("dialux.real.replace_luminaires", ("ies", "source_prototype")),
     "place_furniture": ("dialux.real.place_furniture", ("furniture",)),
     "calc_surfaces": ("dialux.real.calc_surfaces", ()),
+    "calc_points": ("dialux.real.calc_points", ()),
     "ugr": ("dialux.real.ugr", ()),
     "export_report": ("dialux.real.export_report", ("pdf",)),
 }
@@ -1056,13 +1057,17 @@ def _append_step(job: dict, ev: dict) -> None:
             job["message"] = str(ev.get("title") or ev.get("name"))
 
 
-def _job_done(job: dict, receipt: dict) -> None:
+def _job_done(job: dict, receipt: dict, run_id: str | None = None) -> None:
+    """终态写入与解锁必须同锁原子完成：调用方看到 done 的瞬间，_REAL_ACTIVE 必须已为 None。"""
+    global _REAL_ACTIVE
     with _REAL_LOCK:
         job["status"] = "done"
         job["receipt"] = receipt
         job["percent"] = 100.0
         job["message"] = "完成"
         job["finished_at"] = time.time()
+        if run_id is not None and _REAL_ACTIVE == run_id:
+            _REAL_ACTIVE = None
 
 
 def _begin_activity(run_id: str, action: str) -> None:
@@ -1084,23 +1089,35 @@ def _end_activity(run_id: str, note: str = "") -> None:
         print(f"[activity] end skipped: {exc}", flush=True)
 
 
-def _job_failed(run_id: str, job: dict, exc: BaseException, short: str) -> None:
-    """失败落到 job 上，不甩给 HTTP 线程；清单登记失败也不反手改判。"""
+def _job_failed(run_id: str, job: dict, exc: BaseException, short: str,
+                cleanup=None) -> None:
+    """失败落到 job 上，不甩给 HTTP 线程；清单登记与收尾清理先于终态/解锁原子落地。"""
+    global _REAL_ACTIVE
     with _REAL_LOCK:
         cancelled = bool(job.get("cancel_requested"))
+    err_str = str(exc)[-500:]
+    msg = ("已取消" if cancelled else "失败：") + err_str
+    code = getattr(exc, "code", None)
+    try:
+        _note_action(run_id, receipt={"action": short, "ok": False,
+                                      "detail": msg[:200]})
+    except Exception:  # noqa: BLE001 - 动作已失败，清单再失败也不能盖掉原文
+        pass
+    if cleanup is not None:
+        try:
+            cleanup()
+        except Exception:  # noqa: BLE001 - 清理异常不盖掉原始失败
+            pass
+    with _REAL_LOCK:
         job["status"] = "cancelled" if cancelled else "failed"
-        job["error"] = str(exc)[-500:]
-        job["message"] = ("已取消" if cancelled else "失败：") + job["error"]
+        job["error"] = err_str
+        job["message"] = msg
         # 异常带 code 就一起带出去（结构化错误：脚本/走查要断言，人只看 message）
-        code = getattr(exc, "code", None)
         if code:
             job["code"] = str(code)
         job["finished_at"] = time.time()
-    try:
-        _note_action(run_id, receipt={"action": short, "ok": False,
-                                      "detail": job["message"][:200]})
-    except Exception:  # noqa: BLE001 - 动作已失败，清单再失败也不能盖掉原文
-        pass
+        if _REAL_ACTIVE == run_id:
+            _REAL_ACTIVE = None
 
 
 def _count_evo_luminaires(evo: str | None) -> int | None:
@@ -1373,16 +1390,27 @@ def _placement_evidence(receipt: dict | None, before: int | None,
 
 
 def _run_real_job(run_id: str, command: str, params: dict) -> None:
-    """后台跑一个真机动作，把每一步写进 job；终态才落 manifest。"""
+    """后台跑一个真机动作，把每一步写进 job；终态与解锁同锁原子落地。"""
     global _REAL_ACTIVE
     import app_real
 
     job = _REAL_JOBS[run_id]
     app_real.set_step_sink(lambda ev: _append_step(job, ev))
     short = command.rsplit(".", 1)[-1]
-    placing = short == "place_luminaire_at"
     evo = _project_evo(run_id) or (params.get("evo") if short == "launch_dialux" else None)
+    placing = short == "place_luminaire_at"
     before = _count_evo_luminaires(evo) if placing else None
+    cleaned = False
+
+    def _cleanup() -> None:
+        nonlocal cleaned
+        if cleaned:
+            return
+        cleaned = True
+        _release_all_input_keys()
+        _end_activity(run_id, f"动作收尾：{short}")
+        app_real.set_step_sink(None)
+
     try:
         _begin_activity(run_id, short)
         # run_id 是**传输层字段**（把这次动作挂到哪一次运行上），不是动作参数。
@@ -1395,13 +1423,13 @@ def _run_real_job(run_id: str, command: str, params: dict) -> None:
             # 调用方不知道。不带下去，dc 只能照落——重跑一次就多一套灯。
             cmd_params["evo"] = str(Path(evo).expanduser())
         receipt = _registry_call(command, cmd_params)
-        _job_done(job, receipt)
         stage = "real_results" if command in (
             "dialux.real.ugr", "dialux.real.export_report", "dialux.real.calculate") \
             else "inputs_ready"
         details: dict = {"real": {"action": short, "ok": True}}
         detail_text = "完成"
         ok_flag = True
+        extra_msg: str | None = None
         if short == "launch_dialux" and evo:
             details["project"] = {"evo": str(Path(evo).expanduser())}
         if placing:
@@ -1411,14 +1439,18 @@ def _run_real_job(run_id: str, command: str, params: dict) -> None:
                 # 动作本身跑完了，但灯数对不上 / 工程里本来就有灯——这是要人看的事实，不是成功。
                 ok_flag = False
                 details["real"]["ok"] = False
-                with _REAL_LOCK:
-                    job["message"] = f"落灯完成但灯数不对：{detail_text}"
+                extra_msg = f"落灯完成但灯数不对：{detail_text}"
         try:
             _note_action(
                 run_id, stage=stage, details=details,
                 receipt={"action": short, "ok": ok_flag, "detail": detail_text})
         except Exception as exc:  # noqa: BLE001 - 动作已成功，清单失败不能反手判死
             print(f"[real] manifest update failed: {exc}", flush=True)
+        _cleanup()
+        _job_done(job, receipt, run_id=run_id)
+        if extra_msg is not None:
+            with _REAL_LOCK:
+                job["message"] = extra_msg
     except Exception as exc:  # noqa: BLE001 - 真机失败要落到 job，不甩给 HTTP 线程
         if placing:
             # 失败也要记账：文件里到底多了几盏，是判断「真失败」还是「假失败」的唯一依据。
@@ -1432,23 +1464,24 @@ def _run_real_job(run_id: str, command: str, params: dict) -> None:
                     # 回执说失败、工程里盏数却齐了——这是「假失败」，按事实改判。
                     # 2026-12-03 三次落灯都这样：第 22 盏后卡死 600 s，
                     # 但 .evo 里 28 盏早就落了、也存了。
+                    _note_action(
+                        run_id, stage="inputs_ready",
+                        details={"real": {"action": short, "ok": True, "note": "回执超时，按工程盏数改判"}},
+                        receipt={"action": short, "ok": True, "detail": text})
+                    _cleanup()
                     with _REAL_LOCK:
                         job["status"] = "done"
                         job["error"] = None
                         job["message"] = f"落灯完成（收尾没回来）：{text}"
                         job["finished_at"] = time.time()
-                    _note_action(
-                        run_id, stage="inputs_ready",
-                        details={"real": {"action": short, "ok": True, "note": "回执超时，按工程盏数改判"}},
-                        receipt={"action": short, "ok": True, "detail": text})
+                        if _REAL_ACTIVE == run_id:
+                            _REAL_ACTIVE = None
                     return
             except Exception as inner:  # noqa: BLE001 - 记账失败不能盖掉原始错误
                 print(f"[real] placement evidence failed: {inner}", flush=True)
-        _job_failed(run_id, job, exc, short)
+        _job_failed(run_id, job, exc, short, cleanup=_cleanup)
     finally:
-        _release_all_input_keys()
-        _end_activity(run_id, f"动作收尾：{short}")
-        app_real.set_step_sink(None)
+        _cleanup()
         with _REAL_LOCK:
             if _REAL_ACTIVE == run_id:
                 _REAL_ACTIVE = None
@@ -1467,9 +1500,8 @@ def _readout_once(pdf: str, run_id: str | None = None) -> dict:
     except Exception as exc:  # noqa: BLE001 - 导出失败要给人话，不甩 UIA 扫描日志
         raise RuntimeError(
             f"计算完成了，但「导出报告」没通过：{str(exc)[:200]}。\n"
-            "这一步依赖 DIALux 的打印对话框（选 Microsoft Print to PDF → 写文件名 → 保存），"
-            "偶发会因对话框不接键盘输入而失败。绕法：在 DIALux 里手工导出一次 PDF，"
-            "填进「DIALux 报告 PDF」再点「从 PDF 取实测」，实测值照样能出。"
+            "默认先走 DIALux 原生「另存为 → PDF」含完整渲染，失败会自动退回打印对话框。\n"
+            "绕法：在 DIALux 里手工另存/导出一次 PDF，填进「DIALux 报告 PDF」再点「从 PDF 取实测」，实测值照样能出。"
         ) from exc
     out_dir = _run_artifact_dir(run_id) if run_id else WORK
     import inspect
@@ -1534,6 +1566,17 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
 
     job = _REAL_JOBS[run_id]
     app_real.set_step_sink(lambda ev: _append_step(job, ev))
+    cleaned = False
+
+    def _cleanup() -> None:
+        nonlocal cleaned
+        if cleaned:
+            return
+        cleaned = True
+        _release_all_input_keys()
+        _end_activity(run_id, "读数收尾")
+        app_real.set_step_sink(None)
+
     try:
         _begin_activity(run_id, "readout")
         values = _readout_once(pdf, run_id)
@@ -1558,7 +1601,6 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
                    "estimate": estimate, "actual": actual,
                    "criteria": _criteria_payload()["criteria"],
                    "count_check": count_note}
-        _job_done(job, receipt)
         artifacts = [{"key": "dialux_report_pdf", "path": pdf,
                       "source": "dialux_report", "step": "readout"},
                      {"key": "report_json", "path": str(_run_artifact_dir(run_id) / "report.json"),
@@ -1608,12 +1650,12 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
                          "detail": f"{len(actual.get('metrics') or {})} 项实测"})
         except Exception as exc:  # noqa: BLE001 - 读数已成功，清单失败不能反手判死
             print(f"[readout] manifest update failed: {exc}", flush=True)
+        _cleanup()
+        _job_done(job, receipt, run_id=run_id)
     except Exception as exc:  # noqa: BLE001
-        _job_failed(run_id, job, exc, "readout")
+        _job_failed(run_id, job, exc, "readout", cleanup=_cleanup)
     finally:
-        _release_all_input_keys()
-        _end_activity(run_id, "读数收尾")
-        app_real.set_step_sink(None)
+        _cleanup()
         with _REAL_LOCK:
             if _REAL_ACTIVE == run_id:
                 _REAL_ACTIVE = None
@@ -1709,12 +1751,22 @@ def _run_plan_job(run_id: str, body: dict) -> None:
 
     job = _REAL_JOBS[run_id]
     app_real.set_step_sink(lambda ev: _append_step(job, ev))
+    cleaned = False
+
+    def _cleanup() -> None:
+        nonlocal cleaned
+        if cleaned:
+            return
+        cleaned = True
+        _release_all_input_keys()
+        _end_activity(run_id, "换型收尾")
+        app_real.set_step_sink(None)
+
     try:
         receipt = _replace_from_plan(
             run_id, evo=body.get("evo"),
             plan_path=body.get("plan_path"), trace_path=body.get("trace_path"),
             assume_selected=bool(body.get("assume_selected")))
-        _job_done(job, receipt)
         counts = receipt.get("evo_counts") or {}
         detail = (f"{receipt.get('models')} 个型号换型；"
                   f"原型 {counts.get('prototypes', '?')} / 灯 {counts.get('elements', '?')}；"
@@ -1730,11 +1782,12 @@ def _run_plan_job(run_id: str, body: dict) -> None:
                          "detail": detail})
         except Exception as exc:  # noqa: BLE001 - 换型已成功，清单失败不能反手判死
             print(f"[replace] manifest update failed: {exc}", flush=True)
+        _cleanup()
+        _job_done(job, receipt, run_id=run_id)
     except Exception as exc:  # noqa: BLE001
-        _job_failed(run_id, job, exc, "replace_from_plan")
+        _job_failed(run_id, job, exc, "replace_from_plan", cleanup=_cleanup)
     finally:
-        _end_activity(run_id, "换型收尾")
-        app_real.set_step_sink(None)
+        _cleanup()
         with _REAL_LOCK:
             if _REAL_ACTIVE == run_id:
                 _REAL_ACTIVE = None
@@ -1990,6 +2043,17 @@ def _run_group_job(run_id: str, body: dict, from_id: str | None) -> None:
     done: list[str] = []          # 已跑完的行动：失败回执也要说得清跑到哪
     residual: list[str] = []      # 本组结束时 DIALux 里可能留下什么（干净成功＝空表）
     current = ""                  # 正在跑的行动 id：失败归因要用它，不能用 "group"
+    cleaned = False
+
+    def _cleanup() -> None:
+        nonlocal cleaned
+        if cleaned:
+            return
+        cleaned = True
+        _release_all_input_keys()
+        _end_activity(run_id, "配置组收尾")
+        app_real.set_step_sink(None)
+
     try:
         _begin_activity(run_id, "group")
         plan = G.planned(from_id)
@@ -2023,7 +2087,6 @@ def _run_group_job(run_id: str, body: dict, from_id: str | None) -> None:
                                "detail": f"{time.time() - t0:.1f}s", "progress": None})
 
         receipt = {**base, "done": done, "ok": True, "residual": residual}
-        _job_done(job, receipt)
         try:
             _note_action(run_id, stage="real_results" if "readout" in done else "inputs_ready",
                          details={"group": {"entry": base["entry"], "done": done}},
@@ -2031,6 +2094,8 @@ def _run_group_job(run_id: str, body: dict, from_id: str | None) -> None:
                                   "detail": f"跑了 {len(done)} 步，跳过 {len(skip)} 步"})
         except Exception as exc:  # noqa: BLE001 - 组织层成功，清单失败不能反手判死
             print(f"[group] manifest update failed: {exc}", flush=True)
+        _cleanup()
+        _job_done(job, receipt, run_id=run_id)
     except Exception as exc:  # noqa: BLE001
         # 组级残留：与每步同一条规则——干净成功空表、失败逐条说清，未知不装「无残留」。
         # 失败没有回执可挂（_job_failed 只存 error），所以走一条 STEP；有真机步骤跑过时才断言「无法判断」。
@@ -2044,10 +2109,9 @@ def _run_group_job(run_id: str, body: dict, from_id: str | None) -> None:
             _append_step(job, {"name": "group-residual", "title": "这一组的残留（不回滚）",
                                "ok": False, "detail": "；".join(residual)[:400],
                                "progress": None})
-        _job_failed(run_id, job, exc, short)
+        _job_failed(run_id, job, exc, short, cleanup=_cleanup)
     finally:
-        _end_activity(run_id, "配置组收尾")
-        app_real.set_step_sink(None)
+        _cleanup()
         with _REAL_LOCK:
             if _REAL_ACTIVE == run_id:
                 _REAL_ACTIVE = None
