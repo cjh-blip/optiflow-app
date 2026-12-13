@@ -437,6 +437,8 @@ def render_standalone_report_html(
     assets: Sequence[Dict[str, Any]],
     revision: str = "V1",
     note: str = "",
+    extra_svgs: Optional[Dict[str, str]] = None,
+    dimming_plan: Optional[Dict[str, Any]] = None,
 ) -> str:
     """生成纯自包含轻量方案报告 HTML（零外链 CDN/脚本，<512 KB，分轨展示实测与资产指纹）。"""
     man = manifest or {}
@@ -590,6 +592,36 @@ def render_standalone_report_html(
         assets_html = '<div class="empty">无资产校验记录。</div>'
 
     svg_block = _sanitize_inline_svg(overlay_svg)
+    extra_blocks: List[str] = []
+    for svg_title, svg_raw in (extra_svgs or {}).items():
+        clean_svg = _sanitize_inline_svg(svg_raw)
+        if "<svg" in clean_svg:
+            extra_blocks.append(
+                f'<section class="card"><h2>{html.escape(str(svg_title))}</h2>'
+                f'<div class="svgbox">{clean_svg}</div></section>'
+            )
+
+    dimming_block = ""
+    if isinstance(dimming_plan, dict) and dimming_plan.get("ok"):
+        bef = dimming_plan.get("before") or {}
+        aft = dimming_plan.get("after") or {}
+        dlt = dimming_plan.get("delta") or {}
+        dimming_block = (
+            '<section class="card"><h2>DALI 调光优化预估（仅直接照度预估轨，供 DIALux 复核）</h2>'
+            '<table><thead><tr><th>状态</th><th class="num">预估平均照度</th><th class="num">预估 U₀</th>'
+            '<th class="num">功率</th><th class="num">LPD</th><th>节能比</th></tr></thead><tbody>'
+            f'<tr><td>装机额定（100%）</td><td class="num">{_fmt_num(bef.get("predicted_avg_lx"), " lx", 1)}</td>'
+            f'<td class="num">{_fmt_num(bef.get("predicted_u0"), "", 3)}</td>'
+            f'<td class="num">{_fmt_num(bef.get("installed_power_w"), " W", 1)}</td>'
+            f'<td class="num">{_fmt_num(bef.get("installed_lpd_w_m2"), " W/m²", 2)}</td><td>基准</td></tr>'
+            f'<tr><td>DALI 调光后运行</td><td class="num">{_fmt_num(aft.get("predicted_avg_lx"), " lx", 1)}</td>'
+            f'<td class="num">{_fmt_num(aft.get("predicted_u0"), "", 3)}</td>'
+            f'<td class="num">{_fmt_num(aft.get("dimmed_power_w"), " W", 1)}</td>'
+            f'<td class="num">{_fmt_num(aft.get("dimmed_lpd_w_m2"), " W/m²", 2)}</td>'
+            f'<td><span class="pill ok">-{_fmt_num(dlt.get("power_saving_pct"), "%", 1)}</span></td></tr>'
+            '</tbody></table></section>'
+        )
+
     note_block = (
         f'<section class="card"><h2>补充说明</h2><p>{html.escape(note.strip())}</p></section>'
         if note.strip()
@@ -648,6 +680,8 @@ def render_standalone_report_html(
   <section class="card"><h2>逐桌工作面达标明细</h2>{surfaces_html}</section>
   <section class="card"><h2>计算点照度明细（无 U₀ 项）</h2>{points_html}</section>
   <section class="card"><h2>平面核对图（overlay.svg）</h2><div class="svgbox">{svg_block}</div></section>
+  {''.join(extra_blocks)}
+  {dimming_block}
   <section class="card"><h2>灯具选型与 IES 指纹身份</h2>{lamps_html}</section>
   <section class="card"><h2>交付资产 SHA-256 校验卡</h2>{assets_html}</section>
   <footer>数字纪律：本表仅列 DIALux 实测与资产实算哈希；未布测项明标「—」，严禁以进程内 <code>predicted_</code> 预估值充当实测结论。</footer>

@@ -614,6 +614,22 @@ def parse_numbers(text: str) -> dict:
     m = re.search(r"(LEDPanel[A-Za-z0-9\-_]+)", t)
     if m:
         d["luminaire_model"] = m.group(1)
+
+    # Task 2.3 三层照度口径与垂直照度/双 LPD 结构（向后兼容增量字段）
+    d["illuminance_layers"] = {
+        "desktop_workplanes": d.get("desktop_summary"),
+        "room_grid": None,
+        "room_workplane": d.get("room_workplane"),
+        "note": "三层照度口径分轨：主作业面作达标判据，全室网格/WP1作审计参考",
+    }
+    d["vertical_illuminance"] = {
+        "status": "未布测",
+        "surfaces": [],
+    }
+    d["lpd_summary"] = {
+        "installed_w_m2": d.get("lpd_w_m2"),
+        "dimmed_w_m2": None,
+    }
     return d
 
 
@@ -655,6 +671,9 @@ def _evaluate_surfaces_and_points(d: dict[str, Any], rules: dict[str, dict[str, 
             "all_compliant": all_ok,
         })
         d["desktop_summary"] = summary
+        if isinstance(d.get("illuminance_layers"), dict):
+            d["illuminance_layers"]["desktop_workplanes"] = summary
+            d["illuminance_layers"]["room_workplane"] = d.get("room_workplane")
 
 
 def _desk_metric_row(

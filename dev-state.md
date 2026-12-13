@@ -11,9 +11,9 @@
 
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
-| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `c421a54`（2026-12-12） |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `f954930`（2026-12-12，**未合 main**；`origin/main` 停在 `70fd514`） |
-| DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `8919ad6`（2026-12-11） |
+| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `9477020`（2026-12-13） |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `38e4a2b`（2026-12-13，**未合 main**；`origin/main` 停在 `70fd514`） |
+| DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `0aeef8c`（2026-12-13） |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
 另有 `D:\dev\OptiFlow-p0-progress`：**同一个 optiflow 远端的第二条克隆**，分支 `feat/p0-progress-visible`、`872f1dc`（11-03，已旧），入口叫 `P0工作区_OptiFlow-p0-progress`。别和平台仓改混。
@@ -65,6 +65,12 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
 - ~~`standalone/ui.html` 五步导航~~ **已由六步轨道覆盖**（2026-11-30 起；2026-12-10 复核）：轨道只读 `manifest_stage`、不承担跳转。界面源现为 `standalone/ui_src/`，`ui.html` 是构建产物（`tools/build_ui.py` 拼回）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-13（离线深度推进：Task 6.1 A1 进程内 IES 评估 + Task 6.1B DALI 调光求解 + Task 6.3 纯 SVG 看板/多方案对比 + Task 2.3 三层照度口径扩展；平台 `9477020`，壳待随本记录提交，未 push）**：
+  - **【Task 6.1（A1 进程内 IES 向量化光度评估）】** 平台仓 `optiflow/algo/uniformity.py` 新增支持 LM-63 横向对称折叠（`axial`/`quadrant`/`bilateral`/`full`）的 `IesDistribution`；新建 `optiflow/algo/photometry_eval.py`（仅标准库 + NumPy，零 SciPy，含 `sample_polygon_grid`、`build_response_matrix`、`evaluate_ies_field`、`screen_lamp_library`），全输出强制带 `predicted_` 前缀并标 `calibration_status = "uncalibrated_relative_ranking_only"`，物理隔离 DIALux 实测口径。
+  - **【Task 6.1B（DALI 线性调光优化 $E = A w$）】** 新建 `optiflow/algo/dimming.py`（纯 NumPy PGD + BB 步长 + Armijo 回溯 + 22 步二分可行域，支持分组与单灯权值、无偏 `room_rows`）。实测真 208 室（28 盏 / 324 采样点，目标 500 lx / `U₀≥0.50`）评估 **15.63 ms**（预估 `770.9 lx / 948 W / 9.71 W/m²`）、调光求解 **3.57 ms**（调光后 `500.1 lx / 596.35 W / 6.11 W/m²`，节能 **37.1%**）。
+  - **【Task 6.3 & Task 2.3（纯 SVG 矢量看板 + 多方案对比 + 三层照度口径）】** 平台仓新建 `optiflow/viz.py`（Marching Squares 等照度线 `render_isolux_svg`、空态诚实写「未布测」的 `render_ugr_lollipop_svg`、`render_c0_orientation_svg`、`compare_variants` 跨轨警告与 `render_comparison_html`）；双壳 `report.py` 逐字节同步新增 `illuminance_layers` / `vertical_illuminance` / `lpd_summary`（39341 B 一致）；壳侧已同步 `standalone/optiflow_repo`、`core.py` 三个离线包装、`app.py` 三个 POST 路由（`/api/photometry/evaluate`、`/api/photometry/dimming`、`/api/compare`，产物 `source="estimated"`）及 `delivery.py` 内联 SVG + 调光对比表渲染。
+  - **【实测门禁】** 平台 `pytest -q` **795 passed, 10 skipped** + `cross_parser_parity.py` 4 组一致；壳 `py_compile` 0 错、`build_ui.py --check ok`、15 组定向单测（含新建 `test_photometry_dimming_viz_wiring.py`）**68 passed**、`test_app_action_contract.py` **26 passed**。**未执行**：≥20 房 DIALux Oracle 回归校准、前端 `ui_src/` 调光交互弹窗与 `headless-ui-probe`。详记 `D:\光枢\04_文档与档案\24_工作记录_本对话_20261213_Task6_1与6_1B与6_3离线落地.md`。
 
 - **▶ 2026-12-13（收编 Codex 真机调试修复 + 根治 `_REAL_ACTIVE` 终态解锁竞态 + 落地 DIALux 14.1 原生「另存为 → PDF」通道；解析器 `22cbb2b`，壳待随本记录提交，未 push）**：
   - **【原生「另存为 → PDF」通道（解决 150 MB 打印 PDF 超时卡顿）】** 解析器仓新增纯 ASCII `src/executor/uia/report_saveas.ps1`（PS 5.1 AST `0 errors`）：在报表模式自动激活 `OutputMode` → 可选点 `aid_RenderProjectDocument` 渲染全 52 页 → 按 `ButtonPrintDocument` 左侧相对位置找工具栏另存菜单并 `ExportFormatMenuItem_Pdf` → 在 PDF 参数框取消 `checkBoxOpenAfterExport` 后点 `buttonOk` → 三腿写入保存路径并用 `SendMessageTimeout` 点保存（兼容 10s 内覆盖确认）→ 落盘与 45s 心跳看门狗；`report.py` 新增 `export_report_saveas` 与 `export_report(..., mode="auto")`（默认 `export_report` 保持 `mode="print"` 向后兼容，`scripts/real_action.py::_ch_export_report` 默认走 `"auto"` 优先矢量 7.5 MB 另存、非取消失败自动降级打印，含打印专有 `ids` 键自动切回 `"print"`）。壳侧 `app_real.py` 扩展 `mode` / `render_full` 参数并同步保留 `target_pid` 透传；`app.py::_REAL_ACTIONS` 保留 `"calc_points"`。
