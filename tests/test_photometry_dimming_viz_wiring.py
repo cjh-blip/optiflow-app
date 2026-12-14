@@ -117,6 +117,21 @@ def test_http_photometry_dimming_compare_and_delivery_html(tmp_path: Path, monke
         st_get, raw_svg = _http_get_bytes(f"http://127.0.0.1:{port}{b_ev['urls']['isolux_predicted_svg']}")
         assert st_get == 200 and b"<svg" in raw_svg
 
+        # 1b) 无 lamp_plan 时走 Lambertian(flux=...) 兜底路径（覆盖陌生路径场景）
+        st_fb_ev, b_fb_ev = _http_post_json(
+            f"http://127.0.0.1:{port}/api/photometry/evaluate",
+            {"ir": str(ir_path)},
+        )
+        assert st_fb_ev == 200 and b_fb_ev["ok"] is True
+        assert b_fb_ev["used_fallback_lambertian"] is True
+        assert b_fb_ev["predicted_avg_lx"] > 0.0
+        st_fb_dm, b_fb_dm = _http_post_json(
+            f"http://127.0.0.1:{port}/api/photometry/dimming",
+            {"run_id": b_fb_ev["run_id"], "ir": str(ir_path), "target_lx": 300.0},
+        )
+        assert st_fb_dm == 200 and b_fb_dm["ok"] is True
+        assert b_fb_dm["used_fallback_lambertian"] is True
+
         # 2) POST /api/photometry/dimming
         req_dim: dict = {"run_id": run_id, "ir": str(ir_path), "target_lx": 500.0, "target_u0": 0.50}
         if lp_path is not None:

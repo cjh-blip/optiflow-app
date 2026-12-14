@@ -1533,7 +1533,7 @@ def _load_ir_photometry_scene(
             if (grp or {}).get("ies_sha256"):
                 ies_sha256s.add(str(grp["ies_sha256"]))
         else:
-            dist = Lambertian(lumens=float(lum.get("lumens") or default_lumens))
+            dist = Lambertian(flux=float(lum.get("flux") or lum.get("lumens") or default_lumens))
             pw = float((grp or {}).get("power_w") or lum.get("power_w") or default_power_w)
             model_name = str((grp or {}).get("model") or (grp or {}).get("sku") or sym_base or "lambertian-fallback")
             used_fallback = True
