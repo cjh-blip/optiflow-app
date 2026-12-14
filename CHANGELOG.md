@@ -3,6 +3,13 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.9.0 — 2026-12-14
+
+**纯前端零依赖 2.5D/3D 空间轴测预览**：
+- **后端空间数据端点（`standalone/app_meta.py`、`standalone/app_routes_ext.py`）**：新增 `GET /api/meta/scene3d?run_id=...`，汇总房间轮廓、分区吊顶挂高 `Z`、门窗开口、家具、含 `c0_deg`/`tilt_deg`/`dimming`/`role` 灯位及 `predicted` 轨热力网格。
+- **零外部库 Canvas 轴测视图（`standalone/ui_src/` → `standalone/ui.html`）**：核对图新增 `#view-iso3d`（`2.5D 轴测`）页签与纯原生 Canvas 等轴测投影器，支持鼠标拖拽旋转、图层开关（光锥/热力/墙体）、倾斜光锥渲染与亮/暗双主题自动重绘（零 Three.js / CDN 依赖）。
+- **验证门禁**：`build_ui.py --check ok`、Edge headless `1280×720` / `1366×768` / `1280×880` 亮/暗双主题零溢出零遮挡、`test_three_viewport_layout_baseline` 首屏 `±1 px` 零漂移、现役服务端模块全部 `<= 800` 行。
+
 ## v1.8.0 — 2026-12-14
 
 **跨角色多品牌混配与倾角 / DALI 联合优化**：

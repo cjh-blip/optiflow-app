@@ -43,6 +43,14 @@ def dispatch_get(handler) -> bool:
             handler._json(_ap._fail("meta_gates_failed", f"读取决策门状态失败：{exc}"[-300:]), 500)
         return True
 
+    if path == "/api/meta/scene3d":
+        try:
+            code, payload = app_meta.meta_scene3d_get(query)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("meta_scene3d_failed", f"3D 轴测场景读取失败：{exc}"[-300:]), 500)
+        return True
+
     if path == "/api/ai/config":
         try:
             code, payload = _ap._ai_config_get()

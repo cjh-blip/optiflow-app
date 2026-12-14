@@ -267,6 +267,7 @@
           <button class="view-tab" id="view-isolux" type="button" role="tab" data-view="isolux" aria-selected="false">等照度热力图</button>
           <button class="view-tab" id="view-c0" type="button" role="tab" data-view="c0" aria-selected="false">C0 朝向图</button>
           <button class="view-tab" id="view-ugr" type="button" role="tab" data-view="ugr" aria-selected="false">UGR 图</button>
+          <button class="view-tab" id="view-iso3d" type="button" role="tab" data-view="iso3d" aria-selected="false">2.5D 轴测</button>
         </div>
         <span class="badge" id="res-badge">未跑</span>
         <button class="btn sm" id="btn-photo-open" type="button" title="打开第 3 步离线热力图与 DALI 调光面板">热力图 / 调光</button></div>
@@ -278,12 +279,23 @@
             <button class="btn sm" id="ov-make" type="button">生成核对图</button>
           </div>
         </div>
+        <div id="iso3d-wrap" class="iso3d-wrap" hidden>
+          <canvas id="iso3d-canvas"></canvas>
+        </div>
         <div class="ov-tools" id="ov-tools" hidden>
           <button class="pill on" data-layer="base" type="button">底图</button>
           <button class="pill on" data-layer="room" type="button">房间</button>
           <button class="pill on" data-layer="furn" type="button">家具</button>
           <button class="pill on" data-layer="lum" type="button">灯位</button>
           <button class="pill" id="ov-reset" type="button" title="复位画布（双击图 / 空格）">复位</button>
+        </div>
+        <div class="iso3d-tools" id="iso3d-tools" hidden>
+          <button class="pill" id="iso-rot-l" type="button" title="向左旋转视角">⟲</button>
+          <button class="pill" id="iso-rot-r" type="button" title="向右旋转视角">⟳</button>
+          <button class="pill on" id="iso-layer-cones" type="button">光锥</button>
+          <button class="pill on" id="iso-layer-heat" type="button">热力</button>
+          <button class="pill on" id="iso-layer-walls" type="button">墙体</button>
+          <button class="pill" id="iso-reset" type="button">复位</button>
         </div>
         <div class="ov-tip" id="ov-tip" hidden></div>
       </div>

@@ -626,3 +626,86 @@ def meta_gate_decide_post(b: dict) -> Tuple[int, dict]:
         "gates": gates,
         **({"recorded_lesson": recorded_lesson} if recorded_lesson else {}),
     }
+
+
+def meta_scene3d_get(query: Dict[str, str]) -> Tuple[int, dict]:
+    """GET /api/meta/scene3d?run_id=... — 返回纯前端 2.5D/3D 轴测预览所需空间、吊顶、门窗、灯具倾角与热力图数据。"""
+    _ensure_plat()
+    from optiflow.algo.photometry_eval import CALIBRATION_STATUS, evaluate_ies_field
+    from optiflow.eval_plan import _extract_spaces_and_main
+
+    rid = str(query.get("run_id") or "").strip()
+    if not rid:
+        return 400, _ap._fail("missing_run_id", "缺少 run_id 参数")
+
+    ir_p = _ap._run_artifact_file(rid, "ir.json")
+    ir_obj = _read_json(ir_p)
+    if ir_obj is None:
+        return 400, _ap._fail("missing_ir", f"运行 {rid} 缺少 ir.json")
+
+    lp_obj = _read_json(_ap._run_artifact_file(rid, "lamp_plan.json"))
+    ctx_obj = _read_json(_ap._run_artifact_file(rid, "interior.json")) or {}
+    _, main = _extract_spaces_and_main(ir_obj)
+    workplane_m = float(query.get("workplane_m") or 0.75)
+    scene = _ap.core._load_ir_photometry_scene(ir_obj, lp_obj, workplane_m=workplane_m)
+
+    ceil_h = float(
+        main.get("ceil_h")
+        or main.get("ceiling_height_m")
+        or main.get("height")
+        or ctx_obj.get("ceil_h")
+        or 3.0
+    )
+    ceiling_zones = list(main.get("ceiling_zones") or ctx_obj.get("ceiling_zones") or [])
+    openings = list(main.get("openings") or ctx_obj.get("openings") or [])
+
+    furniture: list[dict] = []
+    for i, item in enumerate(main.get("furniture") or scene.get("desks") or []):
+        if not isinstance(item, dict):
+            continue
+        rec = dict(item)
+        rec.setdefault("id", str(rec.get("name") or f"furn-{i + 1}"))
+        rec.setdefault("height_m", float(rec.get("height_m") or rec.get("z") or workplane_m))
+        furniture.append(rec)
+
+    heatmap = None
+    if scene["fixtures"]:
+        ev = evaluate_ies_field(
+            scene["room_polygon"],
+            scene["fixtures"],
+            area_m2=scene["area_m2"] or None,
+            workplane_m=workplane_m,
+            spacing=0.65,
+            margin=0.35,
+            return_grid=True,
+        )
+        grid = ev.get("grid") or {}
+        vals = [float(v) for row in (grid.get("values") or []) for v in row if v is not None]
+        heatmap = {
+            "xs": grid.get("xs") or [],
+            "ys": grid.get("ys") or [],
+            "values": grid.get("values") or [],
+            "vmin": min(vals) if vals else 0.0,
+            "vmax": max(vals) if vals else 1.0,
+            "predicted_avg_lx": ev.get("predicted_avg_lx"),
+            "predicted_u0": ev.get("predicted_u0"),
+            "source_track": "predicted",
+            "calibration_status": CALIBRATION_STATUS,
+        }
+
+    return 200, {
+        "ok": True,
+        "run_id": rid,
+        "room_id": scene["room_id"],
+        "room_polygon": scene["room_polygon"],
+        "area_m2": scene["area_m2"],
+        "ceiling_height_m": ceil_h,
+        "workplane_m": workplane_m,
+        "ceiling_zones": ceiling_zones,
+        "openings": openings,
+        "furniture": furniture,
+        "luminaires": scene["lum_meta"],
+        "heatmap": heatmap,
+        "source_track": "predicted",
+        "calibration_status": CALIBRATION_STATUS,
+    }
