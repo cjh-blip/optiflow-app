@@ -5,14 +5,14 @@
 > 2026-11-26 蒸馏：只保留「现役状态」+ 最近三天记录。**更早的全量历史在
 > `docs/dev-state_archive_20261126.md`**（含 10-11 起的逐轮细节），需要追溯再查那里。
 
-## 一、四仓与现役分支（2026-12-08 校准）
+## 一、四仓与现役分支（2026-12-14 校准）
 
 `D:\光枢\01_代码与主仓\` 下五个目录**全是 junction**，指向真身；从光枢那侧读写就是改真身，不是副本。
 
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
-| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `e0b9919`（`v1.0.0` 已合 `main` 并发 Release：`838 passed, 10 skipped`） |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `6f3621c`（`v1.0.0` 已合 `main` 并发 Release：裸 env `272 passed, 42 skipped` / 完整 env `315 passed, 1 skipped`） |
+| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `main` 发布 `v1.0.0`（`e0b9919`）；开发分支 `v1.7.0` 本地提交（`55045df` `849 passed, 10 skipped`） |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `main` 发布 `v1.0.0`（`6f3621c`）；开发分支 `v1.7.0` 本地提交（`ebab604` 裸 env `283 passed, 42 skipped`） |
 | DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` / `main` | `fb3686f`（`v0.11.0` 已合 `main` 并发 Release，打包代码 `13cfabb`） |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
@@ -58,11 +58,10 @@
 
 ## 四、尚未解决
 
-- **▶ 真机四步（运行区）12-09 下午已全绿收口**：launch ✅ → STF 建房间（8×6）✅ → 导入型号 ✅ → 落灯 12 盏 ✅（`placed=12 deduped=true`，真型号 `LEDPanelRc…(140063718)`）→ 读数 ✅（`avg_lx=516`，报告 PDF 出品）。真机脚本 `D:\dev\guangshu-real-run
-un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关 DIALux）。四个真 bug 与修复见「最近记录」12-09 下午。
+- **▶ 真机四步（运行区）12-09 下午已全绿收口**：launch ✅ → STF 建房间（8×6）✅ → 导入型号 ✅ → 落灯 12 盏 ✅（`placed=12 deduped=true`，真型号 `LEDPanelRc…(140063718)`）→ 读数 ✅（`avg_lx=516`，报告 PDF 出品）。真机脚本 `D:\dev\guangshu-real-run\run_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关 DIALux）。四个真 bug 与修复见「最近记录」12-09 下午。
 - ~~**z 坐标落盘是 0 不是 4（12-09，仍待查）**~~ **已结案（2026-12-12 `test_evo_z_coordinate_fact.py` STEP 只读实证）**：实测 5 份真 `.evo`：① 经 UIA `LuminaireArrangement` 排布渠道生成的工程（`room_4m.evo`、`真机产物_e2e_B/room.evo`），`LuminaireElement.CoordSys3D` 存局部 `Z=0.0`，通过 `RelAggregates` 挂在父节点 `LuminaireArrangement.CoordSys3D`（`Z=4.0`）下，混合工程 `room_12lamps_20261029.evo` 同时存在局部 `0.0`（排布）与绝对 `4.0`（点放）；② D1 免费 STF 批量换型渠道（`run-cd64e714ee`、`run-0172a8f813`）无 `LuminaireArrangement`，28 盏灯各自 `CoordSys3D` 直接存世界坐标 `Z=3.98`（`ScenegraphScene` 浮点亦命中 `3.98`）。
 - **六项指标只有平均照度能直接从 UIA 控件回读**（PDF 报表抽取已支持多工作面与计算点的 `Ē` / `U₀` / `LPD`；UGR 棒棒糖图后端及视图已就位，仍待在 DIALux 内放观察点后自动出数）。
-- ~~`standalone/ui.html` 五步导航~~ **2026-12-14 `v1.0.0`（`6f3621c`）已升级为五步工作台流程条 `#rail`（`01 图纸与空间 .. 05 验收与交付`）** + 左侧多项目工作区 `#wb-drawer` + 右侧受控 AI 助手抽屉 `#ai-drawer`；轨道只读 `manifest_stage`、不直接写盘。界面源现为 `standalone/ui_src/`，`ui.html` 是构建产物（`tools/build_ui.py` 拼回）。
+- ~~`standalone/ui.html` 五步导航~~ **2026-12-14 `v1.0.0`（`6f3621c`）已升级为五步工作台流程条 `#rail`（`01 图纸与空间 .. 05 验收与交付`）** + 左侧多项目工作区 `#wb-drawer` + 右侧受控 AI 助手抽屉 `#ai-drawer` + 三门协同抽屉 `#meta-drawer`（`v1.6.0`）；轨道只读 `manifest_stage`、不直接写盘。界面源现为 `standalone/ui_src/`，`ui.html` 是构建产物（`tools/build_ui.py` 拼回）。
 
 ## 五、最近记录（2026-11-24 起）
 
