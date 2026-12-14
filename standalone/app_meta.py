@@ -269,6 +269,20 @@ def meta_strategy_post(b: dict) -> Tuple[int, dict]:
     scene = _ap.core._load_ir_photometry_scene(ir_path, lp_val, workplane_m=workplane_m)
     mount_h = float(b.get("mount_height_m") or (scene["lum_meta"][0]["z"] if scene["lum_meta"] else 3.0))
     strategy_id = str(b.get("strategy_id") or "general_office").strip()
+    lib_entries = b.get("library_entries") if isinstance(b.get("library_entries"), list) else None
+    lamp_positions = b.get("lamp_positions") if isinstance(b.get("lamp_positions"), list) else None
+    if lamp_positions is None and lib_entries is not None:
+        lamp_positions = [
+            {
+                "x": m["x"],
+                "y": m["y"],
+                "z": m["z"],
+                "c0_deg": m["c0_deg"],
+                "tilt_deg": m.get("tilt_deg", 0.0),
+                "role": m.get("role", "general"),
+            }
+            for m in (scene.get("lum_meta") or [])
+        ]
 
     res = run_compute_tier_router(
         scene["room_polygon"],
@@ -285,6 +299,11 @@ def meta_strategy_post(b: dict) -> Tuple[int, dict]:
         spacing=float(b.get("spacing") or 0.65),
         margin=float(b.get("margin") or 0.50),
         occlusion=bool(b.get("occlusion", True)),
+        enable_tilt_opt=bool(b.get("enable_tilt_opt", False)),
+        desks=scene.get("desks") or None,
+        library_entries=lib_entries,
+        lamp_positions=lamp_positions,
+        wall_target_ratio=float(b.get("wall_target_ratio") or 0.35),
     )
     res["run_id"] = run_id
     dest = _write_artifact(run_id, "strategy_profile.json", res)

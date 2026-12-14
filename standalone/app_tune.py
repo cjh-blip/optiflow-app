@@ -44,6 +44,11 @@ def _normalize_override_item(item: dict) -> dict:
     for k in ("sku", "model", "ies_path", "ies_sha256", "group_id"):
         if item.get(k) not in (None, ""):
             out[k] = str(item[k])
+    if item.get("role") not in (None, ""):
+        role_v = str(item["role"]).strip().lower()
+        if role_v not in ("general", "main", "task_fill", "wall_wash"):
+            raise ValueError(f"role 仅支持 general/main/task_fill/wall_wash：{role_v!r}")
+        out["role"] = role_v
     if item.get("power_w") is not None:
         out["power_w"] = round(_num_val(item["power_w"], "power_w", lo=0.0, hi=5000.0), 2)
     return out

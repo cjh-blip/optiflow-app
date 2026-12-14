@@ -168,6 +168,7 @@ def _load_ir_photometry_scene(
         else:
             c0_deg = float(lum.get("c0_deg") or 0.0) % 360.0
         tilt_deg = float(ov.get("tilt_deg") if ov.get("tilt_deg") is not None else (lum.get("tilt_deg") or 0.0))
+        role = str(ov.get("role") or lum.get("role") or (grp or {}).get("role") or "general").strip().lower() or "general"
         dim = float(ov["dimming"] if ov.get("dimming") is not None else (lum["dimming"] if lum.get("dimming") is not None else 1.0))
         lx = float(ov["x"] if ov.get("x") is not None else lum["x"])
         ly = float(ov["y"] if ov.get("y") is not None else lum["y"])
@@ -183,6 +184,8 @@ def _load_ir_photometry_scene(
                 power_w=pw,
                 group_id=gid,
                 label=model_name,
+                tilt_deg=tilt_deg,
+                role=role,
             )
         )
         lum_meta.append(
@@ -194,6 +197,7 @@ def _load_ir_photometry_scene(
                 "z": z_mount,
                 "c0_deg": c0_deg,
                 "tilt_deg": tilt_deg,
+                "role": role,
                 "model": model_name,
                 "group_id": gid,
                 "dimming": dim,
@@ -364,6 +368,8 @@ def optimize_dimming_from_run(
             power_w=f.power_w,
             group_id=f.group_id,
             label=f.label,
+            tilt_deg=float(getattr(f, "tilt_deg", 0.0) or 0.0),
+            role=str(getattr(f, "role", "general") or "general"),
         )
         for idx, f in enumerate(scene["fixtures"])
     ]

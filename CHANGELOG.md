@@ -3,6 +3,12 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.8.0 — 2026-12-14
+
+**跨角色多品牌混配与倾角 / DALI 联合优化**：
+- 同步 `OptiFlow v1.8.0` 竖直倾角 `tilt_deg` 与跨角色混配（`main` / `task_fill` / `wall_wash`）光度内核及 `tilt_role_opt.py`；
+- 壳侧 `core_photometry.py`、`app_tune.py`、`app_meta.py` 接入 `tilt_deg` 与 `role` 持久化及透传至 `POST /api/lamps/tune` 与 `POST /api/meta/strategy`（`enable_tilt_opt=true` 返回 `joint_tilt_dali` 候选与 `predicted_wall_avg_lx`），保持所有现役模块 `<= 800` 行。
+
 ## v1.7.1 — 2026-12-14
 
 - **补齐 HTTP `DELETE` 路由并清零 B-14（`standalone/app_http.py`）**：为 `Handler` 新增 `do_DELETE`（带 `_authorized()` token 校验、心跳刷新与 JSON 异常兜底）并转发至 `app_routes_ext.dispatch_delete(self, b)`，保持 `app_http.py` `<= 800` 行。
