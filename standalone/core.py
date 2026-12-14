@@ -1703,6 +1703,25 @@ def optimize_dimming_from_run(
     from optiflow.algo import PhotoFixture, evaluate_ies_field, optimize_room_dimming
     from optiflow.viz import render_c0_orientation_svg, render_isolux_svg
 
+    field_before = evaluate_ies_field(
+        scene["room_polygon"],
+        scene["fixtures"],
+        area_m2=scene["area_m2"] or None,
+        workplane_m=workplane_m,
+        spacing=spacing,
+        margin=margin,
+        maintenance_factor=maintenance_factor,
+        desks=None,
+        target_lx=target_lx,
+        u0_min=target_u0,
+        occlusion=occlusion,
+        return_grid=True,
+    )
+    before_grid = (field_before.get("grid") or {}).get("values") or []
+    before_vals = [float(v) for row in before_grid for v in row if v is not None]
+    scale_vmin = min(before_vals) if before_vals else None
+    scale_vmax = max(before_vals) if before_vals else None
+
     res = optimize_room_dimming(
         scene["room_polygon"],
         scene["fixtures"],
@@ -1754,6 +1773,12 @@ def optimize_dimming_from_run(
         return_grid=True,
     )
     grid = field_after.get("grid")
+    saving_pct = float((res.get("delta") or {}).get("power_saving_pct") or 0.0)
+    dim_title = (
+        f"DALI 调光后等照度分布（同色标 · 节能 {saving_pct:.1f}%）"
+        if saving_pct > 0.05
+        else "DALI 调光后等照度分布（满功率 100% · 无下调空间）"
+    )
     isolux_dimmed_svg = (
         render_isolux_svg(
             scene["room_polygon"],
@@ -1763,7 +1788,9 @@ def optimize_dimming_from_run(
             desks=scene["desks"],
             luminaires=dim_meta,
             source_track="predicted",
-            title="DALI 调光后工作面等照度分布（仅直接照度）",
+            title=dim_title,
+            vmin=scale_vmin,
+            vmax=scale_vmax,
         )
         if grid
         else ""

@@ -40,6 +40,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
+SetupIconFile=..\assets\guangshu.ico
 ; 无代码签名：SmartScreen 会提示「未知发布者」，说明书首页已预先交代
 
 [Languages]

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>光枢 · 图纸导入</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%232d2d2d'/%3E%3Cpath d='M27 9H11a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h16' fill='none' stroke='%23e8923c' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <!--GS_CSS-->
 </head>
 <body>
@@ -144,9 +145,9 @@
         </div>
         <div id="panel-photo" class="photo-panel" hidden>
           <div class="param-row">
-            <label class="p-item"><span>目标照度 lx</span><input id="dim-target-lx" class="num" type="number" step="50" min="50" value="500"></label>
+            <label class="p-item"><span>目标照度 lx</span><input id="dim-target-lx" class="num" type="number" step="50" min="50" value="300"></label>
             <label class="p-item"><span>目标均匀度 U₀</span><input id="dim-target-u0" class="num" type="number" step="0.05" min="0.1" max="0.95" value="0.50"></label>
-            <label class="p-item"><input id="dim-group-model" type="checkbox" checked> 按型号分组调光</label>
+            <label class="p-item"><input id="dim-group-model" type="checkbox"> 按型号分组调光</label>
           </div>
           <div class="acts">
             <button id="btn-eval-ies" class="btn sm" type="button">估算热力图</button>
@@ -229,8 +230,8 @@
         </div>
         <span class="badge" id="res-badge">未跑</span>
         <button class="btn sm" id="btn-photo-open" type="button" title="打开第 3 步离线热力图与 DALI 调光面板">热力图 / 调光</button></div>
+      <div class="photo-banner" id="photo-banner" hidden>预估轨 · 未标定相对排序，不替代 DIALux 实测</div>
       <div class="fig" id="ov-fig">
-        <div class="photo-banner" id="photo-banner" hidden>预估轨 · 未标定相对排序，不替代 DIALux 实测</div>
         <div id="overlay-box" class="overlay">
           <div class="ov-empty" id="ov-empty">
             <span>核对图还没生成</span>

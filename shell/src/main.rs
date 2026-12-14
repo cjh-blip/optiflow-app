@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
-use tao::window::WindowBuilder;
+use tao::window::{Icon, WindowBuilder};
 use wry::{WebContext, WebViewBuilder, WebViewBuilderExtWindows};
 
 const TITLE: &str = "光枢 · 图纸导入";
@@ -39,6 +39,11 @@ const WIN_W: f64 = 1280.0;
 const WIN_H: f64 = 880.0;
 const BOOT_TIMEOUT: Duration = Duration::from_secs(90);
 const PORT_TRIES: u16 = 6; // 与 app.py 的「端口占就往下试 6 个」对齐
+
+fn load_window_icon() -> Option<Icon> {
+    const ICON_RGBA: &[u8] = include_bytes!("icon_64.rgba");
+    Icon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok()
+}
 
 static LOG_FILE: Mutex<Option<File>> = Mutex::new(None);
 static START: OnceLock<Instant> = OnceLock::new();
@@ -633,6 +638,7 @@ fn main() -> wry::Result<()> {
         .with_title(TITLE)
         .with_inner_size(LogicalSize::new(WIN_W, WIN_H))
         .with_min_inner_size(LogicalSize::new(900.0, 600.0))
+        .with_window_icon(load_window_icon())
         .build(&event_loop)
         .expect("建窗口失败");
 

@@ -224,3 +224,73 @@ def test_built_ui_contains_lampgate_wiring(tmp_path):
     assert 'value="ieslibrary"' in text, "缺少 ieslibrary 选项"
     assert "/lampgate/search" in text, "前端未接 /lampgate/search"
     assert "/lampgate/fetch" in text, "前端未接 /lampgate/fetch"
+
+
+def test_map_online_cached_item_ask_then_ok(server, tmp_path):
+    """在线源已取件条目（kind 为空）经 selected_items 进 /api/lamps/map：先 ask 再确认落盘。"""
+    ies_file = tmp_path / "online_2x2.ies"
+    ies_bytes = _SAMPLE_IES.read_bytes()
+    ies_file.write_bytes(ies_bytes)
+    sha = hashlib.sha256(ies_bytes).hexdigest()
+
+    ir_file = tmp_path / "ir.json"
+    ir_file.write_text(
+        json.dumps(
+            {
+                "storeys": [
+                    {
+                        "spaces": [
+                            {
+                                "id": "R1",
+                                "name": "小会议室",
+                                "polygon": [[0, 0], [8, 0], [8, 6], [0, 6]],
+                                "luminaires": [
+                                    {"x": 2.0, "y": 2.0, "z": 3.5, "symbol": "CIRCLE-r10-1", "kind": "point"},
+                                    {"x": 6.0, "y": 4.0, "z": 3.5, "symbol": "CIRCLE-r10-2", "kind": "point"},
+                                ],
+                            }
+                        ]
+                    }
+                ]
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    selected_item = {
+        "item_id": "ieslib:ONLINE1",
+        "sku": "ieslib:ONLINE1",
+        "model": "2X2 CLM LED LUMINAIRE",
+        "manufacturer": "COOPER",
+        "kind": "",
+        "power_w": 50.0,
+        "flux_lm": 4473.0,
+        "ies_path": str(ies_file),
+        "ies_sha256": sha,
+        "ies_ok": True,
+    }
+    st1, b1 = _http_post_json(
+        server + "/api/lamps/map",
+        {
+            "skus": ["ieslib:ONLINE1"],
+            "selected_items": [selected_item],
+            "ir_path": str(ir_file),
+        },
+    )
+    assert st1 == 200 and b1["status"] == "ask"
+    assert b1["questions"] and b1["questions"][0]["options"][0]["sku"] == "ieslib:ONLINE1"
+    gid = b1["questions"][0]["group"]
+
+    st2, b2 = _http_post_json(
+        server + "/api/lamps/map",
+        {
+            "skus": ["ieslib:ONLINE1"],
+            "selected_items": [selected_item],
+            "ir_path": str(ir_file),
+            "assignments": {gid: "ieslib:ONLINE1"},
+        },
+    )
+    assert st2 == 200 and b2["status"] == "ok" and b2["total_count"] == 2
+    plan = json.loads(Path(b2["plan_path"]).read_text(encoding="utf-8"))
+    assert plan["groups"][0]["ies_path"] == str(ies_file)
+    assert plan["groups"][0]["ies_sha256"] == sha

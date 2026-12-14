@@ -269,6 +269,93 @@ def _lamp_catalog(body: dict) -> dict:
             "note": ("IES 缺失的条目会列出但标 ies_ok=false，不能直接送进 DIALux；"
                      "光通量来自 IES 配光积分时 flux_source=ies_integrated。")}
 
+def _resolve_selected_models(body: dict, catalog: dict) -> tuple[list[dict], list[str]]:
+    """合并本地灯库与在线取件条目（selected_items / lampgate 缓存），返回 (可用模型列表, 未就绪列表)。"""
+    skus = body.get("skus")
+    if isinstance(skus, str):
+        skus = [s.strip() for s in skus.split(",") if s.strip()]
+    if not isinstance(skus, list):
+        return [], []
+    wanted = [str(s).strip() for s in skus if str(s).strip()]
+    by_sku = {str(r.get("sku") or ""): r for r in (catalog.get("items") or []) if r.get("sku")}
+
+    sel_map: dict[str, dict] = {}
+    raw_selected = body.get("selected_items")
+    if isinstance(raw_selected, list):
+        for it in raw_selected:
+            if not isinstance(it, dict):
+                continue
+            for k in (it.get("sku"), it.get("item_id")):
+                if k:
+                    sel_map[str(k).strip()] = it
+
+    ready: list[dict] = []
+    not_ready: list[str] = []
+    seen_ids: set[str] = set()
+    for sku in wanted:
+        if sku in seen_ids:
+            continue
+        seen_ids.add(sku)
+        local_row = by_sku.get(sku)
+        if local_row is not None:
+            if local_row.get("ies_ok"):
+                ready.append(local_row)
+            else:
+                not_ready.append(sku)
+            continue
+
+        item = sel_map.get(sku)
+        ies_path_str = str((item or {}).get("ies_path") or "").strip()
+        expected_sha = str((item or {}).get("ies_sha256") or "").strip()
+
+        # 若前端未传 ies_path，或传了 ieslib: item_id，向本地网关缓存再查一次真文件
+        if not ies_path_str and sku.startswith("ieslib:"):
+            try:
+                import app_lampgate
+                v = app_lampgate.verify(
+                    {"item_id": sku, "ies_sha256": expected_sha or None},
+                    _ap._verify_ies_fingerprint,
+                )
+                if v.get("ok") and v.get("ies_path"):
+                    ies_path_str = str(v["ies_path"])
+                    expected_sha = str(v.get("ies_sha256") or expected_sha or "")
+            except Exception:  # noqa: BLE001
+                pass
+
+        if not ies_path_str:
+            not_ready.append(sku)
+            continue
+        ies_p = Path(ies_path_str).expanduser()
+        if not ies_p.is_file():
+            not_ready.append(sku)
+            continue
+        actual_sha = _ap._sha256_file_cached(ies_p)
+        if expected_sha and actual_sha.lower() != expected_sha.lower():
+            not_ready.append(sku)
+            continue
+
+        src_row = item or {}
+        ready.append({
+            "sku": sku,
+            "item_id": src_row.get("item_id") or sku,
+            "model": src_row.get("model") or sku,
+            "manufacturer": src_row.get("manufacturer") or "",
+            "kind": str(src_row.get("kind") or "").lower(),
+            "power_w": _ap._num_or_none(src_row.get("power_w")),
+            "flux_lm": _ap._num_or_none(src_row.get("flux_lm")),
+            "flux_source": src_row.get("flux_source") or "ies_integrated",
+            "cct_k": _ap._num_or_none(src_row.get("cct_k")),
+            "ies_path": str(ies_p),
+            "ies_sha256": actual_sha,
+            "ies_file": src_row.get("ies_file") or ies_p.name,
+            "source_url": src_row.get("source_url") or "",
+            "fetched_at": src_row.get("fetched_at") or "",
+            "source_note": src_row.get("source_note") or src_row.get("note") or "",
+            "ies_ok": True,
+        })
+    return ready, not_ready
+
+
 def _lamp_candidates(body: dict) -> dict:
     """把界面多选的灯写成**候选清单**（不是选灯快照）。
 
@@ -283,21 +370,20 @@ def _lamp_candidates(body: dict) -> dict:
     if not isinstance(skus, list) or not skus:
         return {"ok": False, "code": "no_selection",
                 "message": "没有选中任何灯具：先在列表里勾选型号"}
-    wanted = {str(s) for s in skus}
-    catalog = _ap._lamp_catalog({k: v for k, v in body.items() if k != "skus"})
+    catalog = _ap._lamp_catalog({k: v for k, v in body.items()
+                               if k not in ("skus", "selected_items")})
     if not catalog.get("ok"):
         return catalog
-    chosen = [r for r in catalog["items"] if r["sku"] in wanted]
-    missing = sorted(wanted - {r["sku"] for r in chosen})
-    not_ready = [r["sku"] for r in chosen if not r["ies_ok"]]
-    if not chosen:
+    chosen, not_ready = _resolve_selected_models(body, catalog)
+    if not chosen and not not_ready:
         return {"ok": False, "code": "no_match",
-                "message": f"选中的型号在灯库里找不到：{sorted(wanted)}"}
+                "message": f"选中的型号在灯库里找不到：{sorted(str(s) for s in skus)}"}
     if not_ready:
         return {"ok": False, "code": "ies_missing",
-                "message": f"这些型号的 IES 文件不可用，不能送进 DIALux：{not_ready}",
+                "message": f"这些型号的 IES 文件尚未下载或不可用，请先点「下载 IES」：{not_ready}",
                 "items": chosen}
 
+    missing: list[str] = []
     run_id = str(body.get("run_id") or "").strip()
     out_dir = _ap._run_artifact_dir(run_id) if run_id else _ap.WORK
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -347,7 +433,7 @@ def _lamp_mapping(body: dict) -> dict:
                 "how": "点「解析」或「一条龙」跑一次"}
 
     catalog = _ap._lamp_catalog({k: v for k, v in body.items()
-                             if k not in ("skus", "assignments", "run_id", "ir_path")})
+                             if k not in ("skus", "selected_items", "assignments", "run_id", "ir_path")})
     if not catalog.get("ok"):
         return catalog
     skus = body.get("skus")
@@ -355,11 +441,10 @@ def _lamp_mapping(body: dict) -> dict:
         skus = [s.strip() for s in skus.split(",") if s.strip()]
     if not isinstance(skus, list) or not skus:
         return {"ok": False, "code": "no_selection", "message": "先勾选至少一个型号"}
-    wanted = {str(s) for s in skus}
-    models = [r for r in catalog["items"] if r["sku"] in wanted and r["ies_ok"]]
+    models, not_ready = _resolve_selected_models(body, catalog)
     if not models:
         return {"ok": False, "code": "no_usable_model",
-                "message": f"选中的型号里没有可用 IES 的：{sorted(wanted)}"}
+                "message": f"选中的型号还没有可用 IES（请先点行尾「下载 IES」）：{not_ready or sorted(str(s) for s in skus)}"}
 
     try:
         ir = json.loads(ir_path.read_text(encoding="utf-8"))
@@ -385,7 +470,9 @@ def _lamp_mapping(body: dict) -> dict:
                                       "这一组该用哪类型号？"),
                          "options": [{"sku": m["sku"], "model": m["model"]} for m in models]})
             continue
-        pool = [m for m in models if str(m.get("kind") or "").lower() in allowed]
+        typed_pool = [m for m in models if str(m.get("kind") or "").lower() in allowed]
+        untyped_pool = [m for m in models if not str(m.get("kind") or "").strip()]
+        pool = typed_pool + untyped_pool
         pick = overrides.get(g["id"])
         if pick:
             by_sku = {m["sku"] for m in pool}
@@ -397,8 +484,15 @@ def _lamp_mapping(body: dict) -> dict:
                 continue
             chosen[g["id"]] = next(m for m in pool if m["sku"] == pick)
             continue
-        if len(pool) == 1:
-            chosen[g["id"]] = pool[0]
+        if len(typed_pool) == 1 and not untyped_pool:
+            chosen[g["id"]] = typed_pool[0]
+        elif untyped_pool and not typed_pool:
+            asks.append({"group": g["id"], "reason": "online_unclassified",
+                         "question": (f"{g['space']} 的 {g['symbol']}（{g['count']} 盏、"
+                                      f"{g['kind']} 型）：所选在线灯具未标点式/线性分类，请点击确认是否配给这一组："),
+                         "options": [{"sku": m["sku"], "model": m["model"],
+                                      "power_w": m["power_w"], "flux_lm": m["flux_lm"]}
+                                     for m in untyped_pool]})
         elif len(pool) > 1:
             asks.append({"group": g["id"], "reason": "ambiguous",
                          "question": (f"{g['space']} 的 {g['symbol']}（{g['count']} 盏、"

@@ -67,10 +67,10 @@ def test_photo_panel_hidden_and_ordered(built: str) -> None:
 
 
 def test_photo_param_defaults(built: str) -> None:
-    assert re.search(r'<input[^>]*id="dim-target-lx"[^>]*value="500"', built), "目标照度默认应 500"
+    assert re.search(r'<input[^>]*id="dim-target-lx"[^>]*value="300"', built), "目标照度默认应 300"
     assert re.search(r'<input[^>]*id="dim-target-u0"[^>]*value="0\.50"', built), "目标均匀度默认应 0.50"
     m = re.search(r'<input[^>]*id="dim-group-model"[^>]*>', built)
-    assert m and re.search(r"\bchecked\b", m.group(0)), "按型号分组默认应勾选"
+    assert m and not re.search(r"\bchecked\b", m.group(0)), "按型号分组默认应不勾选（单灯可调）"
 
 
 def test_photo_action_buttons_have_no_primary(built: str) -> None:
@@ -121,7 +121,7 @@ def test_set_plan_view_empty_guard_and_no_recursion(js: str) -> None:
     assert "runPhotometryEval(mode)" in body
     assert "return;" in body
     # 切视图后同步 banner 与缩放工具
-    assert "photo-banner" in body and "ovSync()" in body
+    assert ("photo-banner" in body or "renderPhotoBanner(" in body) and "ovSync()" in body
 
 
 def test_plan_view_only_overlay_shows_tools(js: str) -> None:

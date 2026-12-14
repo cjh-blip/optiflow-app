@@ -349,6 +349,9 @@ async function fillDemoInputs() {
     const s = await (await fetch('/api/samples')).json();
     if (!s.ok) throw new Error('no samples');
     $('dxf').value = s.dxf; $('dxf-lum').value = s.dxf_lum || '';
+    if (!dimTargetTouched && $('dim-target-lx') && $('target')) {
+      $('dim-target-lx').value = $('target').value;
+    }
     saveInputs();
     syncProject();
     syncWelcome();
@@ -1525,15 +1528,17 @@ function renderLamps(r) {
     list.innerHTML = LAMP.items.map((i) => {
       const sku = i.sku || i.item_id || '';
       const on = LAMP.sel.has(sku) ? ' checked' : '';
-      const w = i.power_w == null ? '—' : i.power_w + ' W';
-      const lm = i.flux_lm == null ? '—' : Math.round(i.flux_lm) + ' lm';
+      const needFetch = online && !i.ies_path && i.item_id && i.ies_ok !== false;
+      const w = i.power_w == null ? (needFetch ? '待下载' : '—') : i.power_w + ' W';
+      const lm = i.flux_lm == null ? (needFetch ? '待下载' : '—') : Math.round(i.flux_lm) + ' lm';
       const k = i.cct_k == null ? '—' : Math.round(i.cct_k) + ' K';
       const fp = (i.ies_sha256 || '').slice(0, 8) || '—';
-      const last = (online && !i.ies_path && i.item_id && i.ies_ok !== false)
-        ? `<button type="button" class="btn sm lamp-fetch-btn" data-item-id="${esc(i.item_id)}">取件</button>`
+      const dis = needFetch ? ' disabled title="请先点右侧「下载 IES」获取光度文件"' : '';
+      const last = needFetch
+        ? `<button type="button" class="btn sm lamp-fetch-btn" data-item-id="${esc(i.item_id)}">下载 IES</button>`
         : `<span class="lamp-ies ${i.ies_ok ? 'ok' : 'bad'}">${i.ies_ok ? 'IES 就绪' : '缺 IES'}</span>`;
       return `<label class="lamp-row" title="${esc(sku)} · ${esc(i.ies_file || '无 IES')}${i.ies_sha256 ? ' · ' + esc(i.ies_sha256) : ''}">
-        <input type="checkbox" data-sku="${esc(sku)}"${on}>
+        <input type="checkbox" data-sku="${esc(sku)}"${on}${dis}>
         <span class="lamp-sku">${esc(i.model || sku)}</span>
         <span class="lamp-mfr">${esc(i.manufacturer || '—')}</span>
         <span>${w}</span><span>${lm}</span><span>${k}</span>
@@ -1599,7 +1604,9 @@ async function loadLamps() {
       total_raw: r.total_raw,
       items: LAMP.items,
       source: r.source || src,
-      note: empty ? '在线源没有匹配的灯具，换个关键词或放宽筛选试试。' : '',
+      note: empty
+        ? '在线源没有匹配的灯具，换个关键词或放宽筛选试试。'
+        : '在线灯库只含型号目录：① 点行尾「下载 IES」解析瓦数与光通量 → ② 自动勾选就绪 → ③ 点「生成落灯方案」配给图纸灯位。',
     });
     return;
   }
@@ -1634,7 +1641,7 @@ $('lamp-list').addEventListener('click', async (ev) => {
   ev.stopPropagation();
   const itemId = btn.dataset.itemId;
   btn.disabled = true;
-  btn.textContent = '取件中…';
+  btn.textContent = '下载中…';
   let r;
   try { r = await post('/lampgate/fetch', { item_id: itemId }); }
   catch (e) { r = { ok: false, message: String(e.message || e) }; }
@@ -1652,8 +1659,8 @@ $('lamp-list').addEventListener('click', async (ev) => {
       row.fetched_at = r.fetched_at;
       LAMP.sel.add(row.sku || row.item_id);
     }
-    $('lamp-hint').textContent = '取件完成：'
-      + ((row && (row.model || row.sku || row.item_id)) || itemId) + ' 已就绪，可勾选送进 DIALux。';
+    $('lamp-hint').textContent = '下载完成：'
+      + ((row && (row.model || row.sku || row.item_id)) || itemId) + ' 已就绪并自动勾选，点下方「生成落灯方案」即可配给图纸灯位。';
     renderLamps({
       total_raw: LAMP.items.length,
       items: LAMP.items,
@@ -1662,8 +1669,8 @@ $('lamp-list').addEventListener('click', async (ev) => {
     });
   } else {
     btn.disabled = false;
-    btn.textContent = '取件';
-    $('lamp-hint').textContent = (r && (r.message || r.code)) || '取件失败';
+    btn.textContent = '下载 IES';
+    $('lamp-hint').textContent = (r && (r.message || r.code)) || '下载 IES 失败';
   }
 });
 
@@ -1722,8 +1729,9 @@ $('lamp-save').onclick = async () => {
   const picked = [...LAMP.sel];
   if (!picked.length) { $('lamp-hint').textContent = '先勾选至少一个型号。'; return; }
   $('lamp-hint').textContent = '保存中…';
+  const selectedItems = picked.map((sku) => LAMP.items.find((i) => (i.sku || i.item_id) === sku)).filter(Boolean);
   let r;
-  try { r = await post('/lamps/select', { skus: picked }); }
+  try { r = await post('/lamps/select', { skus: picked, selected_items: selectedItems }); }
   catch (e) { $('lamp-hint').textContent = String(e.message || e); return; }
   if (!r || !r.ok) {
     $('lamp-hint').textContent = (r && (r.message || r.error)) || '保存失败';
@@ -1744,7 +1752,7 @@ let LAST_RUN = '';
 
 function renderPlan(r, assignments) {
   const box = $('lamp-plan');
-  if (!r) { box.hidden = true; box.innerHTML = ''; return; }
+  if (!r || (r.status !== 'ok' && r.status !== 'ask')) { box.hidden = true; box.innerHTML = ''; return; }
   box.hidden = false;
   if (r.status === 'ok') {
     const rows = (r.groups || []).map((g) => `<tr><td>${esc(g.symbol)}</td><td>${esc(g.kind)}</td>
@@ -1777,6 +1785,8 @@ async function mapLamps(assignments) {
   if (!picked.length) { $('lamp-hint').textContent = '先勾选型号，再生成落灯方案。'; return; }
   $('lamp-hint').textContent = '配型号中…';
   const payload = { skus: picked };
+  const selectedItems = picked.map((sku) => LAMP.items.find((i) => (i.sku || i.item_id) === sku)).filter(Boolean);
+  if (selectedItems.length) payload.selected_items = selectedItems;
   const rid = LAST_RUN || RUN.job;
   if (rid) payload.run_id = rid;   // 方案落这次运行的 artifacts/，不落共享 work/
   if (LAST_IR) payload.ir_path = LAST_IR;
@@ -1872,6 +1882,33 @@ function paintPlanSvg(svg) {
   shownSvg = svg;
 }
 
+function renderPhotoBanner(mode, svg) {
+  const banner = $('photo-banner');
+  if (!banner) return;
+  const show = mode !== 'overlay' && !!svg;
+  banner.hidden = !show;
+  if (!show) return;
+  const dm = PHOTO_VIZ.dimming;
+  if (mode === 'isolux' && dm) {
+    const isAfter = PHOTO_VIZ.isoluxMode === 'after' && !!PHOTO_VIZ.isoluxDimmedSvg;
+    const bAvg = rnum((dm.before || {}).predicted_avg_lx, 1);
+    const aAvg = rnum((dm.after || {}).predicted_avg_lx, 1);
+    const pct = rnum((dm.delta || {}).power_saving_pct, 1);
+    const desc = isAfter
+      ? `调光后热力图（平均 ${aAvg} lx · 节能 ${pct}% · 同色标对比，不替代 DIALux 实测）`
+      : `调光前满功率热力图（平均 ${bAvg} lx · 预估轨，不替代 DIALux 实测）`;
+    banner.innerHTML = `<span class="pb-txt">${esc(desc)}</span>`
+      + `<button id="btn-banner-before" class="btn sm ${isAfter ? '' : 'on'}" type="button" ${PHOTO_VIZ.isoluxBeforeSvg ? '' : 'disabled'}>调光前</button>`
+      + `<button id="btn-banner-after" class="btn sm ${isAfter ? 'on' : ''}" type="button" ${PHOTO_VIZ.isoluxDimmedSvg ? '' : 'disabled'}>调光后</button>`;
+    const bb = $('btn-banner-before');
+    const ba = $('btn-banner-after');
+    if (bb) bb.onclick = () => { PHOTO_VIZ.isoluxMode = 'before'; renderPhotoResult(); setPlanView('isolux'); };
+    if (ba) ba.onclick = () => { if (!PHOTO_VIZ.isoluxDimmedSvg) return; PHOTO_VIZ.isoluxMode = 'after'; renderPhotoResult(); setPlanView('isolux'); };
+    return;
+  }
+  banner.textContent = '预估轨 · 未标定相对排序，不替代 DIALux 实测';
+}
+
 function setPlanView(mode) {
   mode = (mode === 'isolux' || mode === 'c0') ? mode : 'overlay';
   const svg = svgForView(mode);
@@ -1892,7 +1929,7 @@ function setPlanView(mode) {
   if (lg) lg.textContent = LEGEND_TEXT[mode];
   planView = mode;
   paintPlanSvg(svg);
-  $('photo-banner').hidden = !(mode !== 'overlay' && !!svg);
+  renderPhotoBanner(mode, svg);
   ovSync();
 }
 
@@ -1945,10 +1982,17 @@ function renderPhotoResult() {
   if (dm) {
     const b = dm.before || {}, a = dm.after || {}, d = dm.delta || {};
     parts.push(`<div class="photo-metrics">
-      <span>调光前 <b>${rnum(b.installed_power_w, 0)}</b> W · <b>${rnum(b.installed_lpd_w_m2, 2)}</b><i>W/m²</i></span>
-      <span>调光后 <b>${rnum(a.dimmed_power_w, 0)}</b> W · <b>${rnum(a.dimmed_lpd_w_m2, 2)}</b><i>W/m²</i></span>
+      <span>调光前 <b>${rnum(b.installed_power_w, 0)}</b> W · <b>${rnum(b.predicted_avg_lx, 1)}</b><i>lx</i> · <b>${rnum(b.installed_lpd_w_m2, 2)}</b><i>W/m²</i></span>
+      <span>调光后 <b>${rnum(a.dimmed_power_w, 0)}</b> W · <b>${rnum(a.predicted_avg_lx, 1)}</b><i>lx</i> · <b>${rnum(a.dimmed_lpd_w_m2, 2)}</b><i>W/m²</i></span>
       <span class="${dm.achievable ? 'ok' : 'warn'}">节能 <b>${rnum(d.power_saving_pct, 1)}</b>% · ${dm.achievable ? '达标' : '未达标'}</span>
     </div>`);
+    const sav = Number(d.power_saving_pct || 0);
+    const targetLx = Number($('dim-target-lx')?.value || 0);
+    const beforeLx = Number(b.predicted_avg_lx || 0);
+    if (sav <= 0.1 && targetLx > 0 && beforeLx > 0 && beforeLx < targetLx) {
+      const suggest = Math.max(50, Math.floor((beforeLx * 0.8) / 10) * 10);
+      parts.push(`<p class="photo-disc">提示：当前满功率预估 ${rnum(beforeLx, 1)} lx 已低于目标 ${rnum(targetLx, 0)} lx，DALI 调光只能调暗不能调亮，因此全亮维持 100%（节能 0%）。把「目标照度」调低（例如 ${suggest} lx）或换更高光通量灯具，再点优化即可看到调光节能与热力图变化。</p>`);
+    }
     const isAfter = PHOTO_VIZ.isoluxMode === 'after' && !!PHOTO_VIZ.isoluxDimmedSvg;
     parts.push(`<div class="photo-iso">
       <button id="btn-iso-before" class="btn sm ${isAfter ? '' : 'on'}" type="button" ${PHOTO_VIZ.isoluxBeforeSvg ? '' : 'disabled'}>调光前热力图</button>
@@ -2024,7 +2068,15 @@ async function runDimming() {
   PHOTO_VIZ.isoluxMode = 'after';
   renderPhotoResult();
   if (svgForView('isolux')) setPlanView('isolux');
-  hint($('act-hint'), `节能 ${rnum(r.delta?.power_saving_pct, 1)}% · 调光后 ${rnum(r.after?.predicted_avg_lx, 1)} lx`, 'ok');
+  const savPct = Number(r.delta?.power_saving_pct || 0);
+  const aftLx = Number(r.after?.predicted_avg_lx || 0);
+  const befLx = Number(r.before?.predicted_avg_lx || 0);
+  if (savPct <= 0.1 && befLx > 0 && befLx < payload.target_lx) {
+    const suggest = Math.max(50, Math.floor((befLx * 0.8) / 10) * 10);
+    hint($('act-hint'), `满功率预估 ${rnum(befLx, 1)} lx 低于目标 ${payload.target_lx} lx，全亮维持 100%（调低到 ${suggest} lx 可看调光变化）`, 'warn');
+  } else {
+    hint($('act-hint'), `节能 ${rnum(savPct, 1)}% · 调光后 ${rnum(aftLx, 1)} lx`, 'ok');
+  }
 }
 
 document.querySelectorAll('.view-tab').forEach((b) => {

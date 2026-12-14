@@ -440,10 +440,13 @@ html[data-theme="dark"]{
 .view-tab.active{color:var(--ink);background:var(--accent);border-color:var(--accent-deep);font-weight:600}
 .view-tab:focus{outline:2px solid var(--accent-deep);outline-offset:1px}
 #btn-photo-open{margin-left:auto;padding:1px 8px;font-size:11px;line-height:1.3}
-/* 预估轨横幅：只覆盖图区左上角，pointer-events:none 不挡缩放拖拽 */
-.photo-banner{position:absolute;top:8px;left:8px;z-index:3;pointer-events:none;
-  font-size:11px;padding:2px 9px;border-radius:9px;color:var(--accent-deep);
+/* 预估轨提示条：放在 .fig 上方，不遮挡热力图标题；默认 hidden 不占首屏高度 */
+.photo-banner{flex:none;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;
+  font-size:11px;padding:4px 10px;border-radius:8px;color:var(--accent-deep);
   background:var(--tint);border:1px solid var(--accent-deep)}
+.photo-banner .pb-txt{flex:1 1 auto;min-width:0}
+.photo-banner .btn{padding:1px 8px;font-size:11px}
+.photo-banner .btn.on{color:var(--ink);background:var(--accent);border-color:var(--accent-deep)}
 /* 第 3 步面板：默认 hidden，不占首屏高度 */
 .photo-panel{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
 .photo-result{margin-top:10px}
