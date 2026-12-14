@@ -140,6 +140,7 @@
               <button id="btn-start" class="split-item" type="button" role="menuitem">跑算法估算流水线</button>
               <hr class="split-sep">
               <button id="toggle-photo" class="split-item" type="button" role="menuitem">离线热力图与 DALI 调光</button>
+              <button id="toggle-handoff" class="split-item" type="button" role="menuitem">双模交接包（导出 / 回传）</button>
               <button id="toggle-crit" class="split-item" type="button" role="menuitem">编辑国标判据</button>
               <button id="toggle-entry" class="split-item" type="button" role="menuitem">从指定步骤续跑</button>
             </div>
@@ -165,7 +166,9 @@
               <option value="">一条龙（从解析开始）</option>
             </select>
             <button id="btn-group" class="btn" type="button" title="按顺序跑完剩余步骤；跳过的步会标「本次未做」">从这一步开始</button>
+            <button id="btn-resume-plan" class="btn sm" type="button" title="按磁盘产物与 .evo 容器检查可跳过的步骤">检查可续跑步骤</button>
           </div>
+          <div id="resume-detail" class="resume-detail" hidden></div>
         </div>
         <div id="panel-crit" hidden>
           <div class="row"><label class="lbl" for="gb">国标 PDF</label>
@@ -181,6 +184,20 @@
             <div id="crit-cand"></div>
           </div>
         </div>
+        <div id="panel-handoff" class="handoff-panel" hidden>
+          <div class="acts">
+            <button id="btn-handoff-export" class="btn sm" type="button" title="导出含 room.stf、ir/lamp_plan/eval_plan、原厂 IES 与 task.md 的标准交接 ZIP">导出标准交接 ZIP（含 task.md）</button>
+            <span class="hint" id="handoff-out">导出后可在 DIALux 手调复算，再把产物拖回入库</span>
+          </div>
+          <div class="row"><label class="lbl" for="handoff-evo">回传 .evo</label>
+            <input id="handoff-evo" class="path" spellcheck="false" placeholder="外部复算后的 .evo 工程（可拖入，留空则不入库 .evo）"><button class="btn sm pick" data-kind="evo" data-target="handoff-evo" type="button" title="选择外部 .evo">…</button></div>
+          <div class="row"><label class="lbl" for="handoff-pdf">回传 PDF</label>
+            <input id="handoff-pdf" class="path" spellcheck="false" placeholder="外部导出的完整报表 PDF（留空则仅检 .evo）"><button class="btn sm pick" data-kind="pdf" data-target="handoff-pdf" type="button" title="选择外部报告 PDF">…</button></div>
+          <div class="acts">
+            <button id="btn-handoff-ingest" class="btn sm" type="button">拖回 / 入库外部成果</button>
+          </div>
+        </div>
+        <div id="deliver-assets" class="asset-card" hidden></div>
       </div>
     </section>
 
@@ -198,6 +215,10 @@
       <div class="act-foot">
         <p class="hint" id="act-hint" aria-live="polite"></p>
         <p class="foot" id="out-links" hidden>—</p>
+      </div>
+      <div class="resume-bar" id="resume-bar" hidden>
+        <span id="resume-msg">检测到中断任务，可按磁盘产物断点续跑</span>
+        <button class="btn sm" id="btn-resume-now" type="button">按产物续跑</button>
       </div>
       <ul class="flow" id="flow">
         <li class="muted">运行后在此列出各步状态与校验</li>

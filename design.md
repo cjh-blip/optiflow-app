@@ -239,6 +239,14 @@
 
 另测 `1024×768`（单列断点，`docSH=1316px`）与 `1280×880` 在 `scrollY=0` / 滚到底两态下 `.statusbar` vs `.resbar`、`.help-btn` vs `.statusbar` 全部 `overlap=false`；Step 1/2/3 各自可见 `.primary` 按钮均严格为 1 个。
 
+**第 2 步「灯具选择」展开态实测（2026-12-14，Edge headless，6 条灯具行，亮/暗双主题完全一致）**：
+
+| 窗口 | 视口 | `.top` 高度 | `.main` / 核对图区 | 整页高 / 滚动 | 重叠 / 暗色主按钮字色 |
+|---|---|---|---|---|---|
+| 1280×880 | 1256×788 | 408px | 437px | 969 / 181px | `overlap=false` / `rgb(45, 45, 45)` |
+| 1366×768 | 1342×676 | 408px | 337px | 869 / 193px | `overlap=false` / `rgb(45, 45, 45)` |
+| 1280×720 | 1256×628 | 408px | 337px | 869 / 241px | `overlap=false` / `rgb(45, 45, 45)` |
+
 下面是落地细则（与上面四条冲突时以四条为准）：
 
 - 网页壳：`max-width:1220px` 居中；核对图卡 `flex:1`，内部 SVG 用 `preserveAspectRatio` 居中留白

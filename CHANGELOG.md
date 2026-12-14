@@ -3,6 +3,29 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v0.14.0 — 2026-12-14
+
+工程架构治理（全量测试双环境清零、大文件模块化拆分、重复 SDK 去重）与断点续跑 / 双模交接包 / SHA-256 资产核验卡前端闭环（所有后端路由与产物格式向后兼容，旧 run 照读）。
+
+### 新增
+
+- **断点续跑前端接线（`#resume-bar` / `#btn-resume-plan` / `#btn-resume-now`）**：检测到 `interrupted` / `ready` 运行自动展示按磁盘产物断点续跑条；第 3 步「从指定步骤续跑」面板开放 `GET/POST /api/workflows/<run_id>/resume` 检查可跳过步骤与一键执行。
+- **双模交接包工作台（`#toggle-handoff` / `#panel-handoff`）**：第 3 步 `▾` 菜单开放标准交接包导出（`POST /api/handoff/export`，含 `room.stf`、图纸/灯具/评估计划、原厂 IES 与 `task.md`）及外部复算 `.evo`/`.pdf` 拖回验收入库（`POST /api/handoff/ingest`）。
+- **SHA-256 资产核验卡与迭代台账（`#deliver-assets`）**：打包交付与外部回传入库后展示版本号徽章（`V1` / `V2` / …）、完整度/`QuantityMismatch` 告警及资产字节数与 SHA-256 前 12 位核验表。
+- **第 2 步灯具面板展开态视口契约（`design.md §7`）**：补齐 Edge headless 亮/暗双主题 × 三档视口实测记录（`.top=408px`，`overlap=false`，暗色主按钮字色 `rgb(45, 45, 45)`）。
+
+### 改进与修复
+
+- **清零 6 条带环境变量历史测试漂移**：`tests/test_calc_surface_excludes.py`（×1）与 `tests/test_summary_shell.py`（×2）对齐 208 主房 bbox 指纹门禁；`tests/test_cancel_chain.py`（×3）对齐三步取消链事件流 `["input-cancel", "cancel-residual", "cancel-dialogs"]`。
+- **现役服务端模块全面 `≤ 800` 行**：拆分 `standalone/app_real.py`（949 行 → `app_real.py` + `real_runtime.py` + `real_actions.py`）与 `standalone/core.py`（1883 行 → `core.py` + `core_ctx.py` + `core_pipeline.py` + `core_stf.py` + `core_report.py` + `core_photometry.py`），通过 `_ar`/`_core` 代理保留 100% monkeypatch 兼容。
+- **消除 Hana App 716 KB 重复脚本**：将 `optiflow-plan-import/ui/assets/app-ui.js` 替换为单源转发 shim（`export * from '../../sdk/app-ui.js'`）并纳入 `tests/test_tools_parity.py` 门禁。
+- **门禁基线（2026-12-14）**：`build_ui.py --check ok`；裸环境 `pytest` 实测 `269 passed, 42 skipped, 0 failed`，带 `GUANGSHU_OPTIFLOW` + `GUANGSHU_REPO` 完整环境 `pytest` 实测 `312 passed, 1 skipped, 0 failed`。
+
+### 已知限制
+
+- 本轮聚焦工程治理与离线闭环，真机 DIALux 通道（含 `setup_scene` 与 `.rsl`/UGR/GLDF 探针）仍待桌面真机复核；
+- 离线光度与快速选灯仍标记 `uncalibrated_relative_ranking_only`，不替代 DIALux 实测。
+
 ## v0.13.0 — 2026-12-14
 
 场景智能分流、外置家具库自动装填与 Top-K 一键快速选灯落地（旧产物与既有接口向后兼容，旧 run 照读）。

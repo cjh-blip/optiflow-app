@@ -11,8 +11,8 @@
 
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
-| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `v0.13.0` 待收口（基于 `ff6e093`，`830 passed, 10 skipped`） |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `v0.13.0` 待收口（基于 `abebb2c`，`265 passed, 42 skipped`） |
+| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `7647a5d`（`v0.13.0` 已合 `main`、push 并发 Release，`830 passed, 10 skipped`） |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `v0.14.0`（裸 env `269 passed, 42 skipped` / 完整 env `312 passed, 1 skipped, 0 failed`） |
 | DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` / `main` | `fb3686f`（`v0.11.0` 已合 `main` 并发 Release，打包代码 `13cfabb`） |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
@@ -65,6 +65,11 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
 - ~~`standalone/ui.html` 五步导航~~ **已由六步轨道覆盖**（2026-11-30 起；2026-12-10 复核）：轨道只读 `manifest_stage`、不承担跳转。界面源现为 `standalone/ui_src/`，`ui.html` 是构建产物（`tools/build_ui.py` 拼回）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-14（`v0.14.0` 工程架构治理 + 断点续跑/双模交接包/SHA-256 资产核验卡前端闭环）**：
+  - **【测试双环境清零与大文件拆分】**：清零带 `GUANGSHU_OPTIFLOW` + `GUANGSHU_REPO` 时的 6 条历史测试漂移（`0381d40`）；将 `app_real.py`（949L）拆为 `app_real.py`(240L)+`real_runtime.py`(342L)+`real_actions.py`(276L)，将 `core.py`（1883L）拆为 `core.py`(599L)+`core_ctx.py`(32L)+`core_pipeline.py`(203L)+`core_stf.py`(312L)+`core_report.py`(251L)+`core_photometry.py`(429L)（`0f568b2`）；将 `optiflow-plan-import/ui/assets/app-ui.js`（716 KB）去重为单源转发 shim（`6425004`）。
+  - **【前端闭环与视口契约】**：`ui_src/` 接入 `#resume-bar`/`#btn-resume-plan`/`#btn-resume-now` 断点续跑、`#toggle-handoff`/`#panel-handoff` 双模交接包导出回传、`#deliver-assets` SHA-256 资产核验卡与 `V1/V2` 迭代台账；Edge headless 实测第 2 步灯具面板展开态亮/暗双主题三档视口（`.top=408px`，`overlap=false`，`rgb(45,45,45)`）并记入 `design.md §7`。
+  - **【验证门禁】**：`build_ui.py --check ok`，裸环境 **`269 passed, 42 skipped, 0 failed`**，完整环境 **`312 passed, 1 skipped, 0 failed`**。
 
 - **▶ 2026-12-14（`v0.13.0` 离线功能开发完成：场景智能分流 + 家具库自动装填 + 一键快速选灯；平台 `ff6e093`，壳待随本记录提交，未打包/未合 `main`/未 push）**：
   - **【`.evo` 家具检测与 494 条家具库自动装填】**：平台 `evo_container.py::inspect_evo_container` 新增 `furniture_count` / `furniture_prototype_count` / `has_furniture` / `has_room`；新建 `optiflow/furniture_catalog.py`（389L）接入外置 `D:\dev\dialux-furniture-catalog\DIALux家具库清单_20261007.csv`（494 条实测包围盒 + SHA-256 留痕，缺失时诚实走 `geometry_heuristic` 兜底，保留 208 图纸指纹门禁）。壳端新建 `standalone/app_scene.py`（285L），`/api/evo/inspect` 附带 `scene_routing`，新增 `POST /api/furniture/match` 与异步真机通道 `POST /api/real/setup_scene`（`.evo` 已有家具直接跳过；否则 STF 建房 + 逐件 `dialux.real.place_furniture` 装填并拆包复核）。

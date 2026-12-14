@@ -715,6 +715,9 @@ function finish(s) {
     el.textContent = (s.error || s.message || '中断') + tail + secs;
     runMsg('失败：' + (s.error || s.message || '') + tail, 'warn');
   }
+  if (s.status === 'interrupted' || s.status === 'ready') {
+    checkResumePlan(true);
+  }
   // 「算完读数」把三段串成一个动作，回执里直接带分轨结果：
   // 这里就地渲染，不再补打一次 /report——补打会让同一份数据有两条读法。
   if (s.status === 'done' && s.receipt && s.receipt.actual
@@ -787,6 +790,7 @@ function resetRun() {
   $('run-age').textContent = '';
   $('flow').innerHTML = '<li class="muted">运行后在此列出各步状态与校验</li>';
   $('btn-stop').disabled = true;
+  if ($('resume-bar')) $('resume-bar').hidden = true;
 }
 
 // 真机动作与「开始跑流水线」共用同一条轮询：回执给 run_id，轮 /api/job/<run_id>，
@@ -922,7 +926,7 @@ $('deliver').onclick = async () => {
   if (!ok) return;
   hint($('act-hint'), '打包中…');
   const r = await post('/deliver', {
-    run_id: RUN.job || null,
+    run_id: LAST_RUN || RUN.job || null,
     evo: $('evo').value.trim() || null,
     pdf: body().pdf,
   });
@@ -931,6 +935,7 @@ $('deliver').onclick = async () => {
   // 所以这里不抢着点亮第 6 格——去问一次运行状态，以清单为准。
   if (r.run_id) fetch('/api/job/' + encodeURIComponent(r.run_id)).then((x) => x.json())
     .then((snap) => { if (snap && snap.ok) noteStage(snap); }).catch(() => {});
+  renderAssetCard(r);
   // 缺件必须当场列出来，不能只在包里写：用户不看 zip 里的 md。
   const parts = String(r.zip || '').split(/[\\/]/);
   const base = parts.pop();
@@ -2352,4 +2357,167 @@ if ($('evo')) {
     clearTimeout(EVO_PROBE_TIMER);
     EVO_PROBE_TIMER = setTimeout(probeEvoScene, 350);
   });
+}
+
+// ── v0.14.0 断点续跑条 / 双模交接包 / SHA-256 资产核验卡 ──────────────────
+function renderAssetCard(data) {
+  const box = $('deliver-assets');
+  if (!box) return;
+  if (!data || !data.ok) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  const rev = esc(data.revision || 'V1');
+  const mismatch = Boolean(data.quantity_mismatch || (data.evo_check?.verify?.code === 'QuantityMismatch'));
+  const miss = Array.isArray(data.missing) ? data.missing : [];
+  const complete = data.complete !== undefined ? Boolean(data.complete) : (!mismatch && !(data.warnings || []).length);
+  const statusCls = complete ? 'ok' : 'warn';
+  const statusTxt = mismatch ? '灯数不一致 (QuantityMismatch)' : (complete ? '资产已核对齐备' : `缺 ${miss.length || (data.warnings || []).length} 项`);
+  const rows = [];
+  if (data.manifest_sha256 && Array.isArray(data.manifest_sha256.files)) {
+    data.manifest_sha256.files.forEach((f) => {
+      rows.push([f.path || '—', f.bytes != null ? `${f.bytes} B` : '—', String(f.sha256 || '').slice(0, 12)]);
+    });
+  } else if (data.assets && typeof data.assets === 'object') {
+    Object.entries(data.assets).forEach(([k, v]) => {
+      if (v && typeof v === 'object') {
+        rows.push([k, v.bytes != null ? `${v.bytes} B` : '—', String(v.sha256 || '').slice(0, 12)]);
+      }
+    });
+  }
+  const warnHtml = mismatch
+    ? `<div class="asset-warn">${esc(data.evo_check?.verify?.summary || '回传 .evo 灯具数量与选灯方案不一致，请核对')}</div>`
+    : ((data.warnings || []).length ? `<div class="asset-warn">${esc(data.warnings.join('；'))}</div>` : '');
+  const tblHtml = rows.length
+    ? `<table class="asset-tbl"><thead><tr><th>资产</th><th>大小</th><th>SHA-256</th></tr></thead><tbody>`
+      + rows.slice(0, 12).map(([p, sz, h]) => `<tr><td>${esc(p)}</td><td>${esc(sz)}</td><td><code>${esc(h || '—')}</code></td></tr>`).join('')
+      + `</tbody></table>`
+    : '';
+  box.innerHTML = `<div class="asset-head"><span class="rev-badge">${rev}</span>`
+    + `<span class="asset-status ${statusCls}">${esc(statusTxt)}</span>`
+    + `<span class="hint">${esc(data.run_id || '')}</span></div>${warnHtml}${tblHtml}`;
+  box.hidden = false;
+}
+
+async function checkResumePlan(quiet = false) {
+  const rid = LAST_RUN || RUN.job;
+  if (!rid) {
+    if (!quiet) hint($('act-hint'), '还没有运行记录（先解析或跑过一次）', 'warn');
+    return null;
+  }
+  let r;
+  try {
+    r = await (await fetch('/api/workflows/' + encodeURIComponent(rid) + '/resume')).json();
+  } catch {
+    return null;
+  }
+  if (!r || !r.ok) {
+    if (!quiet) hint($('act-hint'), why(r), 'warn');
+    return null;
+  }
+  const bar = $('resume-bar');
+  const detail = $('resume-detail');
+  const skips = (r.skipped_steps || []).length;
+  const pends = (r.pending_steps || []).length;
+  const summaryTxt = `跳过 ${skips} 步 · 待续跑 ${pends} 步${r.next_step ? '（下一步：' + r.next_step + '）' : ''}`;
+  if (bar) {
+    if (r.can_resume && pends > 0) {
+      $('resume-msg').textContent = `运行 ${rid} 可断点续跑：${summaryTxt}`;
+      bar.hidden = false;
+    } else {
+      bar.hidden = true;
+    }
+  }
+  if (detail && !quiet) {
+    const lines = (r.steps || []).map((st) =>
+      `<div>[${st.status === 'skip' ? '跳过' : '待跑'}] <b>${esc(st.id)}</b> — ${esc(st.evidence || '')}</div>`
+    ).join('');
+    detail.innerHTML = `<div><b>${esc(rid)}</b>（${esc(r.status || '')}）：${esc(summaryTxt)}</div>${lines}`;
+    detail.hidden = false;
+  }
+  return r;
+}
+
+async function runArtifactResume() {
+  const rid = LAST_RUN || RUN.job;
+  if (!rid) return hint($('act-hint'), '先选或跑过一次运行，才能按产物续跑', 'warn');
+  const ok = await askConfirm('按产物断点续跑', `将对 ${rid} 跳过已验证的磁盘产物步骤，仅重跑缺失/脏步骤。确认继续？`, '开始续跑');
+  if (!ok) return;
+  hint($('act-hint'), '正在按磁盘产物断点续跑…', 'busy');
+  let r;
+  try {
+    r = await post('/workflows/' + encodeURIComponent(rid) + '/resume', { dry_run: false, allow_failed: true });
+  } catch (e) {
+    return hint($('act-hint'), '续跑异常：' + e.message, 'warn');
+  }
+  if (!r || !r.ok) return hint($('act-hint'), '续跑没做成：' + why(r), 'warn');
+  if ($('resume-bar')) $('resume-bar').hidden = true;
+  hint($('act-hint'), `断点续跑完成：跳过 ${(r.skipped_steps || []).length} 步，执行 ${(r.executed_steps || []).length} 步`, 'ok');
+  checkResumePlan(true);
+}
+
+if ($('btn-resume-plan')) $('btn-resume-plan').onclick = () => checkResumePlan(false);
+if ($('btn-resume-now')) $('btn-resume-now').onclick = () => runArtifactResume();
+
+if ($('toggle-handoff')) {
+  $('toggle-handoff').onclick = () => {
+    setActiveStep(3);
+    const panel = $('panel-handoff');
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    $('toggle-handoff').textContent = panel.hidden ? '双模交接包（导出 / 回传）' : '收起双模交接包';
+  };
+}
+
+if ($('btn-handoff-export')) {
+  $('btn-handoff-export').onclick = async () => {
+    const rid = LAST_RUN || RUN.job;
+    hint($('act-hint'), '正在导出标准交接包 ZIP…', 'busy');
+    let r;
+    try {
+      r = await post('/handoff/export', { ...(rid ? { run_id: rid } : {}) });
+    } catch (e) {
+      return hint($('act-hint'), '交接导出异常：' + e.message, 'warn');
+    }
+    if (!r || !r.ok) return hint($('act-hint'), '交接导出失败：' + why(r), 'warn');
+    if (r.run_id) LAST_RUN = r.run_id;
+    const miss = r.missing || [];
+    if ($('handoff-out')) {
+      $('handoff-out').textContent = `已导出 ${(r.entries || []).length} 个文件${miss.length ? `（缺 ${miss.join('、')}）` : ''}：${r.zip_path}`;
+    }
+    hint($('act-hint'), `标准交接 ZIP 已导出（含 task.md）`, miss.length ? 'warn' : 'ok');
+  };
+}
+
+if ($('btn-handoff-ingest')) {
+  $('btn-handoff-ingest').onclick = async () => {
+    const rid = LAST_RUN || RUN.job;
+    const evo = ($('handoff-evo')?.value || '').trim();
+    const pdf = ($('handoff-pdf')?.value || '').trim();
+    if (!evo && !pdf) {
+      return hint($('act-hint'), '先填入外部复算后的 .evo 或报告 PDF 路径', 'warn');
+    }
+    hint($('act-hint'), '正在核对外部回传成果 SHA-256…', 'busy');
+    let r;
+    try {
+      r = await post('/handoff/ingest', {
+        ...(rid ? { run_id: rid } : {}),
+        ...(evo ? { evo } : {}),
+        ...(pdf ? { pdf } : {}),
+      });
+    } catch (e) {
+      return hint($('act-hint'), '入库异常：' + e.message, 'warn');
+    }
+    if (!r || !r.ok) return hint($('act-hint'), '回传入库失败：' + why(r), 'warn');
+    if (r.run_id) LAST_RUN = r.run_id;
+    renderAssetCard(r);
+    if (r.report?.actual) {
+      RES.real = r.report.actual;
+      renderRes();
+    }
+    hint($('act-hint'),
+      r.quantity_mismatch ? '外部成果已入库，但检测到灯具数量不一致 (QuantityMismatch)' : `外部成果已入库（${r.revision || 'V1'}）`,
+      r.quantity_mismatch ? 'warn' : 'ok');
+  };
 }
