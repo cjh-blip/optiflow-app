@@ -1557,7 +1557,22 @@ function renderLamps(r) {
   $('lamp-hint').textContent = r.note || '';
 }
 
+function syncLampFilterAvailability() {
+  const online = $('lamp-source') && $('lamp-source').value !== 'local';
+  const kindEl = $('lamp-kind');
+  if (!kindEl) return;
+  if (online) {
+    kindEl.value = '';
+    kindEl.disabled = true;
+    kindEl.title = '在线 ieslibrary 目录不含分类字段，请直接用左侧关键词搜索（如 panel、downlight、linear）';
+  } else {
+    kindEl.disabled = false;
+    kindEl.title = '灯具类型';
+  }
+}
+
 async function loadLamps() {
+  syncLampFilterAvailability();
   const src = $('lamp-source') ? $('lamp-source').value : 'local';
   $('lamp-hint').textContent = '读灯库…';
   let r;
@@ -1626,7 +1641,11 @@ $('lamp-refresh').onclick = () => loadLamps();
 });
 $('lamp-kind').addEventListener('change', () => loadLamps());
 if ($('lamp-source')) {
-  $('lamp-source').addEventListener('change', () => { LAMP.sel.clear(); loadLamps(); });
+  $('lamp-source').addEventListener('change', () => {
+    LAMP.sel.clear();
+    syncLampFilterAvailability();
+    loadLamps();
+  });
 }
 $('lamp-list').addEventListener('change', (ev) => {
   const sku = ev.target && ev.target.dataset ? ev.target.dataset.sku : null;
