@@ -26,7 +26,8 @@ SIX = {"E_avg", "U0", "UGR", "Ra", "CCT", "LPD"}
 def core():
     if str(STANDALONE) not in sys.path:
         sys.path.insert(0, str(STANDALONE))
-    os.environ.setdefault("GUANGSHU_OPTIFLOW", str(PLATFORM))
+    if PLATFORM.is_dir():
+        os.environ.setdefault("GUANGSHU_OPTIFLOW", str(PLATFORM))
     import core as core_mod
     return core_mod
 

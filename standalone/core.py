@@ -1271,20 +1271,30 @@ def extract_report(pdf: str, out_html: Path, out_json: Path, *, not_before: floa
         msg = f"抽数脚本起不来：{exc}"
         return {"ok": False, "code": "report.runner_failed", "message": msg, "error": msg}
     if r.get("code") != 0 or not out_json.exists():
-        raw = (r.get("err") or r.get("out") or "").strip()
-        # 栈里对人有用的是最后一行，不是整段 traceback
-        tail = [ln for ln in raw.splitlines() if ln.strip()]
-        last = (tail[-1] if tail else "抽数失败")[-400:]
-        # 脚本自己会吐 {"ok":false,"code":…,"message":…}；原样把 code/message 带出去，
-        # 别让调用方只能拿到一句拼好的 JSON 字符串。
-        code, message = "report.failed", last
-        try:
-            payload = json.loads(last)
-            if isinstance(payload, dict) and payload.get("ok") is False:
-                code = str(payload.get("code") or code)
-                message = str(payload.get("message") or payload.get("error") or last)
-        except ValueError:
-            pass
+        # 脚本（如 tools/report.py）会把结构化错误 {"ok":false,"code":…,"message":…} 打到 stdout；
+        # 若 stderr 混有依赖库的 FutureWarning / UserWarning，不能只看 err 的最后一行而吞掉真错误码。
+        code, message = "report.failed", ""
+        parsed_err = False
+        for stream in (r.get("out") or "", r.get("err") or ""):
+            for ln in reversed(stream.splitlines()):
+                s = ln.strip()
+                if not s.startswith("{"):
+                    continue
+                try:
+                    payload = json.loads(s)
+                except ValueError:
+                    continue
+                if isinstance(payload, dict) and payload.get("ok") is False:
+                    code = str(payload.get("code") or code)
+                    message = str(payload.get("message") or payload.get("error") or s)
+                    parsed_err = True
+                    break
+            if parsed_err:
+                break
+        if not parsed_err:
+            raw = (r.get("err") or r.get("out") or "").strip()
+            tail = [ln for ln in raw.splitlines() if ln.strip()]
+            message = (tail[-1] if tail else "抽数失败")[-400:]
         return {"ok": False, "code": code, "message": message, "error": message}
     return {"ok": True, "html": str(out_html), "values": json.loads(out_json.read_text(encoding="utf-8"))}
 

@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -84,6 +85,45 @@ def test_clip_line_handles_vertical_and_diagonal():
 
 # ── 3. 端到端：用户看见的那张图 ──────────────────────────────────
 
+def _dc_root() -> Path:
+    env = os.environ.get("GUANGSHU_REPO")
+    cands = ([Path(env)] if env else []) + [
+        HERE.parent / "dialux-compiler",
+        Path(r"D:\dev\dialux-compiler"),
+    ]
+    for c in cands:
+        if (c / "src" / "main.py").is_file():
+            return c
+    pytest.skip("缺 dialux-compiler 仓：设 GUANGSHU_REPO")
+
+
+@pytest.fixture(scope="module")
+def synthetic_ir(tmp_path_factory) -> Path:
+    """隔离解析「会议室_规则8x6_300lx」合成样例（12 盏），不依赖可变 work/ir.json。"""
+    dc = _dc_root()
+    sample_dir = SAMPLES / "会议室_规则8x6_300lx"
+    work = tmp_path_factory.mktemp("synth_ir")
+    cfg = json.loads((TOOLS / "parse_config.json").read_text(encoding="utf-8"))
+    cfg["default_ceil_h"] = 4.0
+    cfg_path = work / "parse_cfg.json"
+    cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    ir_path = work / "ir.json"
+    r = subprocess.run(
+        [
+            sys.executable,
+            str(dc / "src" / "main.py"),
+            "--dwg", str(sample_dir / "布局图.dxf"),
+            "--dwg-lighting", str(sample_dir / "灯具图.dxf"),
+            "--config", str(cfg_path),
+            "--out", str(ir_path),
+            "--format", "ir",
+        ],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
+    )
+    assert r.returncode == 0 and ir_path.is_file(), r.stderr
+    return ir_path
+
+
 def _run_overlay(tmp_path: Path, sample_dir: Path, ir_path: Path) -> tuple[str, dict]:
     out = tmp_path / "ov.svg"
     r = subprocess.run(
@@ -98,15 +138,13 @@ def _run_overlay(tmp_path: Path, sample_dir: Path, ir_path: Path) -> tuple[str, 
     return out.read_text(encoding="utf-8"), json.loads(r.stdout.strip().splitlines()[-1])
 
 
-def test_synthetic_sample_draws_lamps_and_clips_frame(tmp_path):
+def test_synthetic_sample_draws_lamps_and_clips_frame(tmp_path, synthetic_ir):
     """合成样例只有图框线：画布必须还是 8×6，灯位 12 盏必须画出来。
 
     修之前这张图里只有蓝框——因为图框拉到 63 m 外，viewBox 又是 798×668，
     灰线全在画布外。判据是「SVG 里不存在超出画布的坐标」+「circle 数 = 灯数」。
     """
-    svg, stats = _run_overlay(tmp_path, SAMPLES / "会议室_规则8x6_300lx", STANDALONE / "work" / "ir.json")
-    if not (STANDALONE / "work" / "ir.json").exists():
-        pytest.skip("缺 work/ir.json（先跑一次解析）")
+    svg, stats = _run_overlay(tmp_path, SAMPLES / "会议室_规则8x6_300lx", synthetic_ir)
 
     vb = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', svg)
     assert vb, "SVG 没有 viewBox"
@@ -139,16 +177,13 @@ def test_real_project_sample_keeps_every_line(tmp_path):
 
 # ── 4. 分层与灯位元数据（0.9 B）──────────────────────────────────
 
-def test_layers_are_grouped_for_toggles(tmp_path):
+def test_layers_are_grouped_for_toggles(tmp_path, synthetic_ir):
     """图层胶囊靠 `g.gs-base/room/furn/lum` 四个分组；没有分组就只能在界面上假装开关。
 
     同时钉住顺序：底图 → 房间 → 家具 → 灯位。灯位必须最后画，
     否则蓝框/橙块会盖住黑点，「灯摆在哪」就看不见了。
     """
-    ir = STANDALONE / "work" / "ir.json"
-    if not ir.exists():
-        pytest.skip("缺 work/ir.json（先跑一次解析）")
-    svg, _ = _run_overlay(tmp_path, SAMPLES / "会议室_规则8x6_300lx", ir)
+    svg, _ = _run_overlay(tmp_path, SAMPLES / "会议室_规则8x6_300lx", synthetic_ir)
 
     order = re.findall(r'<g class="(gs-[a-z]+)"', svg)
     assert order == ["gs-base", "gs-room", "gs-furn", "gs-lum"], order
@@ -158,12 +193,9 @@ def test_layers_are_grouped_for_toggles(tmp_path):
     assert svg.count("</g>") == 4
 
 
-def test_lamps_carry_coordinates_for_popover(tmp_path):
+def test_lamps_carry_coordinates_for_popover(tmp_path, synthetic_ir):
     """点灯位要浮出「序号 / 坐标 / z」。型号与光通量 IR 里没有就不带，不编空字段。"""
-    ir = STANDALONE / "work" / "ir.json"
-    if not ir.exists():
-        pytest.skip("缺 work/ir.json（先跑一次解析）")
-    svg, stats = _run_overlay(tmp_path, SAMPLES / "会议室_规则8x6_300lx", ir)
+    svg, stats = _run_overlay(tmp_path, SAMPLES / "会议室_规则8x6_300lx", synthetic_ir)
 
     circles = re.findall(r"<circle [^>]*>", svg)
     assert len(circles) == stats["lamps"] == 12
