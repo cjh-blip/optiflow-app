@@ -3,74 +3,27 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
-## v0.11.0 — 2026-12-10～2026-12-11（**未合 main、未 push、未发 Release**）
+## v0.11.0 — 2026-12-14
 
-100 倍方案 **D1**：落灯不再逐盏点画布，也不再自动布灯——**位置来自补灯图（STF），配光按型号批量换**。
-工程/报告格式未变，旧 run 照读；唯一语义变化是 **STF 的灯名**（见下）。
+100 倍方案 **D1** 全链路落地并完成两轮真机闭环 + 离线光学看板与断点续跑：落灯不再逐盏点画布，**位置来自补灯图（STF），配光按型号批量换**；新增原生另存为 PDF、多工作面与计算点回读、`.evo` 快检、五步断点续跑及离线 IES/DALI 调光看板。工程/报告格式向后兼容，旧 run 照读；唯一语义变化是 STF 灯名按型号归并。
 
 ### 新增
 
-- **STF 灯名按型号复用**（`core.lum_name_for`）：同型号共用同一个 `LumN=` 名字，序号只留在坐标上。DIALux 按名字归并原型，改名后 **原型数 == 型号数**，`更换该类型的所有灯具` 一次收工；改前是「28 盏 / 28 原型」，批量能力在源头就不成立。没选灯时按「图纸符号去序号」归并（原型数 = 符号种类数），**任何情况都不再退回逐盏唯一名字**。
-- **回溯表 `stf_luminaires.json`**：灯名不再带序号，所以「名字 ↔ 原 DXF 符号 ↔ 坐标」另存一份；`make_inputs` 随 STF 一起落，`Prototype` 数也一并回执。
-- **按方案换型 `POST /api/real/replace_from_plan`**：读 `lamp_plan.json` + 回溯表，**一个型号一次** `dialux.real.replace_luminaires`（动作数 = 型号数，不是灯数）；工程里还没有灯时先导入 STF（灯以占位符按补灯图坐标就位），再换配光。回执带 `.evo` 里 `LuminaireElement` / `LuminairePrototype` 两个数（离线读 STEP，不需要 DIALux）与终态判定。
-- **堵死自动布灯**：同一份图纸已有落灯方案时，`/api/real/place_luminaires` 直接拒（400），理由写明「按空间排布会覆盖补灯图给的坐标」。没有方案（算法灯位）时仍允许。
-- **界面**：灯具面板新增「按型号批量换型」按钮；「生成 DIALux 输入」带 `run_id`，STF 才会读这次运行的落灯方案；方案生成后的提示直接写下一步点哪里。
-- **组内 `place`**：有方案时改走批量换型（STF 坐标 + 按型号换配光）；没有方案时保留原来的按坐标逐盏落位（算法灯位场景）。
+- **STF 灯名按型号复用与批量换型**：`core.lum_name_for` 按型号归并占位名（加 `GS_SRC_` 前缀与 `stf_luminaires.json` 回溯表），`POST /api/real/replace_from_plan` 按型号一次换型（动作数 = 型号数，不是灯数）；有方案时堵死 `/api/real/place_luminaires`（400）；新增 `POST /api/debug/dialux_tree` 与 `dialux_invoke` 诊断端点，以及 `calc_surfaces` / `calc_points` HTTP 入口。
+- **DIALux 14.1 原生另存为 PDF 与多面读数闭环**：接入 `report_saveas.ps1`（矢量 PDF ~7.14 MB 替代 150 MB 打印 PDF）；打通每桌独立计算面 + `calc_points` 多工作面/计算点报告回读；两轮真机实测 `run-b39216a60b` 通过（51 页原生 PDF `7,487,470 B`，15/15 桌面 `min U₀=0.80`，4/4 计算点 `CP1~CP4`，`missing=[]`）。
+- **评价路由与容器快检（Task 2.1 / 2.2 / 2.3 / 2.4）**：接入 `POST /api/eval_plan`（含坐席 UGR 观察点与全室标准网格）、`.evo` STEP 容器毫秒级快检 `/api/evo/inspect`、三层透明照明评价口径与国标场景分类，以及 `interior.json` 室内语境合并与 STF 分区挂高/反射比导出。
+- **工程化续跑与交付核验（Task 3.1 / 3.2 / 3.3 / 5.2 / 5.3）**：新增 `GET/POST /api/workflows/<run_id>/resume` 五步断点续跑、`.server.lock` 单实例防互杀护栏、双模标准交接包 ZIP 导出与外部复算回传验收（`/api/handoff/export` & `ingest`）、双壳 `tools/` SHA-256 一致性门禁、交付包 `manifest_sha256.json` / `revision` 版本台账与纯零外链 `方案报告.html`。
+- **离线 IES 光度评估与 DALI 调光看板（Task 6.1 / 6.1B / 6.3）**：新增 `POST /api/photometry/evaluate`、`POST /api/photometry/dimming`（`E = A w` 线性调光求解）、`POST /api/compare`，产出矢量等照度线 SVG、UGR 棒棒糖图与调光节能对比表，严格标定 `source="estimated"` 并隔离实测字段。
 
 ### 修复
 
-- **落灯方案的 `symbol` 被二次去序号**：`RECT-1555` 被当成「第 1555 盏」削成 `RECT`，线性灯永远配不上型号、STF 里也拿不到型号名。方案里的 `symbol` 已是组名，不再套 `lum_symbol_base`（2026-12-10 单测抓到）。
-- **界面记住解析那次运行号（`LAST_RUN`）**：`RUN.job` 是运行区当前 job，不是解析 run；以前点「解析」后又点「生成落灯方案 / 生成 DIALux 输入」时方案与 STF 会落到不同目录，导致 STF 读不到刚生成的方案、灯名仍是图纸符号。现解析/一条龙回执写入 `LAST_RUN`，方案、STF、批量换型都优先用它。
-- **换型前先查「清洗后同名」**：`NPT LED351` 与 `NPT_LED351` 在 STF 里是同一个原型，第二个型号换型时会找不到源类型；现在当场拒并列出重名的名字，不换到一半才失败。
-
-### 修复（真机试跑反馈）
-
-- **点「按型号批量换型」像没反应**：启动 DIALux 是另一次 run，工程 .evo 只记在那次 run 的详情里；换型沿解析那次 run 找工程，找不到就静默失败（清单里写「没找到这次运行的 .evo」）。现换型按钮把界面填的工程路径直接带过去。
-- **新手指引过时**：还是旧的「一条龙四步」，补上真机批量换型那段，并明确别点「按坐标落灯」。
-
-### 修复（真机试跑第二轮）
-
-- **生成输入换了 run，方案没跟过去**：用户先在 work/ 落 `lamp_plan.json`，再点「生成 DIALux 输入」时新开 run，STF 只读新 run 的 artifacts/，于是 `stf_luminaires.json` 里模型全空、换型失败。现 `/api/inputs` 启动前会把最近一次落盘的 `lamp_plan.json` 与 `stf_luminaires.json` 成对复制到本次 run 的 artifacts/。
-
-### 修复（刷新页面后的兜底）
-
-- **刷新后丢解析 run_id**：引擎侧不再依赖页面的 `LAST_RUN`；`/api/real/replace_from_plan` 在无 run_id 时会找最近一次落盘的 `lamp_plan.json` 与 `stf_luminaires.json`，避免拿旧的 work/ 回溯表误判「STF 还是图纸符号命名」。
-
-### 修复（真机 change-all-disabled）
-
-- **STF 占位原型不再与目标型号同名**：占位灯名统一加 `GS_SRC_` 前缀（按型号归并，原型数仍 == 型号数）。真机 2026-12-10 发现：占位原型直接叫 `LEDPanelRc-...`，导入同型号 IES 后目录当前项变成目标型号，「更换该类型所有灯具」按钮变灰（`change-all-disabled`）。加前缀后源/目标在目录里是两个不同原型，换型按钮才有选择对象。
-- **换型驱动失败带诊断**：`rep-source` 失败 detail 现在带 `src/matched/selected/items`，下次再灰能直接看出选中了谁、目录里有哪些项，不再只看到 `change-all-disabled`。
-- **换型前先开启点灯位选择**：真机确认进入灯具工具后还要打开「点灯位/选择灯位」状态，否则 DIALux 不把占位灯位当作可替换对象。驱动现在先尝试已知 AutomationId，再按可见名称匹配并 Invoke/Toggle；找不到时发 `rep-pick warn`，不静默当成功。
-
-### 修复（最新方案配对）
-
-- **换型不再拿错旧方案**：`work/lamp_plan.json` 可能是新的，但旁边 `work/stf_luminaires.json` 仍是旧的图纸符号表。现在按方案与回溯表「同源有效」配对后按 mtime 选最新；搜索 `runs/*/artifacts/` 而不是 `runs/*/`，避免永远只看 work/。
-
-### 修复（IES 文件选择器错目录）
-
-- 真机 `lum-pick row-missing-after-copy have=__pycache__ | _build_logs | ...`：DIALux 文件对话框的目录探测落到旧工作目录，复制进去的 IES 不在列表里。现将路径输入（`Invoke-PathRoute`）提前，目录复制/重开只作为兜底。
-
-### 修复（点灯位探测 + 占位原型命名）
-
-- **`rep-pick` 失败不再中止换型**：STEP 协议只有 ok/fail，`warn` 被解析成失败，导致「开启点灯位选择」一没找到控件就整步失败。现改为 `ok skip=...`，探测失败不阻断。
-- **源原型按盏数兜底匹配**：DIALux 给 STF 占位原型起的是它自己的名字（`点灯位 N` + 盏数），STF 里的型号名永远对不上。驱动新增 `-SourceCount`，按「盏数」匹配占位项并跳过目标型号行。
-- **手动兜底（今天就能跑完）**：新增「手动选好灯位后继续」按钮，传 `assume_selected`，驱动用 `-AssumeSelected` 跳过自动查找源类型，只做换型；语义如实标注为人工选择。
-
-### 修复（占位符源匹配按序号）
-
-- `source-prototype-not-found` 真根因：DIALux 占位原型的 ListItem 名是「请替换」、AutomationId 含非 ASCII，型号名永远对不上；且目录视图里盏数计数文本（12/16）不稳定出现。改为按占位符序号（占位符 1/2，读 `_textBlockName` 里的数字）匹配，全链路新增 `source_ordinal`（1=第一个 STF 型号）。
-
-### 修复（2026-12-11 真机联调与收尾）
-
-- **排障诊断端点**：新增只读 `GET /api/debug/dialux_tree` 与点控 `GET /api/debug/dialux_invoke`，直接抓取 DIALux UIA 控件树定位真实控件名。
-- **热启动与半成品重跑兜底**：`import-settled` 放宽对已开 `.evo` 工程的 title/tree 要求，改为由壳在导入后回读 `room.evo` 的 `LuminaireElement` 校验；`_replace_from_plan` 每次换型前总是先重导 STF，避免「换了一半（16 真 + 12 占位 = 28 盏）」按总盏数比对被误判为已就绪。
-- **参数注册对齐**：`app_real.py` 为 `dialux.real.replace_luminaires` 补齐 `source_count` / `source_ordinal` / `assume_selected` 参数声明。
-- **开放桌面计算面 HTTP 入口**：`_REAL_ACTIONS` 补入 `calc_surfaces`（`dialux.real.calc_surfaces`），供算前放置每桌计算面。
+- **换型全链真机隐患**：修复 `symbol` 二次去序号、`LAST_RUN` 跨 run 丢失、`lamp_plan` 与 `stf_luminaires` 错配/刷新丢失、`GS_SRC_` 占位源按序号 `source_ordinal` 匹配、IES 路径直输优先及半成品重导 STF 校验。
+- **竞态与兜底缺陷**：将 `_REAL_ACTIVE` 清零收进 `_REAL_LOCK` 与终态写入同源原子完成，消除 `409 busy` 竞态；修复无 `lamp_plan.json` 时 `/api/photometry/evaluate` 误传 `Lambertian(lumens=...)`（改为 `flux=`）导致的 500 崩溃。
 
 ### 已知限制
 
-- **D1 核心已真机通过，按钮一键复验与计算面闭环待续**：2026-12-11 通过 `import_stf` + 两次 `replace_luminaires` 在真机跑通 `run-cd64e714ee/artifacts/room.evo`（`LuminaireElement = 28`、`LuminairePrototype = 2`，`28/28` 坐标匹配）；重启桌面后端后的一键「按型号批量换型」按钮复验（`2e2bf7b`），以及 17 个桌面计算面（`calc_surfaces`）→ 重算 → 导出 PDF 闭环待下轮真机跑。
-- 逐盏按坐标落位通道保留（无方案时的 fallback），未删。
+- **界面操作收敛待续**：当前首屏控件与按钮偏多、引导弹窗偏长，计划在下一小版本 `v0.11.1` 按阶段手风琴与分裂按钮精简重构。
+- **平台与回读边界**：真机 UIA 自动化仅支持 Windows；UGR / Ra / CCT 尚无稳定 UIA 控件回读通道；无落灯方案时保留按坐标逐盏落位 fallback；仓库另有 3 条既有 Task 5.1 历史单测待清理。
 
 ## v0.10.0 — 2026-12-10
 
