@@ -44,13 +44,20 @@ def test_furniture_adoption_unchanged_by_non_desk_marking() -> None:
     """「家具采用 13」不该因为白板归到非桌面就变成 12。
 
     两个数回答的是两个问题：采用几件家具（13 = 12 桌 + 1 白板）、
-    要建几个桌面计算面（12）。
+    要建几个桌面计算面（12）。按 _scoped_excludes 门禁，仅 208 主房 bbox 启用排除名单。
     """
     from optiflow.plan_summary import _furniture_block
 
-    spaces = ([{"name": f"家具_LINEARC_{i:03d}_X", "polygon": [[0, 0], [1, 1]]}
-               for i in (1, 22, 26, 39)])
-    block = _furniture_block(spaces)
+    furn = [{"name": f"家具_LINEARC_{i:03d}_X", "polygon": [[0, 0], [1, 1]]}
+            for i in (1, 22, 26, 39)]
+    room_208 = {"name": "房间_208", "polygon": [[0, 0], [11.9, 0], [11.9, 8.78], [0, 8.78]]}
+    block = _furniture_block([room_208, *furn])
     assert block["count"] == 4
-    assert block["excluded"] == 1      # 只有 001 是柜/架
+    assert block["excluded"] == 1      # 208 房下：只有 001 是柜/架
     assert block["adopted"] == 3       # 039 白板仍算「采用」
+
+    # 非 208 房不套用 208 手工排除名单（指纹门禁）
+    block_other = _furniture_block(furn)
+    assert block_other["count"] == 4
+    assert block_other["excluded"] == 0
+    assert block_other["adopted"] == 4

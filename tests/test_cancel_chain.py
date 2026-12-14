@@ -131,8 +131,9 @@ def test_cancel_step_event_reaches_sink(app_real_mod, monkeypatch):
     monkeypatch.setattr(app_real_mod, "_cancel_leftover_dialogs", lambda: (1, "found"))
 
     assert app_real_mod.cancel_active() is True
-    assert [e["name"] for e in events] == ["cancel-dialogs"]
-    assert events[0]["ok"] is True and "1 个" in events[0]["detail"]
+    assert [e["name"] for e in events] == ["input-cancel", "cancel-residual", "cancel-dialogs"]
+    dlg = events[2]
+    assert dlg["ok"] is True and "1 个" in dlg["detail"]
     app_real_mod.set_step_sink(None)
 
 
@@ -150,9 +151,10 @@ def test_cancel_step_emits_even_when_nothing_was_cleaned(app_real_mod, monkeypat
 
     app_real_mod.cancel_active()
 
-    assert [e["name"] for e in events] == ["cancel-dialogs"], "零清理也要有信号"
-    assert events[0]["ok"] is False
-    assert "0 个" in events[0]["detail"]
+    assert [e["name"] for e in events] == ["input-cancel", "cancel-residual", "cancel-dialogs"], "零清理也要有信号"
+    dlg = events[2]
+    assert dlg["ok"] is False
+    assert "0 个" in dlg["detail"]
     app_real_mod.set_step_sink(None)
 
 
@@ -173,9 +175,11 @@ def test_cancel_step_carries_the_error_when_cleanup_raises(app_real_mod, monkeyp
     monkeypatch.setitem(app_real_mod._ACTIVE, "proc", None)
 
     assert app_real_mod.cancel_active() is False        # 绝不外传
-    assert len(events) == 1 and events[0]["ok"] is False
-    assert "清理失败" in events[0]["detail"]
-    assert "pywin32 missing on purpose" in events[0]["detail"], "原因码必须带原文"
+    assert [e["name"] for e in events] == ["input-cancel", "cancel-residual", "cancel-dialogs"]
+    dlg = events[2]
+    assert dlg["ok"] is False
+    assert "清理失败" in dlg["detail"]
+    assert "pywin32 missing on purpose" in dlg["detail"], "原因码必须带原文"
     app_real_mod.set_step_sink(None)
 
 
