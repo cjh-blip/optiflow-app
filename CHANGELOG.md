@@ -3,6 +3,19 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.2.0 — 2026-12-14
+
+**元策略调度与算力分层**：落地 M2 元策略调度器（4 套场景策略画像 + Tier 0/1/2 算力分层路由）与 `/api/meta/strategy`（100% 离线确定性可跑，所有既有 `v1.1.0` 接口与旧产物完全兼容）。
+
+### 新增
+
+- **元策略路由端点（`standalone/app_meta.py`、`standalone/app_routes_ext.py`）**：
+  - `POST /api/meta/strategy`：依据空间语义与人工覆盖匹配 `precision_functional` / `general_office` / `accent_commercial` / `energy_strict` 四套策略画像，先跑 Tier 0 流明法预判，再跑 Tier 1 IES + DALI Pareto 非支配前沿排序，落盘 `runs/<run_id>/artifacts/strategy_profile.json`。
+
+### 已知问题与诚实边界
+
+- Tier 2（DIALux 真机终审）仅标记就绪，等待 Gate 1/2 人工确认后执行；进程内算力路由输出维持 `predicted_` 前缀与 `uncalibrated_relative_ranking_only`。
+
 ## v1.1.0 — 2026-12-14
 
 **透明假设与反事实推演**：落地 M1 输入假设三态审计器与 M4 What-If 四维敏感性扫描、淘汰账本与防篡改校核闸，并将元认知证据内嵌 `方案报告.html` 与 `交接摘要.md`（100% 离线确定性可跑，所有既有 `v1.0.0` 接口与旧产物完全兼容）。

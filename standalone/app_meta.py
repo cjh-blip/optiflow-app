@@ -247,3 +247,58 @@ def meta_explain_get(
     llm_cfg = _read_json(ai_cfg_path) or {}
     explained = generate_design_explanation(truth, llm_config=llm_cfg, llm_callable=llm_callable)
     return 200, {**explained, "run_id": rid}
+
+
+def meta_strategy_post(b: dict) -> Tuple[int, dict]:
+    """POST /api/meta/strategy — M2 四套策略画像与 Tier 0->1->2 算力路由调度。"""
+    _ensure_plat()
+    from optiflow.meta_strategy import run_compute_tier_router
+
+    run_id, ir_path, ir_obj, err = _resolve_ir_obj(b, kind="meta_strategy")
+    if err is not None or run_id is None or ir_path is None:
+        return 400, (err or _ap._fail("missing_ir", "缺少 ir 路径"))
+
+    lp_val = b.get("lamp_plan") or b.get("lamp_plan_path")
+    if lp_val is None:
+        cand_lp = _ap._run_artifact_file(run_id, "lamp_plan.json")
+        if cand_lp.is_file():
+            lp_val = cand_lp
+
+    workplane_m = float(b.get("workplane_m") or 0.75)
+    scene = _ap.core._load_ir_photometry_scene(ir_path, lp_val, workplane_m=workplane_m)
+    mount_h = float(b.get("mount_height_m") or (scene["lum_meta"][0]["z"] if scene["lum_meta"] else 3.0))
+    strategy_id = str(b.get("strategy_id") or "general_office").strip()
+
+    res = run_compute_tier_router(
+        scene["room_polygon"],
+        scene["fixtures"],
+        strategy_id=strategy_id,
+        ir=ir_obj,
+        user_hint=str(b.get("hint") or b.get("user_hint") or ""),
+        area_m2=scene["area_m2"] or None,
+        mount_height_m=mount_h,
+        workplane_m=workplane_m,
+        target_lx=float(b.get("target_lx") or 300.0),
+        target_u0=float(b.get("target_u0") or 0.60),
+        lpd_limit=float(b.get("lpd_limit") or 8.0),
+        spacing=float(b.get("spacing") or 0.65),
+        margin=float(b.get("margin") or 0.50),
+        occlusion=bool(b.get("occlusion", True)),
+    )
+    res["run_id"] = run_id
+    dest = _write_artifact(run_id, "strategy_profile.json", res)
+    _ap._note_action(
+        run_id,
+        artifacts=[{"key": "strategy_profile", "path": str(dest), "source": "estimated", "step": "meta_strategy"}],
+        details={
+            "strategy_id": res["profile"]["id"],
+            "recommended_candidate_id": res.get("recommended_candidate_id"),
+            "timings_ms": res.get("timings_ms"),
+        },
+        receipt={
+            "action": "meta_strategy",
+            "ok": True,
+            "detail": f"策略 {res['profile']['id']} -> 推荐 {res.get('recommended_candidate_id')}（Tier1 {res['timings_ms']['tier1_ms']} ms）",
+        },
+    )
+    return 200, {**res, "artifact_path": str(dest)}
