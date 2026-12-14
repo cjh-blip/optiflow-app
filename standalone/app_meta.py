@@ -348,3 +348,54 @@ def meta_diagnose_post(b: dict) -> Tuple[int, dict]:
         },
     )
     return 200, {**res, "artifact_path": str(dest)}
+
+
+def meta_self_correct_post(b: dict) -> Tuple[int, dict]:
+    """POST /api/meta/self_correct — M3b MAX_ROUNDS=3 有界自纠偏状态机，落盘 diagnosis_trace.json。"""
+    _ensure_plat()
+    from optiflow.self_correct import run_bounded_self_correction
+
+    run_id, ir_path, _, err = _resolve_ir_obj(b, kind="meta_self_correct")
+    if err is not None or run_id is None or ir_path is None:
+        return 400, (err or _ap._fail("missing_ir", "缺少 ir 路径"))
+
+    lp_val = b.get("lamp_plan") or b.get("lamp_plan_path")
+    if lp_val is None:
+        cand_lp = _ap._run_artifact_file(run_id, "lamp_plan.json")
+        if cand_lp.is_file():
+            lp_val = cand_lp
+
+    workplane_m = float(b.get("workplane_m") or 0.75)
+    scene = _ap.core._load_ir_photometry_scene(ir_path, lp_val, workplane_m=workplane_m)
+    measured = b.get("measured") if isinstance(b.get("measured"), dict) else _read_json(_ap._run_artifact_file(run_id, "report.json"))
+    res = run_bounded_self_correction(
+        scene["room_polygon"],
+        scene["fixtures"],
+        area_m2=scene["area_m2"] or None,
+        strategy_id=str(b.get("strategy_id") or "general_office"),
+        target_lx=float(b.get("target_lx") or 300.0),
+        target_u0=float(b.get("target_u0") or 0.60),
+        lpd_limit=float(b.get("lpd_limit") or 8.0),
+        maintenance_factor=float(b.get("maintenance_factor") or 0.80),
+        spacing=float(b.get("spacing") or 0.60),
+        margin=float(b.get("margin") or 0.50),
+        measured=measured,
+        occlusion=bool(b.get("occlusion", True)),
+    )
+    res["run_id"] = run_id
+    dest = _write_artifact(run_id, "diagnosis_trace.json", res)
+    _ap._note_action(
+        run_id,
+        artifacts=[{"key": "diagnosis_trace", "path": str(dest), "source": "estimated", "step": "meta_self_correct"}],
+        details={
+            "self_correct_status": res["status"],
+            "rounds_executed": res["rounds_executed"],
+            "escalated_to_l2": res["escalated_to_l2"],
+        },
+        receipt={
+            "action": "meta_self_correct",
+            "ok": True,
+            "detail": f"{res['status']} · {res['rounds_executed']}/{res['max_rounds']} 轮 · L2={res['escalated_to_l2']}",
+        },
+    )
+    return 200, {**res, "artifact_path": str(dest)}

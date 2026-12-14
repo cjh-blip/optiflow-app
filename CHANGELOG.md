@@ -3,6 +3,19 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.4.0 — 2026-12-14
+
+**有界自纠偏状态机**：落地 M3b `MAX_ROUNDS=3` 有界自纠偏状态机（连续 2 轮改善 `< 2%` 或满 3 轮即触发 L2 跃迁交 Gate 2 人类拍板）及 `/api/meta/self_correct`（100% 离线确定性可跑，所有既有 `v1.3.0` 接口与旧产物完全兼容）。
+
+### 新增
+
+- **有界自纠偏端点（`standalone/app_meta.py`、`standalone/app_routes_ext.py`）**：
+  - `POST /api/meta/self_correct`：仅在内存迭代候选参数，自动尝试 L1 调光/C0 旋转90°修正，不可收敛或改善停滞时生成 L2 跃迁方案对比并落盘 `diagnosis_trace.json`，恒带 `applied=false, requires_confirmation=true`，绝不覆写已确认 `ir.json` / `lamp_plan.json`。
+
+### 已知问题与诚实边界
+
+- 进程内自纠偏全量采用 `predicted_` 预估口径，L2 跃迁与终审需人工确认并经 DIALux 复核。
+
 ## v1.3.0 — 2026-12-14
 
 **物理归因诊断器**：落地 M3a 确定性物理归因诊断器（6 类故障码与量化证据）及 `/api/meta/diagnose`（100% 离线确定性可跑，所有既有 `v1.2.0` 接口与旧产物完全兼容）。
