@@ -12,8 +12,8 @@
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
 | 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `9477020`（2026-12-13） |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `38e4a2b`（2026-12-13，**未合 main**；`origin/main` 停在 `70fd514`） |
-| DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `0aeef8c`（2026-12-13） |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `d11fa3f`（2026-12-13，**未合 main**；`origin/main` 停在 `70fd514`） |
+| DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `13cfabb`（2026-12-14） |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
 另有 `D:\dev\OptiFlow-p0-progress`：**同一个 optiflow 远端的第二条克隆**，分支 `feat/p0-progress-visible`、`872f1dc`（11-03，已旧），入口叫 `P0工作区_OptiFlow-p0-progress`。别和平台仓改混。
@@ -65,6 +65,13 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
 - ~~`standalone/ui.html` 五步导航~~ **已由六步轨道覆盖**（2026-11-30 起；2026-12-10 复核）：轨道只读 `manifest_stage`、不承担跳转。界面源现为 `standalone/ui_src/`，`ui.html` 是构建产物（`tools/build_ui.py` 拼回）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-14（Task 1.3 第 2 遍从头洁净真机闭环验收收口 + 修复两项真实 UIA 断层；解析器 `208dcc3` / `13cfabb`，壳 `d11fa3f` 待随本记录提交，未 push）**：
+  - **【Task 1.3 可复现性终验（两遍均 `status=done, stage=delivered`）】** 基于桌面新版后端（PID `8976`，载入 `d11fa3f`）对 208 真实工程（`布局图.dxf` + `灯具图.dxf`）新建独立 run `run-b39216a60b` 从头跑通：`parse`（28 灯）→ `confirm` → `select`（28）→ `overlay` → `inputs` → `launch_dialux`（`32.4s`）→ **零休眠/零 409 重试**连续执行 `replace_from_plan`（`211.7s`，`28 盏 / 2 原型`）→ `calc_surfaces`（`235.8s`，`15/15` 面，`star-cleared`）→ `calc_points`（`64.4s`，`4/4` 点，`star-cleared`），实证 `38e4a2b` 的 `_REAL_ACTIVE` 原子解锁已彻底消除 `409 busy` 竞态。
+  - **【两项真实 UIA 修复（已在真机实证通过）】**
+    1. `dialux-compiler` `208dcc3`：`replace_from_plan` 末尾停在「灯具布置工具」，`calc_surfaces.ps1` / `calc_points.ps1` 新增同源 `EnsureCalcObjectTool()`（未见 `aid_NewPointCalculationObject` 时自动展开 `MenuGotoConstructionMode` → `MenuGotoShowCalculationObjectTool`）。
+    2. `dialux-compiler` `13cfabb`：针对 Win11 `IFileSaveDialog` 跨进程 `GetWindowText` 恒空及 `SetWindowText` 不触发 `EN_CHANGE` 导致另存为写了默认路径 `run-975454f244/artifacts/optiflow_plan_报告.pdf`（`7,522,994 B`）的隐蔽缺陷，`report_saveas.ps1` 改用 `[IntPtr]` 封送 `WM_GETTEXT` + `EM_SETSEL(0,-1)`/`EM_REPLACESEL` + 无条件 `Set-Clipboard`/`WM_PASTE` 与强制读回核验。
+  - **【真机终验实测（`run-b39216a60b`）】** 修复后重开 `room.evo` 从非报表页直跑 `/api/real/readout`：**一次零降级通过**（`report-mode via=saveas mode=modebar-scan:click` → `report-render before=2 after=51` → `report-save via=em-replacesel hop=dive` → `7,487,470 B` / **7.14 MB** / 51 页 / `22,581` 字符），抽得 **15 桌面全达标**（最差 `Ē=704 lx`、`min U₀=0.80 ≥ 0.60`）+ **4 计算点全达标**（`CP1~CP4=993/904/863/789 lx`，无 `u0`）+ `WP1`（`908 lx / 0.31`）仅参考；`/api/deliver` 返回 **`complete=true, missing=[], revision="V1"`**（[光枢交付_20261214-0921.zip](file:///D:/homework/optiflow-app/standalone/work/deliver/run-b39216a60b/光枢交付_20261214-0921.zip) `5,967,834 B`），`/api/evo/inspect` `28 盏 / 2 原型 ok=true`，`manifest.json` 确认 `stage="delivered", status="done", stale_reasons=[]`，DIALux 进程已干净回收，解析器门禁 `568 passed, 3 skipped` / `ruff 0 errors`。**待执行**：Task 1.4（`v0.11.0` 打包与本地冒烟）。详记 `D:\光枢\04_文档与档案\25_工作记录_本对话_20261214_Task1_3第二遍真机闭环与另存为修复.md`。
 
 - **▶ 2026-12-13（离线深度推进：Task 6.1 A1 进程内 IES 评估 + Task 6.1B DALI 调光求解 + Task 6.3 纯 SVG 看板/多方案对比 + Task 2.3 三层照度口径扩展；平台 `9477020`，壳待随本记录提交，未 push）**：
   - **【Task 6.1（A1 进程内 IES 向量化光度评估）】** 平台仓 `optiflow/algo/uniformity.py` 新增支持 LM-63 横向对称折叠（`axial`/`quadrant`/`bilateral`/`full`）的 `IesDistribution`；新建 `optiflow/algo/photometry_eval.py`（仅标准库 + NumPy，零 SciPy，含 `sample_polygon_grid`、`build_response_matrix`、`evaluate_ies_field`、`screen_lamp_library`），全输出强制带 `predicted_` 前缀并标 `calibration_status = "uncalibrated_relative_ranking_only"`，物理隔离 DIALux 实测口径。
