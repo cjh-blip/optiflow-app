@@ -11,8 +11,8 @@
 
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
-| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `main` 发布 `v1.0.0`（`e0b9919`）；开发分支 `v1.7.0` 本地提交（`55045df` `849 passed, 10 skipped`） |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `main` 发布 `v1.0.0`（`6f3621c`）；开发分支 `v1.7.0` 本地提交（`ebab604` 裸 env `283 passed, 42 skipped`） |
+| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `main` 发布 `v1.0.0`（`e0b9919`）；开发分支 `v1.10.0` 本地提交（`48aac83` `854 passed, 10 skipped`） |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `main` 发布 `v1.0.0`（`6f3621c`）；开发分支 `v1.10.0` 本地提交（`698efe5` 裸 env `290 passed, 42 skipped`） |
 | DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` / `main` | `fb3686f`（`v0.11.0` 已合 `main` 并发 Release，打包代码 `13cfabb`） |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
@@ -61,9 +61,15 @@
 - **▶ 真机四步（运行区）12-09 下午已全绿收口**：launch ✅ → STF 建房间（8×6）✅ → 导入型号 ✅ → 落灯 12 盏 ✅（`placed=12 deduped=true`，真型号 `LEDPanelRc…(140063718)`）→ 读数 ✅（`avg_lx=516`，报告 PDF 出品）。真机脚本 `D:\dev\guangshu-real-run\run_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关 DIALux）。四个真 bug 与修复见「最近记录」12-09 下午。
 - ~~**z 坐标落盘是 0 不是 4（12-09，仍待查）**~~ **已结案（2026-12-12 `test_evo_z_coordinate_fact.py` STEP 只读实证）**：实测 5 份真 `.evo`：① 经 UIA `LuminaireArrangement` 排布渠道生成的工程（`room_4m.evo`、`真机产物_e2e_B/room.evo`），`LuminaireElement.CoordSys3D` 存局部 `Z=0.0`，通过 `RelAggregates` 挂在父节点 `LuminaireArrangement.CoordSys3D`（`Z=4.0`）下，混合工程 `room_12lamps_20261029.evo` 同时存在局部 `0.0`（排布）与绝对 `4.0`（点放）；② D1 免费 STF 批量换型渠道（`run-cd64e714ee`、`run-0172a8f813`）无 `LuminaireArrangement`，28 盏灯各自 `CoordSys3D` 直接存世界坐标 `Z=3.98`（`ScenegraphScene` 浮点亦命中 `3.98`）。
 - **六项指标只有平均照度能直接从 UIA 控件回读**（PDF 报表抽取已支持多工作面与计算点的 `Ē` / `U₀` / `LPD`；UGR 棒棒糖图后端及视图已就位，仍待在 DIALux 内放观察点后自动出数）。
-- ~~`standalone/ui.html` 五步导航~~ **2026-12-14 `v1.0.0`（`6f3621c`）已升级为五步工作台流程条 `#rail`（`01 图纸与空间 .. 05 验收与交付`）** + 左侧多项目工作区 `#wb-drawer` + 右侧受控 AI 助手抽屉 `#ai-drawer` + 三门协同抽屉 `#meta-drawer`（`v1.6.0`）；轨道只读 `manifest_stage`、不直接写盘。界面源现为 `standalone/ui_src/`，`ui.html` 是构建产物（`tools/build_ui.py` 拼回）。
+- ~~`standalone/ui.html` 五步导航~~ **2026-12-14 `v1.0.0`（`6f3621c`）已升级为五步工作台流程条 `#rail`（`01 图纸与空间 .. 05 验收与交付`）** + 左侧多项目工作区 `#wb-drawer` + 右侧受控 AI 助手抽屉 `#ai-drawer` + 三门协同抽屉 `#meta-drawer`（`v1.6.0`）+ 零依赖 Canvas 2.5D/3D 轴测视图 `#view-iso3d`（`v1.9.0`）；轨道只读 `manifest_stage`、不直接写盘。界面源现为 `standalone/ui_src/`，`ui.html` 是构建产物（`tools/build_ui.py` 拼回）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-14（`v1.7.1 → v1.10.0` 对标硬增量与真机前收口，`optiflow-app` 本地分支 `feat/webview2-shell`，平台 `48aac83` / 壳 `698efe5`，未打包 / 未合 `main` / 未 push / 绝不提前标 `v2.0.0`）**：
+  - `v1.7.1`：`standalone/app_http.py` 补齐 `Handler.do_DELETE`（带 `_authorized()` 与 `dispatch_delete`），经真实 HTTP `DELETE /api/meta/lessons?id=...` 端到端单测清零 `BLOCKED.md` B-14；
+  - `v1.8.0`：同步 `OptiFlow` `tilt_deg` 与 `algo/tilt_role_opt.py` 跨角色多品牌混配/DALI 联合优化，壳侧 `core_photometry.py` / `app_tune.py` / `app_meta.py` 透传并持久化 `tilt_deg` 与 `role`（反向验证 `0°` vs `25°` 光斑差显著非零）；
+  - `v1.9.0`：`app_meta.py` / `app_routes_ext.py` 新增 `GET /api/meta/scene3d`，`ui_src/` 核对图新增 `#view-iso3d` 纯原生 Canvas 2.5D/3D 轴测预览（支持分区挂高 `Z`、门窗、家具、倾斜光锥与热力联动，零 Three.js/CDN；Edge 三档视口×双主题通过，`test_three_viewport_layout_baseline` `±1 px` 零漂移）；
+  - `v1.10.0`：新增 `test_v1100_compound_api_benchmark.py`（HTTP 串联 `diagnose → self_correct` 对「过照超 LPD + C0 错向 + 暗区 S/Hm 失衡」三故障复合场景在 `<= 3` 轮、`< 500 ms` 内收敛，不覆写 `ir.json`/`lamp_plan.json`）；桌面真机 UGR 坐席落点与 `>= 20` 房 Oracle 盲测校准保留在 `BLOCKED.md`（B-13）。详记 `D:\光枢\04_文档与档案\34_工作记录_本对话_20261214_光枢v1_7_1至v1_10_0对标硬增量落地.md`。
 
 - **▶ 2026-12-14（`v1.1.0 → v1.7.0` 元认知照明设计智能体渐进升级，`optiflow-app` 本地分支 `feat/webview2-shell`）**：
   - `v1.1.0`：`app_meta.py` 新增 `/api/meta/{assumptions,what_if,explain}`，支持三态假设审计、4 维敏感性扰动、LLM 数值防篡改校核，并写入 `delivery.py` 交付报告；
