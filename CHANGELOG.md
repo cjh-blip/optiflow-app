@@ -3,20 +3,26 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
-## v0.12.0 — 2026-12-14（**未合 main、未 push、未发 Release**）
+## v0.12.0 — 2026-12-14
 
-将已上线的离线 IES 光度评估与 DALI 线性调光优化能力接入新版三步工作台界面（不改后端接口）。
+离线光度看板、在线灯具网关（`lampgate`）、光枢专属图标与 `app.py` 模块化收口（前后端接口与既有产物格式向后兼容，旧 run 照读）。
 
 ### 新增
 
-- **核对图三视图切换**：`.card.plan` 头部新增「核对图 / 等照度热力图 / C0 朝向图」视图切换与「热力图 / 调光」直达入口；热力图/C0 视图复用缩放与拖拽，自动隐藏图层胶囊并固定展示「预估轨 · 未标定相对排序，不替代 DIALux 实测」角标，切回核对图无损恢复缓存 `overlay.svg`。
-- **第 3 步离线热力图与 DALI 调光面板（`#panel-photo`）**：在第 3 步 `▾` 菜单开放，支持设置目标照度、目标均匀度 `U₀` 与按型号分组调光，一键调用 `POST /api/photometry/evaluate` 与 `POST /api/photometry/dimming`，展示调光前后功率/LPD/节能率、分组调光权值表与调光前/后等照度图切换。
-- **契约与布局零回归**：补齐 `tests/test_photometry_ui_contract.py`，保持全屏每步严格 1 个橙色 `.primary` 主按钮与 `v0.11.1` 三视口基线零增高（`top=276px`，`1280×880` `.main=437px`）。
+- **核对图三视图切换与同色标 DALI 调光看板（`#panel-photo`）**：`.card.plan` 头部新增「核对图 / 等照度热力图 / C0 朝向图」视图切换与「热力图 / 调光」直达入口；热力图/C0 视图复用缩放与拖拽，自动隐藏图层胶囊并固定提示「预估轨 · 未标定相对排序，不替代 DIALux 实测」，切回核对图无损恢复缓存 `overlay.svg`。第 3 步 `#panel-photo` 支持目标照度（默认 `300 lx`）、目标均匀度 `U₀` 与按型号分组调光（默认关闭，支持单灯调光），调光后等照度图按调光前满功率上下限固定色标渲染，并在图上方提供「调光前 / 调光后」一键对比。
+- **在线灯具网关 P0 接线（`lampgate`）**：新增 `standalone/app_lampgate.py`、`POST /api/lampgate/search`、`POST /api/lampgate/fetch`，扩展 `POST /api/lamps/verify` 与 `/api/lamps/{select,map}` 支持在线已下载条目通过 `selected_items` 进 `lamp_plan.json`；第 2 步灯具面板新增 `#lamp-source`（`本地灯库` / `在线 ieslibrary`）与行内「下载 IES」按钮，并在在线源自动禁用分类下拉（改由关键词搜索）。
+- **光枢专属应用图标**：新增 `scripts/gen_icon.py` 生成深炭圆角底 + 暖琥珀折框多尺寸 `assets/guangshu.ico` 与 `shell/src/icon_64.rgba`，嵌入 Windows 可执行文件 `.rsrc`、窗体标题栏/任务栏、Inno 安装包与网页 favicon。
 
-### 同分支后续未发布增量（`feat/webview2-shell` 本地已提交，未打包/未合 `main`/未发 Release）
+### 改进与修复
 
-- **在线灯具网关 P0 接线（`lampgate`）**：新增 `standalone/app_lampgate.py`、`POST /api/lampgate/search`、`POST /api/lampgate/fetch`，扩展 `POST /api/lamps/verify` 支持按 `item_id` 校验内容寻址缓存；第 2 步灯具面板新增 `#lamp-source`（`本地灯库` / `在线 ieslibrary`）与行内「取件」按钮（对应平台仓 `optiflow.lampgate`：本地 + `ieslibrary.com` TYPO3 `cHash` 两跳取件 + 域名白名单 + 预算限制 + Exa P1 预留）。
-- **离线后端模块化与基线修复**：将 `standalone/app.py`（原 4,739 行）按领域拆分为 10 个 ≤ 800 行的模块并保住 `__main__` 单例与 monkeypatch 兼容；修复 `core.extract_report` 被 `fitz` `FutureWarning` 遮盖真实 JSON 错误码的缺陷，隔离 `test_overlay_viewport.py` 与 `test_report_fallback.py` 测试污染，使裸环境全量测试由 `4 failed` 清零至 `250 passed, 42 skipped`。
+- **离线后端模块化与洁净运行修复**：将 4,739 行 `standalone/app.py` 拆分为 10 个 `≤ 800` 行的领域子模块并保留 `__main__` 单例与 monkeypatch 兼容；修复洁净 `LOCALAPPDATA` 下 `_run_artifact_file(run_id, "ir.json")` 未回查 manifest 登记路径导致的 `missing_ir` 缺陷；修复 `core.extract_report` 被 `fitz` `FutureWarning` 遮盖 JSON 错误码的问题；修复 `kind=point` 筛选漏掉 `panel`/`downlight` 导致返回 0 件的问题；消除 `test_overlay_viewport.py` 与 `test_report_fallback.py` 测试污染。
+- **门禁基线（2026-12-14）**：`build_ui.py --check` 返回 `ok`，裸环境全量 `pytest` 实测 `252 passed, 42 skipped, 0 failed`（含三档视口 Edge headless 布局零增高验证）。
+
+### 已知限制
+
+- 离线等照度与 DALI 调光属于「仅直接照度预估轨（`calibration_status = uncalibrated_relative_ranking_only`）」，用于方案相对排序与调光趋势评估，不替代 DIALux 实测；
+- 真机 UIA 自动化仅支持 Windows，UGR / Ra / CCT 尚无稳定 UIA 控件回读通道；
+- 带 `GUANGSHU_OPTIFLOW` + `GUANGSHU_REPO` 环境变量运行时另有 6 条既有历史测试漂移（`test_calc_surface_excludes.py` ×1、`test_summary_shell.py` ×2、`test_cancel_chain.py` ×3），待单独校准。
 
 ## v0.11.1 — 2026-12-14
 
