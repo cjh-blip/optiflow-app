@@ -79,6 +79,7 @@ _prescan_env()
 _trace("module_enter", _BOOT_T0)          # 能记到的最早时刻：Python 解释器已起来、本模块开始执行
 import core  # noqa: E402
 _trace("core_imported")
+import app_lampgate  # noqa: E402  在线灯具网关（lampgate）薄接线：search / fetch / verify
 from version import VERSION as APP_VERSION  # noqa: E402  单一版本来源（standalone/version.py）
 
 BASE = core.BASE          # 工作根与产物目录：可写性判定统一在 core，两种壳共用一份
@@ -3996,6 +3997,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({**r, "ok": True, "run_id": run_id,
                                    "manifest_stage": snap["stage"]})
 
+            if self.path == "/api/lampgate/search":         # 在线灯具网关：检索（本地 / ieslibrary / exa）
+                return self._json(app_lampgate.search(b))
+
+            if self.path == "/api/lampgate/fetch":          # 在线灯具网关：按需取件（缓存 + 白名单 + 预算）
+                return self._json(app_lampgate.fetch(b))
+
             if self.path == "/api/lamps":                    # 灯库清单（POST：筛选参数走 body）
                 return self._json(_lamp_catalog(b))
 
@@ -4003,8 +4010,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(_lamp_mapping(b))
 
             if self.path == "/api/lamps/verify":             # 身份闸：核对记录里那份 IES 还在不在、是不是同一份
-                return self._json(_verify_ies_fingerprint(
-                    b.get("ies_path") or b.get("ies") or "", b.get("ies_sha256") or ""))
+                return self._json(app_lampgate.verify(b, _verify_ies_fingerprint))
 
             if self.path == "/api/lamps/select":             # 多选 → 候选清单（不是选灯快照）
                 return self._json(_lamp_candidates(b))
