@@ -3,6 +3,19 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.3.0 — 2026-12-14
+
+**物理归因诊断器**：落地 M3a 确定性物理归因诊断器（6 类故障码与量化证据）及 `/api/meta/diagnose`（100% 离线确定性可跑，所有既有 `v1.2.0` 接口与旧产物完全兼容）。
+
+### 新增
+
+- **物理归因端点（`standalone/app_meta.py`、`standalone/app_routes_ext.py`）**：
+  - `POST /api/meta/diagnose`：调用 `optiflow.physics_diagnoser.diagnose_lighting_physics`，输出 6 类确定性故障码（欠照、过照超 LPD、S/Hm 距高比过大、C0 朝向错向、高仰角眩光、实测漂移）及量化物理证据链，落盘 `diagnosis_report.json`。
+
+### 已知问题与诚实边界
+
+- 进程内诊断全量采用 `predicted_` 预估口径，最终规范达标仍以 DIALux 实测为准。
+
 ## v1.2.0 — 2026-12-14
 
 **元策略调度与算力分层**：落地 M2 元策略调度器（4 套场景策略画像 + Tier 0/1/2 算力分层路由）与 `/api/meta/strategy`（100% 离线确定性可跑，所有既有 `v1.1.0` 接口与旧产物完全兼容）。

@@ -186,4 +186,12 @@ def dispatch_post(handler, b: dict) -> bool:
             handler._json(_ap._fail("meta_strategy_failed", f"元策略调度失败：{exc}"[-300:]), 500)
         return True
 
+    if path == "/api/meta/diagnose":
+        try:
+            code, payload = app_meta.meta_diagnose_post(b)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("meta_diagnose_failed", f"物理归因诊断失败：{exc}"[-300:]), 500)
+        return True
+
     return False

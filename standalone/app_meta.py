@@ -302,3 +302,49 @@ def meta_strategy_post(b: dict) -> Tuple[int, dict]:
         },
     )
     return 200, {**res, "artifact_path": str(dest)}
+
+
+def meta_diagnose_post(b: dict) -> Tuple[int, dict]:
+    """POST /api/meta/diagnose — M3a 6 类确定性物理归因诊断。"""
+    _ensure_plat()
+    from optiflow.physics_diagnoser import diagnose_lighting_physics
+
+    run_id, ir_path, _, err = _resolve_ir_obj(b, kind="meta_diagnose")
+    if err is not None or run_id is None or ir_path is None:
+        return 400, (err or _ap._fail("missing_ir", "缺少 ir 路径"))
+
+    lp_val = b.get("lamp_plan") or b.get("lamp_plan_path")
+    if lp_val is None:
+        cand_lp = _ap._run_artifact_file(run_id, "lamp_plan.json")
+        if cand_lp.is_file():
+            lp_val = cand_lp
+
+    workplane_m = float(b.get("workplane_m") or 0.75)
+    scene = _ap.core._load_ir_photometry_scene(ir_path, lp_val, workplane_m=workplane_m)
+    measured = b.get("measured") if isinstance(b.get("measured"), dict) else _read_json(_ap._run_artifact_file(run_id, "report.json"))
+    res = diagnose_lighting_physics(
+        scene["room_polygon"],
+        scene["fixtures"],
+        area_m2=scene["area_m2"] or None,
+        target_lx=float(b.get("target_lx") or 300.0),
+        target_u0=float(b.get("target_u0") or 0.60),
+        lpd_limit=float(b.get("lpd_limit") or 8.0),
+        maintenance_factor=float(b.get("maintenance_factor") or 0.80),
+        spacing=float(b.get("spacing") or 0.55),
+        margin=float(b.get("margin") or 0.50),
+        measured=measured,
+        occlusion=bool(b.get("occlusion", True)),
+    )
+    res["run_id"] = run_id
+    dest = _write_artifact(run_id, "diagnosis_report.json", res)
+    _ap._note_action(
+        run_id,
+        artifacts=[{"key": "diagnosis_report", "path": str(dest), "source": "estimated", "step": "meta_diagnose"}],
+        details={"fault_codes": res["fault_codes"], "compliant_predicted": res["compliant_predicted"]},
+        receipt={
+            "action": "meta_diagnose",
+            "ok": True,
+            "detail": f"故障码 {res['fault_codes'] or ['none']} · 预估 Ē={res['metrics']['predicted_avg_lx']} lx",
+        },
+    )
+    return 200, {**res, "artifact_path": str(dest)}
