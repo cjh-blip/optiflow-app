@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import time
 import urllib.parse
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Tuple
@@ -481,3 +482,128 @@ def meta_lessons_delete(query: Dict[str, str], b: Optional[dict] = None) -> Tupl
         return 200, delete_lesson(_ap.BASE, lid)
     except KeyError as exc:
         return 404, _ap._fail("not_found", str(exc))
+
+
+def _has_dialux_measured(run_id: str) -> Tuple[bool, Optional[dict]]:
+    rep = _read_json(_ap._run_artifact_file(run_id, "report.json"))
+    if isinstance(rep, dict):
+        vals = rep.get("values") if isinstance(rep.get("values"), dict) else rep
+        if vals.get("avg_lx") is not None or (vals.get("surfaces") or []):
+            return True, rep
+    try:
+        man = _ap._workflow().status(run_id)
+        for a in (man.get("artifacts") or []):
+            if isinstance(a, dict) and a.get("source") == "dialux_report":
+                return True, rep
+        if ((man.get("details") or {}).get("real_results") or {}).get("values"):
+            return True, rep
+    except Exception:  # noqa: BLE001
+        pass
+    return False, rep
+
+
+def meta_gates_get(query: Dict[str, str]) -> Tuple[int, dict]:
+    """GET /api/meta/gates?run_id=... — 读取或初始化三道决策门状态（兼容旧 run_id）。"""
+    rid = str(query.get("run_id") or "").strip()
+    if not rid:
+        return 400, _ap._fail("missing_run_id", "缺少 run_id 参数")
+    gates_p = _ap._run_artifact_file(rid, "decision_gates.json")
+    data = _read_json(gates_p) or {"schema_version": "1.0", "run_id": rid, "gates": {}}
+    has_meas, _ = _has_dialux_measured(rid)
+    return 200, {
+        "ok": True,
+        "run_id": rid,
+        "has_dialux_measured": has_meas,
+        **data,
+    }
+
+
+def meta_gate_decide_post(b: dict) -> Tuple[int, dict]:
+    """POST /api/meta/gate_decide — 记录 Gate 1/2/3 人类决策，落盘 decision_gates.json。"""
+    _ensure_plat()
+    rid = str(b.get("run_id") or "").strip()
+    if not rid:
+        return 400, _ap._fail("missing_run_id", "缺少 run_id 参数")
+
+    gate = str(b.get("gate") or "").strip().lower()
+    if gate not in ("gate1", "gate2", "gate3"):
+        return 400, _ap._fail("bad_gate", f"未知决策门 {gate!r}，只认 gate1 / gate2 / gate3")
+
+    decision = str(b.get("decision") or "confirmed").strip()
+    has_meas, _ = _has_dialux_measured(rid)
+    compliance_verified = False
+
+    if gate == "gate3":
+        if decision in ("compliance_verified", "approved", "sign_off", "pass"):
+            if not has_meas:
+                return 400, {
+                    **_ap._fail(
+                        "missing_dialux_measured",
+                        "Gate 3 终审拦截：缺少 DIALux 实测报告 PDF/读数，禁止签发「规范已复核通过」；仅允许按 draft_unverified_only 存档。",
+                    ),
+                    "run_id": rid,
+                    "gate": "gate3",
+                    "compliance_verified": False,
+                    "has_dialux_measured": False,
+                }
+            compliance_verified = True
+        elif decision == "draft_unverified_only":
+            compliance_verified = False
+        else:
+            compliance_verified = bool(has_meas and b.get("compliance_verified", False))
+
+    gates_p = _ap._run_artifact_file(rid, "decision_gates.json")
+    doc = _read_json(gates_p) or {"schema_version": "1.0", "run_id": rid, "gates": {}}
+    gates = dict(doc.get("gates") or {})
+    entry: Dict[str, Any] = {
+        "gate": gate,
+        "decision": decision,
+        "decided_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "note": str(b.get("note") or "").strip(),
+        "payload": b.get("payload") if isinstance(b.get("payload"), dict) else {},
+    }
+    if gate == "gate3":
+        entry["compliance_verified"] = compliance_verified
+        entry["has_dialux_measured"] = has_meas
+    gates[gate] = entry
+    doc["gates"] = gates
+    doc["run_id"] = rid
+    doc["updated_at"] = entry["decided_at"]
+
+    dest = _write_artifact(rid, "decision_gates.json", doc)
+
+    recorded_lesson = None
+    rec_raw = b.get("record_lesson")
+    if isinstance(rec_raw, dict) and str(rec_raw.get("title") or "").strip() and str(rec_raw.get("content") or "").strip():
+        from optiflow.lessons_memory import add_lesson
+
+        recorded_lesson = add_lesson(
+            _ap.BASE,
+            category=str(rec_raw.get("category") or "user_preference"),
+            title=str(rec_raw["title"]),
+            content=str(rec_raw["content"]),
+            tags=rec_raw.get("tags") if isinstance(rec_raw.get("tags"), dict) else None,
+            source_run_id=rid,
+        )
+
+    _ap._note_action(
+        rid,
+        artifacts=[{"key": "decision_gates", "path": str(dest), "source": "other", "step": gate}],
+        details={f"{gate}_decision": decision, "compliance_verified": compliance_verified if gate == "gate3" else None},
+        receipt={
+            "action": f"meta_{gate}",
+            "ok": True,
+            "detail": f"{gate} 决策：{decision}" + ("（未实测仅存档）" if gate == "gate3" and not compliance_verified else ""),
+        },
+    )
+    return 200, {
+        "ok": True,
+        "run_id": rid,
+        "gate": gate,
+        "decision": decision,
+        "compliance_verified": compliance_verified,
+        "has_dialux_measured": has_meas,
+        "artifact_path": str(dest),
+        "gates": gates,
+        **({"recorded_lesson": recorded_lesson} if recorded_lesson else {}),
+    }

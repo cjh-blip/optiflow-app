@@ -3031,3 +3031,177 @@ if ($('ai-cfg-test')) $('ai-cfg-test').onclick = async () => {
   if ($('ai-cfg-status')) $('ai-cfg-status').textContent = r.ok ? `连通成功（发现 ${r.models_count} 个模型）` : `连通失败：${r.error || '不可达'}`;
 };
 refreshAiConfigUi();
+
+// ── v1.6.0 元认知三大黄金决策门与跨项目经验账本 ──────────────────────────────
+function switchMetaTab(pane) {
+  document.querySelectorAll('#meta-drawer .drawer-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.pane === pane));
+  ['g1', 'g2', 'g3', 'mem'].forEach((p) => {
+    const el = $('meta-pane-' + p);
+    if (el) el.hidden = p !== pane;
+  });
+}
+function openMetaDrawer(pane = 'g1') {
+  const d = $('meta-drawer');
+  if (!d) return;
+  if ($('ai-drawer')) $('ai-drawer').hidden = true;
+  d.hidden = false;
+  switchMetaTab(pane);
+  if (pane === 'mem') loadMetaLessons();
+}
+document.querySelectorAll('#meta-drawer .drawer-tabs button').forEach((b) => {
+  b.addEventListener('click', () => {
+    switchMetaTab(b.dataset.pane);
+    if (b.dataset.pane === 'mem') loadMetaLessons();
+  });
+});
+
+async function loadMetaAssumptions() {
+  const box = $('meta-g1-assumptions');
+  if (!box) return;
+  if (!LAST_RUN) { box.innerHTML = '<p class="hint">请先在第 1 步解析图纸生成运行 ID。</p>'; return; }
+  const r = await (await fetch(`/api/meta/assumptions?run_id=${encodeURIComponent(LAST_RUN)}&refresh=1`)).json();
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const rows = (r.items || []).map((it) => {
+    const cls = it.status === 'known_from_source' ? 'ok' : (it.status === 'must_ask' ? 'warn' : 'info');
+    return `<div class="gb-hit">
+      <div class="gb-head"><b>${esc(it.label)}</b><span class="meta-pill ${cls}">${esc(it.status)}</span></div>
+      <div class="hint">${esc(it.rationale)}（<code>${esc(JSON.stringify(it.value))}</code>）</div>
+    </div>`;
+  }).join('');
+  box.innerHTML = `<div class="hint">可自动优化=${r.can_proceed_auto_optimize ? '放行' : '拦截（含 must_ask）'} · ${esc(r.calibration_status)}</div>${rows}`;
+}
+
+async function runMetaStrategy() {
+  const box = $('meta-g1-strategy-out');
+  if (!box) return;
+  if (!LAST_RUN && !LAST_IR) { box.innerHTML = '<p class="hint">请先解析图纸。</p>'; return; }
+  const sid = $('meta-strategy-id')?.value || 'general_office';
+  const r = await post('/meta/strategy', {
+    ...(LAST_RUN ? { run_id: LAST_RUN } : {}),
+    ...(LAST_IR ? { ir_path: LAST_IR } : {}),
+    strategy_id: sid,
+    target_lx: Number($('target')?.value || 300),
+  });
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const rows = (r.tier1_pareto || []).map((c) => `<tr>
+    <td>${esc(c.label)}${c.id === r.recommended_candidate_id ? ' ★' : ''}</td>
+    <td>${rnum(c.predicted_avg_lx, 1)}</td><td>${rnum(c.predicted_u0, 3)}</td><td>${rnum(c.predicted_lpd_w_m2, 2)}</td><td>${rnum(c.strategy_score, 1)}</td>
+  </tr>`).join('');
+  box.innerHTML = `<div class="hint">策略：${esc(r.profile?.name)} · Tier0 ${r.timings_ms?.tier0_ms} ms / Tier1 ${r.timings_ms?.tier1_ms} ms</div>
+    <table class="ai-diff-tbl"><thead><tr><th>方案</th><th>预估Ē</th><th>U₀</th><th>LPD</th><th>得分</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+async function runMetaDiagnose() {
+  const box = $('meta-g2-out');
+  if (!box) return;
+  if (!LAST_RUN && !LAST_IR) { box.innerHTML = '<p class="hint">请先解析图纸。</p>'; return; }
+  const r = await post('/meta/diagnose', {
+    ...(LAST_RUN ? { run_id: LAST_RUN } : {}),
+    ...(LAST_IR ? { ir_path: LAST_IR } : {}),
+    target_lx: Number($('target')?.value || 300),
+  });
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const fHtml = (r.findings || []).map((f) => `<div class="gb-hit"><b>${esc(f.fault_code)}</b><div class="hint">${esc(f.summary)}</div></div>`).join('')
+    || '<p class="hint">未发现物理故障（predicted 达标）。</p>';
+  box.innerHTML = `<div class="hint">故障数：${r.fault_count} · 预估 Ē=${rnum(r.metrics?.predicted_avg_lx, 1)} lx / U₀=${rnum(r.metrics?.predicted_u0, 3)}</div>${fHtml}`;
+}
+
+async function runMetaSelfCorrect() {
+  const box = $('meta-g2-out');
+  if (!box) return;
+  if (!LAST_RUN && !LAST_IR) { box.innerHTML = '<p class="hint">请先解析图纸。</p>'; return; }
+  const r = await post('/meta/self_correct', {
+    ...(LAST_RUN ? { run_id: LAST_RUN } : {}),
+    ...(LAST_IR ? { ir_path: LAST_IR } : {}),
+    strategy_id: $('meta-strategy-id')?.value || 'general_office',
+    target_lx: Number($('target')?.value || 300),
+  });
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const tr = (r.trace || []).map((t) => `<li>第${t.round}轮 ${esc(t.action_taken)}（改善 ${rnum(t.improvement_pct, 1)}%）</li>`).join('');
+  const l2 = (r.l2_proposals || []).map((p) => `<div class="gb-hit"><b>${esc(p.title)}</b><div class="hint">${esc(p.rationale)}</div></div>`).join('');
+  box.innerHTML = `<div class="hint">状态：${esc(r.status)} · 轮次 ${r.rounds_executed}/${r.max_rounds} · 须确认=${r.requires_confirmation}</div>
+    <ul style="margin:4px 0;padding-left:18px">${tr}</ul>${l2}`;
+}
+
+async function runMetaWhatIf() {
+  const box = $('meta-g3-out');
+  if (!box) return;
+  if (!LAST_RUN && !LAST_IR) { box.innerHTML = '<p class="hint">请先解析图纸。</p>'; return; }
+  const r = await post('/meta/what_if', {
+    ...(LAST_RUN ? { run_id: LAST_RUN } : {}),
+    ...(LAST_IR ? { ir_path: LAST_IR } : {}),
+    target_lx: Number($('target')?.value || 300),
+  });
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const rows = [];
+  (r.dimensions || []).forEach((d) => (d.cases || []).forEach((c) => {
+    rows.push(`<tr><td>${esc(d.name)}</td><td>${esc(c.scenario || 'DALI 节能')}</td><td>${esc(String(c.predicted_avg_lx ?? c.predicted_dimmed_avg_lx ?? '—'))} lx</td></tr>`);
+  }));
+  box.innerHTML = `<div class="hint">4维扫描完成（${r.elapsed_ms} ms · ${esc(r.calibration_status)}）</div>
+    <table class="ai-diff-tbl"><thead><tr><th>维度</th><th>情景</th><th>预估Ē</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+}
+
+async function loadMetaExplain() {
+  const box = $('meta-g3-out');
+  if (!box || !LAST_RUN) return;
+  const r = await (await fetch(`/api/meta/explain?run_id=${encodeURIComponent(LAST_RUN)}`)).json();
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  box.innerHTML = `<div class="gb-hit"><b>可解释设计说明（${esc(r.mode)}）</b><p class="gb-quote">${esc(r.text)}</p></div>`;
+}
+
+async function decideMetaGate(gate, decision) {
+  if (!LAST_RUN) return hint($('act-hint'), '先解析图纸生成 run_id', 'warn');
+  const r = await post('/meta/gate_decide', { run_id: LAST_RUN, gate, decision });
+  if (!r || !r.ok) return hint($('act-hint'), `${gate} 拦截：${why(r)}`, 'warn');
+  hint($('act-hint'), `${gate} 已记录决策：${decision}`, 'ok');
+}
+
+async function loadMetaLessons() {
+  const box = $('meta-mem-list');
+  if (!box) return;
+  const r = await (await fetch('/api/meta/lessons')).json();
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  box.innerHTML = (r.entries || []).map((e) => `<div class="gb-hit">
+    <div class="gb-head"><b>${e.pinned ? '📌 ' : ''}${esc(e.title)}</b><span class="meta-pill info">${esc(e.category)}</span></div>
+    <p class="gb-quote">${esc(e.content)}</p>
+    <div class="wb-acts">
+      <span class="hint">${esc(e.source_badge || '')}</span>
+      <button class="btn sm mem-pin" data-lid="${esc(e.id)}" type="button">置顶</button>
+      <button class="btn sm mem-del" data-lid="${esc(e.id)}" type="button">删除</button>
+    </div>
+  </div>`).join('') || '<p class="hint">暂无跨项目经验条目。</p>';
+  box.querySelectorAll('.mem-pin').forEach((b) => { b.onclick = async () => { await post('/meta/lessons', { action: 'pin', id: b.dataset.lid }); loadMetaLessons(); }; });
+  box.querySelectorAll('.mem-del').forEach((b) => { b.onclick = async () => { await post('/meta/lessons', { action: 'delete', id: b.dataset.lid }); loadMetaLessons(); }; });
+}
+
+if ($('btn-meta-open')) $('btn-meta-open').onclick = () => {
+  const d = $('meta-drawer');
+  if (!d) return;
+  if (d.hidden) openMetaDrawer('g1'); else d.hidden = true;
+};
+if ($('meta-close')) $('meta-close').onclick = () => { if ($('meta-drawer')) $('meta-drawer').hidden = true; };
+if ($('meta-open-g1')) $('meta-open-g1').onclick = () => openMetaDrawer('g1');
+if ($('meta-open-g2')) $('meta-open-g2').onclick = () => openMetaDrawer('g2');
+if ($('meta-open-g3')) $('meta-open-g3').onclick = () => openMetaDrawer('g3');
+if ($('meta-g1-load')) $('meta-g1-load').onclick = () => loadMetaAssumptions();
+if ($('meta-g1-strategy')) $('meta-g1-strategy').onclick = () => runMetaStrategy();
+if ($('meta-g1-confirm')) $('meta-g1-confirm').onclick = () => decideMetaGate('gate1', 'confirmed');
+if ($('meta-g2-diagnose')) $('meta-g2-diagnose').onclick = () => runMetaDiagnose();
+if ($('meta-g2-correct')) $('meta-g2-correct').onclick = () => runMetaSelfCorrect();
+if ($('meta-g2-confirm')) $('meta-g2-confirm').onclick = () => decideMetaGate('gate2', 'confirmed');
+if ($('meta-g3-whatif')) $('meta-g3-whatif').onclick = () => runMetaWhatIf();
+if ($('meta-g3-explain')) $('meta-g3-explain').onclick = () => loadMetaExplain();
+if ($('meta-g3-draft')) $('meta-g3-draft').onclick = () => decideMetaGate('gate3', 'draft_unverified_only');
+if ($('meta-g3-verify')) $('meta-g3-verify').onclick = () => decideMetaGate('gate3', 'compliance_verified');
+if ($('meta-mem-add')) $('meta-mem-add').onclick = async () => {
+  await post('/meta/lessons', {
+    action: 'add',
+    category: $('meta-mem-cat')?.value || 'user_preference',
+    title: ($('meta-mem-title')?.value || '').trim(),
+    content: ($('meta-mem-content')?.value || '').trim(),
+    run_id: LAST_RUN || '',
+  });
+  if ($('meta-mem-title')) $('meta-mem-title').value = '';
+  if ($('meta-mem-content')) $('meta-mem-content').value = '';
+  loadMetaLessons();
+};

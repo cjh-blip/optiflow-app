@@ -35,6 +35,14 @@ def dispatch_get(handler) -> bool:
             handler._json(_ap._fail("meta_lessons_failed", f"读取经验账本失败：{exc}"[-300:]), 500)
         return True
 
+    if path == "/api/meta/gates":
+        try:
+            code, payload = app_meta.meta_gates_get(query)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("meta_gates_failed", f"读取决策门状态失败：{exc}"[-300:]), 500)
+        return True
+
     if path == "/api/ai/config":
         try:
             code, payload = _ap._ai_config_get()
@@ -216,6 +224,14 @@ def dispatch_post(handler, b: dict) -> bool:
             handler._json(payload, code)
         except Exception as exc:  # noqa: BLE001
             handler._json(_ap._fail("meta_lessons_failed", f"更新经验账本失败：{exc}"[-300:]), 500)
+        return True
+
+    if path == "/api/meta/gate_decide":
+        try:
+            code, payload = app_meta.meta_gate_decide_post(b)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("meta_gate_decide_failed", f"决策门记录失败：{exc}"[-300:]), 500)
         return True
 
     return False

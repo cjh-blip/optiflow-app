@@ -3,6 +3,18 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.6.0 — 2026-12-14
+
+**三大黄金决策门 UI 与四道关**：在 `standalone/ui_src/` 接入 Gate 1/2/3 元认知协同抽屉（`#meta-drawer`）与 `/api/meta/{gates,gate_decide}`，完整守住首屏三档视口基线、暗色 `--ink` 对比度与旧 `run_id` 向下兼容。
+
+### 新增
+
+- **决策门端点与终审硬门禁（`standalone/app_meta.py`、`standalone/app_routes_ext.py`）**：
+  - `GET /api/meta/gates` & `POST /api/meta/gate_decide`：持久化 `runs/<run_id>/artifacts/decision_gates.json` 并支持向 `lessons_ledger.json` 沉淀经验；Gate 3 缺失 DIALux 实测时硬拒绝签发 `compliance_verified`（`missing_dialux_measured`），仅允许 `draft_unverified_only`。
+- **三门协同前端（`standalone/ui_src/` → `standalone/ui.html`）**：
+  - 状态栏新增 `#btn-meta-open` 入口与默认收起的右侧抽屉 `#meta-drawer`（Gate 1 定调 / Gate 2 诊断与自纠偏 / Gate 3 What-If 与终审 / 经验账本 4 页签），并在各步 `▾` 菜单内提供直达快捷项。
+  - 经 Edge headless 实测 `1280×720` / `1366×768` / `1280×880` 亮/暗双主题零横向溢出、零底栏遮挡，且 `test_three_viewport_layout_baseline` 保持 `±1 px` 全绿。
+
 ## v1.5.0 — 2026-12-14
 
 **跨项目经验账本**：落地 M5 轻量跨项目经验账本（`BASE/memory/lessons_ledger.json`）与 `/api/meta/lessons` 增删改查接口（仅作软提示，绝不入代码仓或打包产物，所有既有 `v1.4.0` 接口与旧产物完全兼容）。

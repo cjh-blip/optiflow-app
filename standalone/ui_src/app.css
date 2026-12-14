@@ -542,3 +542,8 @@ html[data-theme="dark"]{
 .gb-hit{border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg-soft);display:flex;flex-direction:column;gap:4px}
 .gb-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px}
 .gb-quote{margin:0;font-size:11.5px;color:var(--fg);line-height:1.45}
+.meta-drawer{width:min(460px,92vw)}
+.meta-pill{display:inline-block;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:600;background:var(--bg-soft);border:1px solid var(--line-strong)}
+.meta-pill.ok{color:var(--ok);border-color:var(--ok)}
+.meta-pill.warn{color:var(--warn);border-color:var(--warn);background:var(--tint)}
+.meta-pill.info{color:var(--accent-deep);border-color:var(--accent)}

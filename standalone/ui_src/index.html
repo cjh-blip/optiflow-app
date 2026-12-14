@@ -68,6 +68,7 @@
               <hr class="split-sep">
               <button id="demo" class="split-item" type="button" role="menuitem">仅填入示例路径</button>
               <button id="clear-inputs" class="split-item" type="button" role="menuitem">清空全部输入</button>
+              <button id="meta-open-g1" class="split-item" type="button" role="menuitem">Gate 1 · 假设审计与策略定调</button>
             </div>
           </div>
         </div>
@@ -117,6 +118,7 @@
               <button id="btn-ies" class="split-item" type="button" role="menuitem">导入单型号 .ies</button>
               <hr class="split-sep">
               <button id="btn-place" class="split-item" type="button" role="menuitem">旧方式：按坐标落灯<small class="split-sub">仅无落灯方案时使用</small></button>
+              <button id="meta-open-g2" class="split-item" type="button" role="menuitem">Gate 2 · 物理诊断与自纠偏</button>
             </div>
           </div>
           <button id="lamp-map" class="btn" type="button" title="把所选型号配到图纸的每一组灯位">生成落灯方案</button>
@@ -146,6 +148,7 @@
               <button id="toggle-handoff" class="split-item" type="button" role="menuitem">双模交接包（导出 / 回传）</button>
               <button id="toggle-crit" class="split-item" type="button" role="menuitem">编辑国标判据</button>
               <button id="toggle-entry" class="split-item" type="button" role="menuitem">从指定步骤续跑</button>
+              <button id="meta-open-g3" class="split-item" type="button" role="menuitem">Gate 3 · What-If 与终审签发</button>
             </div>
           </div>
           <button id="deliver" class="btn" type="button">打包交付</button>
@@ -301,6 +304,7 @@
   <span>工程：<b id="sb-project">未选图纸</b></span>
   <span><i class="dot" id="sb-dialux-dot"></i><span id="sb-dialux">DIALux 未检测</span></span>
   <span class="spacer"></span>
+  <button class="themebtn" id="btn-meta-open" type="button" title="打开元认知三大黄金决策门与经验账本">决策门 · 元认知</button>
   <button class="themebtn" id="btn-ai-open" type="button" title="打开 AI 助手：受控改参 / 用途识别 / 国标检索 / 模型设置">AI 助手 · 离线</button>
   <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 解析并核对</span>
   <button class="themebtn" id="theme-toggle" type="button" title="切换深色 / 浅色">☾</button>
@@ -402,6 +406,74 @@
         <button class="btn sm" id="ai-cfg-test" type="button">测试连通</button>
       </div>
       <p class="hint" id="ai-cfg-status">当前：离线确定性模式</p>
+    </div>
+  </div>
+</aside>
+
+<aside class="drawer drawer-right meta-drawer" id="meta-drawer" aria-label="元认知三大黄金决策门" hidden>
+  <div class="drawer-head">
+    <b>元认知决策门（离线确定性 · 实测分轨）</b>
+    <button class="btn sm" id="meta-close" type="button">关闭</button>
+  </div>
+  <div class="drawer-tabs">
+    <button class="btn sm on" id="meta-tab-g1" type="button" data-pane="g1">Gate 1 · 定调</button>
+    <button class="btn sm" id="meta-tab-g2" type="button" data-pane="g2">Gate 2 · 诊断</button>
+    <button class="btn sm" id="meta-tab-g3" type="button" data-pane="g3">Gate 3 · 终审</button>
+    <button class="btn sm" id="meta-tab-mem" type="button" data-pane="mem">经验账本</button>
+  </div>
+  <div class="drawer-body">
+    <div id="meta-pane-g1">
+      <div class="wb-acts">
+        <button class="btn sm" id="meta-g1-load" type="button">审计输入假设</button>
+        <select id="meta-strategy-id" class="path" style="max-width:160px" title="选择场景策略画像">
+          <option value="general_office">常规办公均衡</option>
+          <option value="precision_functional">精密功能（高U₀）</option>
+          <option value="accent_commercial">商业重点氛围</option>
+          <option value="energy_strict">极限节能（LPD）</option>
+        </select>
+        <button class="btn sm" id="meta-g1-strategy" type="button">策略路由</button>
+      </div>
+      <div id="meta-g1-assumptions" class="ai-box"></div>
+      <div id="meta-g1-strategy-out" class="ai-box"></div>
+      <div class="wb-acts" style="margin-top:6px">
+        <button class="btn sm primary" id="meta-g1-confirm" type="button">确认 Gate 1 方案定调</button>
+      </div>
+    </div>
+    <div id="meta-pane-g2" hidden>
+      <div class="wb-acts">
+        <button class="btn sm" id="meta-g2-diagnose" type="button">物理归因诊断 (6类)</button>
+        <button class="btn sm" id="meta-g2-correct" type="button">有界自纠偏 (≤3轮)</button>
+      </div>
+      <div id="meta-g2-out" class="ai-box"></div>
+      <div class="wb-acts" style="margin-top:6px">
+        <button class="btn sm primary" id="meta-g2-confirm" type="button">确认 Gate 2 方案拍板</button>
+      </div>
+    </div>
+    <div id="meta-pane-g3" hidden>
+      <div class="wb-acts">
+        <button class="btn sm" id="meta-g3-whatif" type="button">What-If 4维扫描</button>
+        <button class="btn sm" id="meta-g3-explain" type="button">防篡改设计说明</button>
+      </div>
+      <div id="meta-g3-out" class="ai-box"></div>
+      <div class="wb-acts" style="margin-top:6px">
+        <button class="btn sm" id="meta-g3-draft" type="button">仅未实测存档</button>
+        <button class="btn sm primary" id="meta-g3-verify" type="button">终审签发（需 DIALux 实测）</button>
+      </div>
+    </div>
+    <div id="meta-pane-mem" hidden>
+      <div class="row">
+        <select id="meta-mem-cat" class="path" style="max-width:130px">
+          <option value="user_preference">设计师偏好</option>
+          <option value="lamp_performance_note">灯具实测备注</option>
+          <option value="rejection_feedback">否决反馈</option>
+        </select>
+        <input id="meta-mem-title" class="path" placeholder="经验标题…">
+      </div>
+      <div class="row">
+        <input id="meta-mem-content" class="path" placeholder="经验正文（仅作软提示，不硬过滤）…">
+        <button class="btn sm primary" id="meta-mem-add" type="button">记录</button>
+      </div>
+      <div id="meta-mem-list" class="ai-box"></div>
     </div>
   </div>
 </aside>
