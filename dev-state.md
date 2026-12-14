@@ -11,9 +11,9 @@
 
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
-| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `9477020`（2026-12-13） |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `1181ff3`（2026-12-14，**未合 main**；`origin/main` 停在 `70fd514`，分叉 `0 / 49`） |
-| DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `13cfabb`（2026-12-14） |
+| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `44dc95e`（`v0.11.0` 已合 `main` 并发 Release，打包代码 `9477020`） |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `74f0f23`（`v0.11.0` 已合 `main` 并发 Release，打包代码 `1181ff3`） |
+| DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` / `main` | `fb3686f`（`v0.11.0` 已合 `main` 并发 Release，打包代码 `13cfabb`） |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
 另有 `D:\dev\OptiFlow-p0-progress`：**同一个 optiflow 远端的第二条克隆**，分支 `feat/p0-progress-visible`、`872f1dc`（11-03，已旧），入口叫 `P0工作区_OptiFlow-p0-progress`。别和平台仓改混。
@@ -65,6 +65,14 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
 - ~~`standalone/ui.html` 五步导航~~ **已由六步轨道覆盖**（2026-11-30 起；2026-12-10 复核）：轨道只读 `manifest_stage`、不承担跳转。界面源现为 `standalone/ui_src/`，`ui.html` 是构建产物（`tools/build_ui.py` 拼回）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-14（`v0.11.0` 三仓正式发布完成 + 下一迭代登记 `v0.11.1` UI 精简改版）**：
+  - **【代码零漂移与 CHANGELOG 收口】** 三仓仅更新 `CHANGELOG.md`（壳 `74f0f23` / 平台 `44dc95e` / 解析器 `fb3686f`），`git diff 1181ff3..74f0f23`、`9477020..44dc95e`、`13cfabb..fb3686f` 仅含文档变更，`build_ui.py --check` 返回 `ok`。
+  - **【合入 `main` 与三仓 Release 上线（全部 `isDraft=false`）】**
+    - 壳仓 [`cjh-blip/optiflow-app@v0.11.0`](https://github.com/cjh-blip/optiflow-app/releases/tag/v0.11.0)（`74f0f23115d24b62b85a27a8b3c71af67526506c`）：远端回读资产 `guangshu-v0.11.0-win64.zip`（`76,647,884 B`, `uploaded`）与 `guangshu-v0.11.0-win64-setup.exe`（`57,596,763 B`, `uploaded`）；
+    - 平台仓 [`cjh-blip/optiflow@v0.11.0`](https://github.com/cjh-blip/optiflow/releases/tag/v0.11.0)（`44dc95e1331b6b5bf30507fad687b4dcc780378b`）；
+    - 驱动仓 [`cjh-blip/dialux-compiler@v0.11.0`](https://github.com/cjh-blip/dialux-compiler/releases/tag/v0.11.0)（`fb3686f971ba2dfe519df70d026bef5da8e7eea6`）。
+  - **【下一迭代登记：`v0.11.1` UI 精简与新手指引重构】** 用户实机审视桌面版后提出首屏按钮过多与新手指引较弱，已确认方向：先发 `v0.11.0` 留里程碑，紧接着在 `v0.11.1` 将 `standalone/ui_src/` 按「三步手风琴 + 分裂按钮 `[主动作 | ▾]` + 空态双入口 / 随步引导条」做渐进披露重构（保留既有配色/暗色 token 与 `build_ui --check` / `test_app_action_contract` / `headless-ui-probe` 门禁）。
 
 - **▶ 2026-12-14（Task 1.4：`v0.11.0` 全链打包、双路径冒烟与桌面交付准备就绪；壳 `1181ff3` 待随本记录提交，未合 main / 未 push / 未发 Release）**：
   - **【抓出并修复无选灯方案兜底缺陷（`1181ff3`）】** 陌生路径冒烟实测在无 `lamp_plan.json` 时调用 `POST /api/photometry/evaluate` 命中 `Lambertian(lumens=...)` 参数名错误（`uniformity.py` 数据类字段为 `flux`）。已修复 [standalone/core.py](file:///D:/homework/optiflow-app/standalone/core.py) 为 `Lambertian(flux=...)`，在 `tests/test_photometry_dimming_viz_wiring.py` 补齐无 `lamp_plan` 评估/调光 HTTP 回归断言，重跑门禁 `build_ui --check ok`、15 组定向单测 **68 passed**、`test_app_action_contract.py` **26 passed** 后本地提交 `1181ff3`。
