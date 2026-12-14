@@ -27,6 +27,14 @@ def dispatch_get(handler) -> bool:
             handler._json(_ap._fail("meta_explain_failed", f"可解释说明生成失败：{exc}"[-300:]), 500)
         return True
 
+    if path == "/api/meta/lessons":
+        try:
+            code, payload = app_meta.meta_lessons_get(query)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("meta_lessons_failed", f"读取经验账本失败：{exc}"[-300:]), 500)
+        return True
+
     if path == "/api/ai/config":
         try:
             code, payload = _ap._ai_config_get()
@@ -202,4 +210,26 @@ def dispatch_post(handler, b: dict) -> bool:
             handler._json(_ap._fail("meta_self_correct_failed", f"有界自纠偏失败：{exc}"[-300:]), 500)
         return True
 
+    if path == "/api/meta/lessons":
+        try:
+            code, payload = app_meta.meta_lessons_post(b)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("meta_lessons_failed", f"更新经验账本失败：{exc}"[-300:]), 500)
+        return True
+
+    return False
+
+
+def dispatch_delete(handler, b: dict | None = None) -> bool:
+    """扩展 DELETE 路由（供直接调用及 app_http 未来接线）。"""
+    path = handler.path.split("?", 1)[0]
+    query = app_meta._parse_query(handler.path)
+    if path == "/api/meta/lessons":
+        try:
+            code, payload = app_meta.meta_lessons_delete(query, b)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("meta_lessons_failed", f"删除经验条目失败：{exc}"[-300:]), 500)
+        return True
     return False

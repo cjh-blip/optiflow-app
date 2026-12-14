@@ -399,3 +399,85 @@ def meta_self_correct_post(b: dict) -> Tuple[int, dict]:
         },
     )
     return 200, {**res, "artifact_path": str(dest)}
+
+
+def meta_lessons_get(query: Dict[str, str]) -> Tuple[int, dict]:
+    """GET /api/meta/lessons — 查询 BASE/memory/lessons_ledger.json（仅作软提示）。"""
+    _ensure_plat()
+    from optiflow.lessons_memory import query_lessons
+
+    res = query_lessons(
+        _ap.BASE,
+        room_type=str(query.get("room_type") or ""),
+        lamp_model=str(query.get("lamp_model") or ""),
+        ies_sha256=str(query.get("ies_sha256") or ""),
+        ceiling_type=str(query.get("ceiling_type") or ""),
+        category=str(query.get("category") or ""),
+        include_ignored=str(query.get("include_ignored") or "").lower() in ("1", "true", "yes"),
+    )
+    return 200, res
+
+
+def meta_lessons_post(b: dict) -> Tuple[int, dict]:
+    """POST /api/meta/lessons — 增/改/置顶/忽略/删除跨项目经验条目。"""
+    _ensure_plat()
+    from optiflow.lessons_memory import add_lesson, delete_lesson, update_lesson
+
+    action = str(b.get("action") or "add").strip().lower()
+    if action in ("add", "create"):
+        try:
+            res = add_lesson(
+                _ap.BASE,
+                category=str(b.get("category") or "user_preference"),
+                title=str(b.get("title") or ""),
+                content=str(b.get("content") or ""),
+                tags=b.get("tags") if isinstance(b.get("tags"), dict) else None,
+                source_run_id=str(b.get("run_id") or b.get("source_run_id") or ""),
+                pinned=bool(b.get("pinned", False)),
+            )
+            return 200, res
+        except ValueError as exc:
+            return 400, _ap._fail("bad_lesson", str(exc))
+
+    lid = str(b.get("id") or "").strip()
+    if not lid:
+        return 400, _ap._fail("missing_lesson_id", "缺少经验条目 id")
+
+    if action == "delete":
+        try:
+            return 200, delete_lesson(_ap.BASE, lid)
+        except KeyError as exc:
+            return 404, _ap._fail("not_found", str(exc))
+
+    if action in ("update", "pin", "ignore"):
+        pinned = True if action == "pin" else b.get("pinned")
+        ignored = True if action == "ignore" else b.get("ignored")
+        try:
+            res = update_lesson(
+                _ap.BASE,
+                lid,
+                pinned=bool(pinned) if pinned is not None else None,
+                ignored=bool(ignored) if ignored is not None else None,
+                title=b.get("title"),
+                content=b.get("content"),
+                tags=b.get("tags") if isinstance(b.get("tags"), dict) else None,
+            )
+            return 200, res
+        except KeyError as exc:
+            return 404, _ap._fail("not_found", str(exc))
+
+    return 400, _ap._fail("bad_action", f"不支持的 action：{action}")
+
+
+def meta_lessons_delete(query: Dict[str, str], b: Optional[dict] = None) -> Tuple[int, dict]:
+    """DELETE /api/meta/lessons — 删除指定经验条目。"""
+    _ensure_plat()
+    from optiflow.lessons_memory import delete_lesson
+
+    lid = str(query.get("id") or (b or {}).get("id") or "").strip()
+    if not lid:
+        return 400, _ap._fail("missing_lesson_id", "缺少经验条目 id")
+    try:
+        return 200, delete_lesson(_ap.BASE, lid)
+    except KeyError as exc:
+        return 404, _ap._fail("not_found", str(exc))

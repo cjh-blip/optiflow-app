@@ -3,6 +3,16 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.5.0 — 2026-12-14
+
+**跨项目经验账本**：落地 M5 轻量跨项目经验账本（`BASE/memory/lessons_ledger.json`）与 `/api/meta/lessons` 增删改查接口（仅作软提示，绝不入代码仓或打包产物，所有既有 `v1.4.0` 接口与旧产物完全兼容）。
+
+### 新增
+
+- **经验账本端点（`standalone/app_meta.py`、`standalone/app_routes_ext.py`）**：
+  - `GET/POST /api/meta/lessons` 与 `dispatch_delete`：支持 `lamp_performance_note` / `user_preference` / `rejection_feedback` 三类经验的增删改、置顶与忽略；恒返回 `advisory_only=true, hard_filter=false`。
+  - 打包防泄漏门禁：`tests/test_v150_lessons_api_and_privacy.py` 静态断言 `build_exe.ps1` / `build_all.ps1` 不包含 `memory/`、`ai_config.json`、`runs/`。
+
 ## v1.4.0 — 2026-12-14
 
 **有界自纠偏状态机**：落地 M3b `MAX_ROUNDS=3` 有界自纠偏状态机（连续 2 轮改善 `< 2%` 或满 3 轮即触发 L2 跃迁交 Gate 2 人类拍板）及 `/api/meta/self_correct`（100% 离线确定性可跑，所有既有 `v1.3.0` 接口与旧产物完全兼容）。
