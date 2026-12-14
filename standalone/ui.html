@@ -60,7 +60,7 @@ h1{margin:0;font-size:16px;font-weight:650}
 .rail li.blocked{color:var(--warn)}
 .rail li.blocked::before{background:var(--warn)}
 .rail li .why{margin-left:1px;font-weight:400;color:var(--fg-dim);font-size:10.5px}
-.top{flex:none;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,0.95fr) minmax(0,1fr);gap:12px}
+.top{flex:none;display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:12px;align-items:start}
 .main{flex:1;min-height:0;display:grid;grid-template-columns:380px minmax(0,1fr);
       grid-template-rows:minmax(0,1fr);gap:12px}
 /* grid 子项默认 min-height:auto，会被内容撑大而不肯缩——下排正是这样把整页顶出 91 px。
@@ -266,6 +266,62 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
 .drop-box b{display:block;font-size:14px;font-weight:600;margin-bottom:5px}
 .drop-box span{font-size:12px;color:var(--fg-dim)}
 
+/* ── 步骤工作台 + 分裂按钮 + 随步引导（v0.11.1）──────────────────────── */
+.card.workflow{display:flex;flex-direction:column;gap:0}
+.stepper{display:flex;align-items:center;gap:6px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.step-tab{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font:inherit;font-size:12px;font-weight:500;
+  color:var(--fg-dim);background:var(--bg-soft);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.step-tab:hover{color:var(--fg);background:var(--hover)}
+.step-tab.active{color:var(--ink);background:var(--accent);border-color:var(--accent-deep);font-weight:600}
+.step-tab .st-no{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:4px;font-size:10.5px;
+  background:var(--surface);color:var(--fg-dim);border:1px solid var(--line)}
+.step-tab.active .st-no{background:var(--surface);color:var(--ink);border-color:var(--accent-deep)}
+.step-tab.done:not(.active){border-color:var(--ok);color:var(--fg)}
+.step-tab.done:not(.active) .st-no{background:var(--ok);color:var(--surface);border-color:var(--ok)}
+.step-tab:focus{outline:2px solid var(--accent-deep);outline-offset:1px}
+.step-collapse{margin-left:auto}
+.step-pane{display:block}
+.welcome-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;margin-bottom:8px;
+  border:1px solid var(--line-strong);border-radius:9px;background:var(--tint);font-size:12px}
+.welcome-bar .wb-txt{color:var(--fg);min-width:0}
+.welcome-bar .wb-acts{display:flex;gap:6px;flex:none}
+.param-row{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px;align-items:center}
+.param-row .p-item{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--fg-dim)}
+.param-row .p-item span{white-space:nowrap}
+.param-row .num{flex:0 0 74px;padding:5px 8px}
+.step-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.split{position:relative;display:inline-flex;align-items:stretch}
+.split-main{border-top-right-radius:0;border-bottom-right-radius:0}
+.split-caret{border-top-left-radius:0;border-bottom-left-radius:0;padding:6px 9px;min-width:28px}
+.split .split-main.primary + .split-caret{
+  background:var(--accent);border-color:var(--accent-deep);color:var(--ink);border-left-color:var(--accent-deep)}
+.split .split-main.primary + .split-caret:hover{background:var(--hover-accent)}
+.split-menu{position:absolute;top:calc(100% + 4px);left:0;min-width:205px;z-index:50;padding:4px;
+  background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;box-shadow:0 8px 24px var(--shadow);
+  display:flex;flex-direction:column;gap:2px}
+.split-item{display:flex;flex-direction:column;align-items:flex-start;width:100%;padding:6px 10px;border:0;border-radius:7px;
+  background:transparent;color:var(--fg);font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.split-item:hover:not([disabled]){background:var(--hover)}
+.split-item[disabled]{opacity:.45;cursor:default}
+.split-item:focus{outline:2px solid var(--accent-deep);outline-offset:-1px}
+.split-sub{font-size:10.5px;color:var(--fg-dim);margin-top:1px}
+.split-sep{border:0;border-top:1px solid var(--line);margin:3px 4px}
+.next-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;padding:6px 10px;
+  border:1px solid var(--ok);border-radius:9px;background:var(--tint);font-size:12px}
+.next-bar .nb-txt{color:var(--fg);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.real-pill{font-style:normal;font-size:10.5px;padding:1px 7px;border:1px solid var(--line-strong);border-radius:8px;color:var(--fg-dim)}
+.real-pill[data-kind="ok"]{border-color:var(--ok);color:var(--ok)}
+.real-pill[data-kind="warn"]{border-color:var(--warn);color:var(--warn)}
+.card.run-card .card-head{gap:6px;margin-bottom:7px}
+.card.run-card .card-head .hint{margin-left:auto}
+.btn-run.sm{padding:2px 8px;font-size:12px}
+.card.run-card .act-foot{margin-top:6px}
+.card.run-card .act-foot .hint{margin:0}
+.card.run-card ul.flow{max-height:118px;margin-top:7px}
+#rail li{cursor:pointer}
+#rail li:hover{color:var(--fg)}
+.wrap.collapsed #card-inputs > :not(.inputbar){display:none!important}
+
 /* ── 输入条（0.9 A）：图纸与参数收起后的一行摘要。
    收起只藏这一张卡，不动「核对与产出」「运行」——那两张不是输入。
    默认展开：新人第一次打开不该先找「怎么展开」。解析成功自动收；用户手动展开过就不再自动收。 ── */
@@ -341,16 +397,16 @@ html[data-theme="dark"]{
 /* ── 灯具选择面板（灯库清单，只读展示）────────────────────────────
    放在「更多输入」里：与「型号 .ies」同一个语义位置（选灯），
    默认收起，不改变 0.9 的一屏布局契约。颜色全走 token，暗色自动跟随。 */
-.lamp{border-top:1px dashed var(--line);margin-top:10px;padding-top:10px}
-.lamp-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.lamp{border-top:0;margin-top:0;padding-top:0}
+.lamp-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .lamp-head b{font-size:12px}
 .lamp-count{flex:1 1 auto;font-size:11.5px;color:var(--fg-dim);font-variant-numeric:tabular-nums}
-.lamp-filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.lamp-filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
 .lamp-filters .path{flex:1 1 170px}
 .lamp-filters .num{flex:0 0 92px}
 .lamp-filters select{padding:6px 8px;font:inherit;font-size:12px;color:var(--fg);
   background:var(--surface);border:1px solid var(--line-strong);border-radius:6px}
-.lamp-list{max-height:210px;overflow:auto;border:1px solid var(--line);border-radius:8px;
+.lamp-list{max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:8px;
   background:var(--surface)}
 .lamp-list .hint{padding:10px;margin:0}
 .lamp-row{display:grid;grid-template-columns:20px minmax(0,1.7fr) minmax(0,.85fr) 58px 72px 56px 62px 66px;
@@ -383,24 +439,19 @@ html[data-theme="dark"]{
 <div class="wrap">
   <div class="head">
     <div class="mark"></div>
-    <div class="who"><h1>光枢 · 独立版 <span class="ver" id="ver"></span></h1><p class="sub" id="status" aria-live="polite">填房间布局图（灯具图可空），点「一条龙」开始。</p></div>
+    <div class="who"><h1>光枢 · 独立版 <span class="ver" id="ver"></span></h1><p class="sub" id="status" aria-live="polite">选房间布局图，或点「试用内置示例」</p></div>
     <ol class="rail" id="rail">
-      <li data-k="1">选图纸</li>
-      <li data-k="2">认图</li>
-      <li data-k="3">选灯</li>
-      <li data-k="4">送进 DIALux</li>
-      <li data-k="5">算完读数</li>
-      <li data-k="6">出报告交付</li>
+      <li data-k="1" title="查看第 1 步：导图核对">选图纸</li>
+      <li data-k="2" title="查看第 1 步：导图核对">认图</li>
+      <li data-k="3" title="查看第 2 步：选灯进 DIALux">选灯</li>
+      <li data-k="4" title="查看第 2 步：选灯进 DIALux">送进 DIALux</li>
+      <li data-k="5" title="查看第 3 步：读数与交付">算完读数</li>
+      <li data-k="6" title="查看第 3 步：读数与交付">出报告交付</li>
     </ol>
   </div>
 
-  <!-- 输入条（0.9 A）：图纸与参数收起后的一行摘要。默认展开，解析成功后自动收起；
-       用户手动展开过，本次会话不再自动收——意图优先。 -->
-
   <div class="top" id="top">
-    <section class="card" id="card-inputs">
-      <!-- 收起态：整张卡压成这一行（44px）。放在卡内部是为了不额外占一行——
-           摆到 .top 外面的话，收起反而比展开更高。 -->
+    <section class="card workflow" id="card-inputs">
       <div class="inputbar" id="inputbar">
         <span class="ib-k">图纸</span>
         <b class="ib-file" id="ib-file">未选图纸</b>
@@ -408,125 +459,166 @@ html[data-theme="dark"]{
         <span class="ib-chip">光通量 <b id="ib-flux">3000 lm</b></span>
         <span class="ib-chip">目标 <b id="ib-target">300 lx</b></span>
         <span class="ib-sp"></span>
-        <button class="btn sm" id="ib-expand" type="button" title="展开图纸与参数">展开输入</button>
+        <button class="btn sm" id="ib-expand" type="button" title="展开操作步骤">展开</button>
       </div>
-      <div class="card-head"><span class="k">1</span><h2>图纸与参数</h2>
-        <span class="hint">
-          <button class="btn sm" id="top-collapse" type="button" title="收起输入面板，把高度让给核对图（解析后会自动收）">收起</button>
-          <button class="btn sm" id="adv" type="button" title="灯型号 IES 与 DIALux 工程：只在导入型号、打包交付时用得到">更多输入</button>
-          <button class="btn sm" id="demo" type="button">填入示例路径</button>
-          <button class="btn sm" id="clear-inputs" type="button" title="清空路径与参数，并忘掉上次记录">清空输入</button></span>
+
+      <div class="stepper" role="tablist" aria-label="主流程">
+        <button class="step-tab active" id="tab-step1" type="button" role="tab" aria-selected="true" aria-controls="pane-step1" data-step="1"><span class="st-no">1</span>导图核对</button>
+        <button class="step-tab" id="tab-step2" type="button" role="tab" aria-selected="false" aria-controls="pane-step2" data-step="2"><span class="st-no">2</span>选灯进 DIALux</button>
+        <button class="step-tab" id="tab-step3" type="button" role="tab" aria-selected="false" aria-controls="pane-step3" data-step="3"><span class="st-no">3</span>读数与交付</button>
+        <button class="btn sm step-collapse" id="top-collapse" type="button" title="收起步骤面板，把高度让给核对图">收起</button>
       </div>
-      <div class="row"><label class="lbl" for="dxf">房间布局</label>
-        <input id="dxf" class="path" spellcheck="false" placeholder="布局图.dxf 的完整路径"><button class="btn sm pick" data-kind="dxf" type="button" title="打开文件选择器">…</button></div>
-      <div class="row"><label class="lbl" for="dxf-lum">灯具布置</label>
-        <input id="dxf-lum" class="path" spellcheck="false" placeholder="灯具图.dxf（不给则从布局图里找灯）"><button class="btn sm pick" data-kind="dxf_lum" type="button" title="打开文件选择器">…</button></div>
-      <div class="row"><label class="lbl" for="pdf">DIALux 报告 PDF</label>
-        <input id="pdf" class="path" spellcheck="false" placeholder="DIALux 算完导出的报告（抽实测值；国标判据已内置）"><button class="btn sm pick" data-kind="pdf" type="button" title="打开文件选择器">…</button></div>
-      <div class="row adv" hidden><label class="lbl" for="ies">型号 .ies</label>
-        <input id="ies" class="path" spellcheck="false" placeholder="要送进 DIALux 的 .ies 文件"><button class="btn sm pick" data-kind="ies" type="button" title="打开文件选择器">…</button></div>
-      <div class="adv lamp" hidden>
-        <div class="lamp-head">
-          <b>灯具选择</b><span class="lamp-count" id="lamp-count">还没读灯库</span>
-          <button class="btn sm" id="lamp-refresh" type="button">刷新灯库</button>
+
+      <div class="step-pane" id="pane-step1" role="tabpanel" aria-labelledby="tab-step1">
+        <div class="welcome-bar" id="welcome-bar">
+          <span class="wb-txt">选房间布局图，或直接试跑内置示例</span>
+          <span class="wb-acts">
+            <button class="btn sm" id="welcome-pick" type="button">选择图纸</button>
+            <button class="btn sm" id="welcome-demo" type="button">试用内置示例</button>
+          </span>
         </div>
-        <div class="lamp-filters">
-          <input id="lamp-q" class="path" spellcheck="false" placeholder="搜型号 / 厂商（如 opple、panelrc）">
-          <select id="lamp-kind" title="灯具类型">
-            <option value="">全部类型</option><option value="linear">线性</option><option value="point">点式</option>
-          </select>
-          <input id="lamp-cct" class="num" type="number" placeholder="色温 K" title="色温（K），容差 ±1">
-          <input id="lamp-maxw" class="num" type="number" placeholder="功率上限 W" title="单灯功率上限">
-          <input id="lamp-minflux" class="num" type="number" placeholder="光通量下限 lm" title="单灯光通量下限">
+        <div class="row"><label class="lbl" for="dxf">房间布局</label>
+          <input id="dxf" class="path" spellcheck="false" placeholder="布局图.dxf（必填，支持直接拖入窗口）"><button class="btn sm pick" data-kind="dxf" type="button" title="选择布局图 .dxf">…</button></div>
+        <div class="row"><label class="lbl" for="dxf-lum">灯具布置</label>
+          <input id="dxf-lum" class="path" spellcheck="false" placeholder="灯具图.dxf（选填；不填则从布局图里找灯）"><button class="btn sm pick" data-kind="dxf_lum" type="button" title="选择灯具图 .dxf">…</button></div>
+        <div class="param-row">
+          <label class="p-item"><span>净高 m</span><input id="ceil" class="num" type="number" step="0.1" min="0" value="4.0" title="净高（m），影响灯位高度与照度估算"></label>
+          <label class="p-item"><span>单灯光通量</span><input id="flux" class="num" type="number" step="100" min="1" value="3000" title="单灯光通量（lm），用于预估照度"></label>
+          <label class="p-item"><span>目标照度</span><input id="target" class="num" type="number" step="50" min="1" value="300" title="目标平均照度（lx），用于达标判据"></label>
         </div>
-        <div class="lamp-list" id="lamp-list"></div>
-        <div class="lamp-actions">
-          <button class="btn sm" id="lamp-verify" type="button" title="核对这份 IES 与记录里的指纹是否一致（不一致就不送进 DIALux）">校验指纹</button>
-          <button class="btn sm" id="lamp-fill" type="button" title="单选：把这个型号的 IES 填进上面的「型号 .ies」">填入型号 .ies</button>
-          <button class="btn sm" id="lamp-save" type="button" title="多选：生成候选清单（只记型号，不猜盏数）">保存候选清单</button>
-          <button class="btn sm" id="lamp-map" type="button" title="按图纸灯位把型号配到每一组；有歧义会问你，不替你猜">生成落灯方案</button>
-          <button class="btn sm" id="lamp-batch" type="button" title="位置来自补灯图（STF 导入时就位）；这里按型号批量换配光，动作数=型号数，不是灯数">按型号批量换型</button>
-          <button class="btn sm" id="lamp-batch-manual" type="button" title="你先在 DIALux 里点好源灯位（点灯位 N），再点这里；工具跳过自动查找，直接换型">手动选好灯位后继续</button>
+        <div class="step-acts">
+          <div class="split">
+            <button id="all" class="btn primary split-main" type="button" title="解析图纸、生成核对图并导出 DIALux 输入（Ctrl+Enter）">解析并核对</button>
+            <button id="split-s1" class="btn split-caret" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-s1" title="更多导图操作">▾</button>
+            <div class="split-menu" id="menu-s1" role="menu" hidden>
+              <button id="run" class="split-item" type="button" role="menuitem">仅解析图纸</button>
+              <button id="overlay" class="split-item" type="button" role="menuitem">重绘核对图</button>
+              <button id="inputs" class="split-item" type="button" role="menuitem">仅生成 DIALux 输入</button>
+              <hr class="split-sep">
+              <button id="demo" class="split-item" type="button" role="menuitem">仅填入示例路径</button>
+              <button id="clear-inputs" class="split-item" type="button" role="menuitem">清空全部输入</button>
+            </div>
+          </div>
         </div>
-        <div class="lamp-plan" id="lamp-plan" hidden></div>
-        <p class="hint" id="lamp-hint">灯库清单只读：IES 就绪的条目才能送进 DIALux；缺件的照样列出，标红。</p>
+        <div class="next-bar" id="next-bar-1" hidden>
+          <span class="nb-txt" id="next-txt-1">已识别房间轮廓与灯位</span>
+          <button class="btn sm" id="go-step2" type="button">去第 2 步：选灯</button>
+        </div>
       </div>
-      <div class="row adv" hidden><label class="lbl" for="evo">工程 .evo</label>
-        <input id="evo" class="path" spellcheck="false" placeholder="DIALux 工程（打包交付用，可空）"><button class="btn sm pick" data-kind="evo" type="button" title="打开文件选择器">…</button></div>
-      <div class="row adv" hidden><label class="lbl" for="gb">国标 PDF</label>
-        <input id="gb" class="path" spellcheck="false" placeholder="国标文件（如 GB/T 50034），导入后识别判据候选"><button class="btn sm pick" data-kind="pdf" data-target="gb" type="button" title="打开文件选择器">…</button>
-        <button class="btn sm" id="gb-ingest" type="button">识别判据</button></div>
-      <div class="adv crit" hidden>
-        <p class="note" id="crit-note">国标判据：内置 GB/T 50034-2024 复核表（会议室口径，人工核对过），只用于「达标/未达标」显示，不影响解析与真机。可直接改数字后「保存判据」，或导入国标 PDF → 识别 → 点候选「应用」。</p>
-        <div id="crit-grid"></div>
-        <div class="acts">
-          <button class="btn sm" id="crit-save" type="button">保存判据</button>
-          <button class="btn sm" id="crit-reset" type="button">恢复默认</button>
+
+      <div class="step-pane" id="pane-step2" role="tabpanel" aria-labelledby="tab-step2" hidden>
+        <div class="lamp">
+          <div class="lamp-head">
+            <b>灯具选择</b><span class="lamp-count" id="lamp-count">还没读灯库</span>
+            <button class="btn sm" id="lamp-refresh" type="button">刷新灯库</button>
+          </div>
+          <div class="lamp-filters">
+            <input id="lamp-q" class="path" spellcheck="false" placeholder="搜型号 / 厂商（如 opple、panelrc）">
+            <select id="lamp-kind" title="灯具类型">
+              <option value="">全部类型</option><option value="linear">线性</option><option value="point">点式</option>
+            </select>
+            <input id="lamp-cct" class="num" type="number" placeholder="色温 K" title="色温（K），容差 ±1">
+            <input id="lamp-maxw" class="num" type="number" placeholder="功率上限 W" title="单灯功率上限">
+            <input id="lamp-minflux" class="num" type="number" placeholder="光通量下限 lm" title="单灯光通量下限">
+          </div>
+          <div class="lamp-list" id="lamp-list"></div>
+          <div class="lamp-plan" id="lamp-plan" hidden></div>
+          <p class="hint" id="lamp-hint">灯库清单只读：IES 就绪的条目才能送进 DIALux；缺件条目会标红。</p>
         </div>
-        <div id="crit-cand"></div>
+        <div class="row"><label class="lbl" for="evo">工程 .evo</label>
+          <input id="evo" class="path" spellcheck="false" placeholder="DIALux 工程路径（启动真机 / 换型 / 交付用）"><button class="btn sm pick" data-kind="evo" type="button" title="选择工程 .evo">…</button></div>
+        <div class="row adv" hidden><label class="lbl" for="ies">型号 .ies</label>
+          <input id="ies" class="path" spellcheck="false" placeholder="单型号 .ies 文件路径"><button class="btn sm pick" data-kind="ies" type="button" title="选择型号 .ies">…</button></div>
+        <div class="step-acts">
+          <div class="split">
+            <button id="lamp-batch" class="btn primary split-main" type="button" title="位置来自补灯图；按型号批量替换配光，动作数 = 型号数">按型号批量换型</button>
+            <button id="split-s2" class="btn split-caret" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-s2" title="更多选灯与落灯操作">▾</button>
+            <div class="split-menu" id="menu-s2" role="menu" hidden>
+              <button id="lamp-batch-manual" class="split-item" type="button" role="menuitem">手动选好灯位后继续</button>
+              <button id="lamp-save" class="split-item" type="button" role="menuitem">保存候选清单</button>
+              <button id="lamp-verify" class="split-item" type="button" role="menuitem">校验 IES 指纹</button>
+              <button id="lamp-fill" class="split-item" type="button" role="menuitem">填入单型号 .ies</button>
+              <button id="btn-ies" class="split-item" type="button" role="menuitem">导入单型号 .ies</button>
+              <hr class="split-sep">
+              <button id="btn-place" class="split-item" type="button" role="menuitem">旧方式：按坐标落灯<small class="split-sub">仅无落灯方案时使用</small></button>
+            </div>
+          </div>
+          <button id="lamp-map" class="btn" type="button" title="把所选型号配到图纸的每一组灯位">生成落灯方案</button>
+          <button id="btn-launch" class="btn-run" type="button" title="用 WMI 启动 DIALux 并打开工程 .evo">启动 DIALux</button>
+          <button id="adv" class="btn sm" type="button" title="展开或收起单型号 .ies 输入框">单型号 IES</button>
+        </div>
+        <div class="next-bar" id="next-bar-2" hidden>
+          <span class="nb-txt" id="next-txt-2">换型已完成，可开始算完读数</span>
+          <button class="btn sm" id="go-step3" type="button">去第 3 步：算完读数</button>
+        </div>
       </div>
-      <div class="row"><label class="lbl" for="ceil">净高 m</label>
-        <input id="ceil" class="num" type="number" step="0.1" min="0" value="4.0" title="净高，单位 m；影响灯位 z 与照度估算"></div>
-      <div class="row"><label class="lbl" for="flux">单灯光通量</label>
-        <input id="flux" class="num" type="number" step="100" min="1" value="3000" title="单灯光通量，单位 lm（流明）；算预估照度用"></div>
-      <div class="row"><label class="lbl" for="target">目标照度</label>
-        <input id="target" class="num" type="number" step="50" min="1" value="300" title="目标平均照度，单位 lx；达标显示用"></div>
-      <div class="note">第一次用？点「填入示例路径」——两张示例图纸就在包里，不用自己准备。
-        房间布局<b>必填</b>；灯具布置、DIALux 报告 PDF 可以先空着（不填灯图就从布局图里找灯）。国标判据（Ē ≥ 目标照度、U₀ ≥ 0.60 等）已内置，不用提供文件。</div>
+
+      <div class="step-pane" id="pane-step3" role="tabpanel" aria-labelledby="tab-step3" hidden>
+        <div class="row"><label class="lbl" for="pdf">报告 PDF</label>
+          <input id="pdf" class="path" spellcheck="false" placeholder="自动算完导出时可留空，或选已有报告 PDF"><button class="btn sm pick" data-kind="pdf" type="button" title="选择 DIALux 报告 PDF">…</button></div>
+        <div class="step-acts">
+          <div class="split">
+            <button id="btn-readout" class="btn-run primary split-main" type="button" title="计算 → 导出 PDF → 抽实测数；大工程需一两分钟">算完读数</button>
+            <button id="split-s3" class="btn split-caret" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-s3" title="更多读数与设置">▾</button>
+            <div class="split-menu" id="menu-s3" role="menu" hidden>
+              <button id="report" class="split-item" type="button" role="menuitem">从已有 PDF 抽实测</button>
+              <button id="btn-start" class="split-item" type="button" role="menuitem">跑算法估算流水线</button>
+              <hr class="split-sep">
+              <button id="toggle-crit" class="split-item" type="button" role="menuitem">编辑国标判据</button>
+              <button id="toggle-entry" class="split-item" type="button" role="menuitem">从指定步骤续跑</button>
+            </div>
+          </div>
+          <button id="deliver" class="btn" type="button">打包交付</button>
+        </div>
+        <div id="panel-entry" hidden>
+          <div class="entry">
+            <label for="entry">从哪步开始</label>
+            <select id="entry">
+              <option value="">一条龙（从解析开始）</option>
+            </select>
+            <button id="btn-group" class="btn" type="button" title="按顺序跑完剩余步骤；跳过的步会标「本次未做」">从这一步开始</button>
+          </div>
+        </div>
+        <div id="panel-crit" hidden>
+          <div class="row"><label class="lbl" for="gb">国标 PDF</label>
+            <input id="gb" class="path" spellcheck="false" placeholder="国标文件（如 GB/T 50034），导入后识别判据候选"><button class="btn sm pick" data-kind="pdf" data-target="gb" type="button" title="选择国标 PDF">…</button>
+            <button class="btn sm" id="gb-ingest" type="button">识别判据</button></div>
+          <div class="crit">
+            <p class="note" id="crit-note">国标判据：内置 GB/T 50034-2024 复核表，只用于「达标/未达标」显示，不影响解析与真机。</p>
+            <div id="crit-grid"></div>
+            <div class="acts">
+              <button class="btn sm" id="crit-save" type="button">保存判据</button>
+              <button class="btn sm" id="crit-reset" type="button">恢复默认</button>
+            </div>
+            <div id="crit-cand"></div>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <section class="card act">
-      <div class="card-head"><span class="k">2</span><h2>核对与产出</h2></div>
-      <div class="acts">
-        <button id="all" class="btn primary" type="button" title="快捷键 Ctrl+Enter">一条龙（解析、核对、输入）</button>
-        <button id="run" class="btn" type="button">解析</button>
-        <button id="overlay" class="btn" type="button">叠加核对</button>
-        <button id="inputs" class="btn" type="button">生成 DIALux 输入</button>
-        <button id="report" class="btn" type="button">从 PDF 取实测</button>
-        <button id="deliver" class="btn" type="button">打包交付</button>
+    <section class="card run-card" id="card-run">
+      <div class="card-head">
+        <span class="k">R</span>
+        <h2>运行状态</h2>
+        <em class="real-pill" id="real-state">检测中…</em>
+        <span class="hint" id="run-stage">未开始</span>
+        <button id="btn-stop" class="btn-run sm" type="button" disabled>停止</button>
       </div>
+      <div class="prog-meta"><span id="run-msg">等待开始</span><b id="run-pct">—</b></div>
+      <div class="prog" id="prog"><div class="prog-fill" id="prog-fill"></div></div>
+      <p class="run-age" id="run-age" hidden></p>
       <div class="act-foot">
         <p class="hint" id="act-hint" aria-live="polite"></p>
         <p class="foot" id="out-links" hidden>—</p>
       </div>
-    </section>
-    <section class="card">
-      <div class="card-head"><span class="k">R</span><h2 title="真机四步按顺序点：启动 DIALux → 导入型号 → 按坐标落灯 → 算完读数。跑起来后别动鼠标（它在替你操作 DIALux）。">运行</h2>
-        <span class="hint" id="run-stage">未开始</span></div>
-      <div class="prog-meta"><span id="run-msg">点「开始跑流水线」</span><b id="run-pct">—</b></div>
-      <div class="prog" id="prog"><div class="prog-fill" id="prog-fill"></div></div>
-      <p class="run-age" id="run-age" hidden></p>
-      <div class="acts">
-        <button id="btn-start" class="btn-run primary" type="button">开始跑流水线</button>
-        <button id="btn-stop" class="btn-run" type="button" disabled>停止</button>
-      </div>
-      <!-- 从哪一步开始：前面已经做过的（比如 DIALux 已经开着、型号已经导过）不用重做。
-           切片不是恢复——跳过的步在步骤流里标「本次未做」，不会冒充做过。 -->
-      <div class="entry">
-        <label for="entry">从哪步开始</label>
-        <select id="entry">
-          <option value="">一条龙（从解析开始）</option>
-        </select>
-        <button id="btn-group" class="btn" type="button" title="按顺序跑完剩余步骤；跳过的步会标「本次未做」，不会冒充做过">从这一步开始</button>
-      </div>
-      <div class="realbox">
-        <div class="realbox-h"><span>DIALux 真机</span><em id="real-state">检测中…</em></div>
-        <div class="acts">
-          <button id="btn-launch" class="btn-run primary" type="button" title="用 WMI 启动 DIALux 并打开「工程 .evo」">启动 DIALux</button>
-          <button id="btn-ies" class="btn-run" type="button" title="把「型号 .ies」导入当前 DIALux 工程；工程要先打开">导入型号</button>
-          <button id="btn-place" class="btn-run" type="button" title="把图纸灯位写入当前工程并保存；同位置已有的灯会跳过">按坐标落灯</button>
-          <button id="btn-readout" class="btn-run primary" type="button" title="计算 → 导出 PDF → 抽实测数；大工程要一两分钟">算完读数</button>
-        </div>
-      </div>
       <ul class="flow" id="flow">
-        <li class="muted">跑起来后逐条列出：步骤名 ／ 适配器 ／ 关键指标 ／ 校验</li></ul>
+        <li class="muted">运行后在此列出各步状态与校验</li>
+      </ul>
     </section>
-
   </div>
 
   <div class="main">
     <div class="col">
-
       <section class="card">
         <div class="card-head"><h2>摘要</h2>
           <button class="btn sm" id="sum-copy" type="button" title="把当前数值复制成文本" hidden>复制</button>
@@ -539,11 +631,9 @@ html[data-theme="dark"]{
           <div class="cell"><div class="ck">外包尺寸</div><div class="cv">—</div></div>
           <div class="cell"><div class="ck">净高</div><div class="cv">—</div></div>
         </div>
-        <p class="note" id="sum-note">解析后显示房间、灯位与家具的统计</p>
+        <p class="note" id="sum-note">解析后显示房间、灯位与家具统计</p>
         <ul class="checks" id="checks"><li class="muted">解析后逐项列出</li></ul>
       </section>
-
-
     </div>
 
     <section class="card plan">
@@ -555,20 +645,16 @@ html[data-theme="dark"]{
             <button class="btn sm" id="ov-make" type="button">生成核对图</button>
           </div>
         </div>
-        <!-- 图层胶囊（0.9 B）：只切显示，不重绘 SVG；状态只存本次会话。
-             图纸色冻结（design.md §1），这里一个色都不改。 -->
         <div class="ov-tools" id="ov-tools" hidden>
           <button class="pill on" data-layer="base" type="button">底图</button>
           <button class="pill on" data-layer="room" type="button">房间</button>
           <button class="pill on" data-layer="furn" type="button">家具</button>
           <button class="pill on" data-layer="lum" type="button">灯位</button>
-          <button class="pill" id="ov-reset" type="button" title="复位画布（双击图 / 空格也行）">复位</button>
+          <button class="pill" id="ov-reset" type="button" title="复位画布（双击图 / 空格）">复位</button>
         </div>
         <div class="ov-tip" id="ov-tip" hidden></div>
       </div>
       <p class="ov-legend">蓝＝房间 ／ 橙＝家具 ／ 黑点＝灯位，压在图纸线条上，重合即对</p>
-      <!-- 照度结果放这儿而不是左列：左列在 880 高下已经没有余量（摘要 + 完整性占满），
-           硬塞就要滚动。放核对图下面同栏，图和数一屏共存，也正好是「看图 → 读数」的顺序。 -->
       <div class="resbar">
         <div class="rescol" data-kind="est"><em>算法预估 · 直射×MF + 均匀反射</em>
           <div class="resrow" id="res-est"><span class="na">跑流水线后出数</span></div></div>
@@ -584,12 +670,12 @@ html[data-theme="dark"]{
   <span>工程：<b id="sb-project">未选图纸</b></span>
   <span><i class="dot" id="sb-dialux-dot"></i><span id="sb-dialux">DIALux 未检测</span></span>
   <span class="spacer"></span>
-  <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 一条龙</span>
+  <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 解析并核对</span>
   <button class="themebtn" id="theme-toggle" type="button" title="切换深色 / 浅色">☾</button>
   <span id="sb-ver">v—</span>
 </div>
 
-<button class="help-btn" id="tour-open" type="button" title="再看一次新手引导">?</button>
+<button class="help-btn" id="tour-open" type="button" title="查看三步速查">?</button>
 
 <div class="drop-mask" id="drop-mask" hidden>
   <div class="drop-box"><b>松开即可放入</b><span>图纸 .dxf ／ 报告 .pdf ／ 型号 .ies ／ 工程 .evo</span></div>
@@ -597,17 +683,15 @@ html[data-theme="dark"]{
 
 <div class="tour-mask" id="tour" hidden>
   <div class="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title">
-    <h3 id="tour-title">第一次用？照这五步走</h3>
+    <h3 id="tour-title">光枢三步速查</h3>
     <ol>
-      <li><b>点「填入示例路径」</b><span>包里自带两张示例图纸，不用自己准备。</span></li>
-      <li><b>点橙色的「一条龙（解析、核对、输入）」</b><span>等十几秒：解析图纸 → 核对 → 生成 DIALux 输入。</span></li>
-      <li><b>看两处：7 项检查是否全绿、核对图里的轮廓是不是你的房间</b><span>这一步是肉眼验，不是只看绿点。</span></li>
-      <li><b>真机批量换型：更多输入勾 2 个型号 → 生成落灯方案 → 重新生成 DIALux 输入 → 填工程 .evo → 启动 DIALux → 按型号批量换型</b><span>位置来自补灯图，动作数 = 型号数；别点「按坐标落灯」。</span></li>
-      <li><b>换自己的图时，只改前两格</b><span>「房间布局」必填；「灯具布置」「DIALux 报告 PDF」可以先空着。国标判据已内置，想换在「更多输入」里改。</span></li>
+      <li><b>1. 导图核对</b><span>放入布局图 .dxf（可点「试用内置示例」直接体验），点「解析并核对」，确认核对图轮廓与灯位。</span></li>
+      <li><b>2. 选灯进 DIALux</b><span>勾选所需型号生成落灯方案，填好工程 .evo 后点「启动 DIALux」，再点「按型号批量换型」（日常无需使用下拉里的旧「按坐标落灯」）。</span></li>
+      <li><b>3. 读数与交付</b><span>点「算完读数」自动完成计算、导出报告并抽取实测值，最后点「打包交付」导出完整成果。</span></li>
     </ol>
-    <p class="note">随时按右下角 ? 重看这五步。</p>
-    <label class="tour-remember"><input type="checkbox" id="tour-never"> 下次不再显示</label>
-    <div class="tour-act"><button class="btn primary" id="tour-ok" type="button">知道了，开始</button></div>
+    <p class="note">随时按右下角 ? 打开此速查。</p>
+    <label class="tour-remember"><input type="checkbox" id="tour-never"> 不再提示</label>
+    <div class="tour-act"><button class="btn primary" id="tour-ok" type="button">关闭</button></div>
   </div>
 </div>
 
@@ -675,10 +759,16 @@ function syncProject() {
   $('sb-project').textContent = name;
   $('sb-project').title = v || '未选图纸';
 }
-$('dxf').addEventListener('change', syncProject);
-$('dxf').addEventListener('input', syncProject);
+function syncWelcome() {
+  const wb = $('welcome-bar');
+  if (!wb) return;
+  wb.hidden = Boolean(($('dxf') && $('dxf').value.trim()) || '');
+}
+$('dxf').addEventListener('change', () => { syncProject(); syncWelcome(); });
+$('dxf').addEventListener('input', () => { syncProject(); syncWelcome(); });
 syncProject();
 loadInputs();
+syncWelcome();
 
 // ── 通用确认框：只给高风险/不可逆动作加阻力 ──
 // 默认兜底：askConfirm 未调用时，取消/确认也能关框，避免空框卡住界面。
@@ -856,6 +946,10 @@ function renderRail() {
     li.className = cls;
     li.innerHTML = esc(name) + tail;
   }
+  const s1 = $('tab-step1'), s2 = $('tab-step2'), s3 = $('tab-step3');
+  if (s1) s1.classList.toggle('done', RAIL.done >= 2);
+  if (s2) s2.classList.toggle('done', RAIL.done >= 5);
+  if (s3) s3.classList.toggle('done', RAIL.done >= 6);
 }
 
 // 每个动作回执都带 manifest_stage，就地推进轨道。
@@ -913,9 +1007,13 @@ function renderSummary(r) {
           furn: `${f.adopted}/${f.count}`, ceil: r.room.ceiling_h_m, passed, total: r.checks.length };
   $('sum-copy').hidden = false;
   setStatus(`已解析 ${r.room.area_m2} m² · 检查 ${passed}/${r.checks.length}`,
-    `下一步：看核对图，或跑流水线。房间 ${r.room.points} 点，灯位 ${r.luminaires.total} 个，家具 ${f.adopted}/${f.count} 件。`);
+    `房间 ${r.room.points} 点，灯位 ${r.luminaires.total} 个，家具 ${f.adopted}/${f.count} 件。`);
   $('sum-when').textContent = `${passed}/${r.checks.length} 通过 · ${new Date().toLocaleTimeString()}`;
   $('sum-when').dataset.kind = r.ok ? 'ok' : 'warn';
+  if ($('next-txt-1') && $('next-bar-1')) {
+    $('next-txt-1').textContent = `已识别 ${r.room.area_m2} m²、${r.luminaires.total} 个灯位`;
+    $('next-bar-1').hidden = false;
+  }
   // 0.9 A：解析成功就把「图纸与参数」收起，把高度让给核对图（用户手动展开过则不动）
   autoCollapseAfterParse();
   $('checks').innerHTML = r.checks.map((c) => `<li class="${c.pass ? 'ok' : 'warn'}"><span class="dot"></span>${c.name}<span class="det">${c.detail}</span></li>`).join('');
@@ -942,30 +1040,41 @@ $('sum-copy').onclick = async () => {
 };
 // 清空输入：高频可逆动作，一键归零并忘掉恢复记录
 $('clear-inputs').onclick = async () => {
-  const ok = await askConfirm('清空输入', '清空所有路径与参数，并忘掉上次的记录。示例图纸可以重新点「填入示例路径」。', '清空');
+  const ok = await askConfirm('清空输入', '清空所有路径与参数，并忘掉上次的记录。', '清空');
   if (!ok) return;
   ['dxf', 'dxf-lum', 'pdf', 'ies', 'evo', 'gb'].forEach((id) => { const el = $(id); if (el) el.value = ''; });
   $('ceil').value = '4.0'; $('flux').value = '3000'; $('target').value = '300';
   try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+  syncProject();
+  syncWelcome();
+  if ($('next-bar-1')) $('next-bar-1').hidden = true;
+  if ($('next-bar-2')) $('next-bar-2').hidden = true;
   hint($('act-hint'), '已清空输入', 'ok');
 };
 
-$('demo').onclick = async () => {
+async function fillDemoInputs() {
   try {                                    // 示例图纸随包携带，路径问服务要（到别人机器上也能用）
     const s = await (await fetch('/api/samples')).json();
     if (!s.ok) throw new Error('no samples');
     $('dxf').value = s.dxf; $('dxf-lum').value = s.dxf_lum || '';
     saveInputs();
+    syncProject();
+    syncWelcome();
     hint($('act-hint'), '已填入示例路径');
+    return true;
   } catch {
     // 不再回落到本机开发路径：写死的 D:\dev\... 在别人电脑上必然指向不存在的位置，
     // 而且界面还会说「已填入」，看起来一切正常。查不到就说查不到。
     $('dxf').value = ''; $('dxf-lum').value = '';
-    hint($('act-hint'), '示例图纸没找到——请手动填你的 .dxf 完整路径');
+    syncProject();
+    syncWelcome();
+    hint($('act-hint'), '示例图纸没找到——请手动填你的 .dxf 完整路径', 'warn');
+    return false;
   }
-};
+}
+$('demo').onclick = () => fillDemoInputs();
 $('run').onclick = async () => {
-  if (!body().dxf) return hint($('act-hint'), '先填布局图路径', 'warn');
+  if (!body().dxf) { setActiveStep(1); $('dxf').focus(); return hint($('act-hint'), '先填布局图路径', 'warn'); }
   $('run').disabled = true; hint($('act-hint'), '解析中…');
   try {
     const r = await post('/parse', body());
@@ -986,7 +1095,7 @@ $('run').onclick = async () => {
   finally { $('run').disabled = false; }
 };
 $('all').onclick = async () => {
-  if (!body().dxf) return hint($('act-hint'), '先填布局图路径', 'warn');
+  if (!body().dxf) { setActiveStep(1); $('dxf').focus(); return hint($('act-hint'), '先填布局图路径', 'warn'); }
   hint($('act-hint'), '一条龙进行中（解析→核对→生成输入）…');
   try {
     const r = await post('/all', body());
@@ -1024,7 +1133,7 @@ $('inputs').onclick = async () => {
   hint($('act-hint'), '已生成 DIALux 输入', 'ok');
 };
 $('report').onclick = async () => {
-  if (!body().pdf) return hint($('act-hint'), '先填 DIALux 报告 PDF 路径', 'warn');
+  if (!body().pdf) { setActiveStep(3); $('pdf').focus(); return hint($('act-hint'), '先填 DIALux 报告 PDF 路径', 'warn'); }
   hint($('act-hint'), '抽数中（大报告要等一两分钟）…');
   const r = await post('/report', body());
   if (!r.ok) return hint($('act-hint'), '没做成：' + why(r), 'warn');
@@ -1319,6 +1428,9 @@ function finish(s) {
     if (em.e_avg) setStatus(`DIALux 实测 Ē ${rnum(em.e_avg.value, 0)} lx`,
       '实测值从 DIALux 报告里抽；达标标记按国标判据显示。');
   }
+  if (s.status === 'done' && ['replace_from_plan', 'import_luminaire', 'place_luminaire_at'].indexOf(String(s.action || '')) >= 0) {
+    if ($('next-bar-2')) $('next-bar-2').hidden = false;
+  }
 }
 
 async function pollOnce() {
@@ -1371,10 +1483,10 @@ function resetRun() {
   $('run-pct').textContent = '—';
   $('run-stage').textContent = '未开始';
   $('run-stage').dataset.kind = '';
-  $('run-msg').textContent = '点「开始跑流水线」';
+  $('run-msg').textContent = '等待开始';
   $('run-age').hidden = true;
   $('run-age').textContent = '';
-  $('flow').innerHTML = '<li class="muted">跑起来后逐条列出：步骤名 ／ 适配器 ／ 关键指标 ／ 校验</li>';
+  $('flow').innerHTML = '<li class="muted">运行后在此列出各步状态与校验</li>';
   $('btn-stop').disabled = true;
 }
 
@@ -1426,7 +1538,7 @@ let advOpen = false;
 function setAdv(on) {
   advOpen = on;
   advRows().forEach((r) => { r.hidden = !on; });
-  $('adv').textContent = on ? '收起更多输入' : '更多输入';
+  $('adv').textContent = on ? '收起单型号 IES' : '单型号 IES';
 }
 $('adv').onclick = () => setAdv(!advOpen);
 
@@ -1435,9 +1547,9 @@ $('btn-launch').onclick = async () => {
   // 计算进程 3 秒必崩），这条约束属于执行器，不该让界面背。
   const evo = ($('evo')?.value || '').trim();
   if (!evo) {
-    setAdv(true);
+    setActiveStep(2);
     $('evo').focus();
-    return hint($('act-hint'), '先填「DIALux 工程 .evo」：落灯和计算都要有一个已打开的工程', 'warn');
+    return hint($('act-hint'), '先填「工程 .evo」路径', 'warn');
   }
   await startJob('/real/launch_dialux', { evo }, '正在启动 DIALux 并打开工程（大工程要十几秒）…');
   refreshReal();
@@ -1446,9 +1558,10 @@ $('btn-launch').onclick = async () => {
 $('btn-ies').onclick = async () => {
   const ies = $('ies').value.trim();
   if (!ies) {
+    setActiveStep(2);
     setAdv(true);                        // 缺什么就把那个框露出来，别让人去猜藏在哪
     $('ies').focus();
-    return hint($('act-hint'), '先填「灯型号 IES」：要导入 DIALux 的 .ies 文件路径', 'warn');
+    return hint($('act-hint'), '先填「型号 .ies」路径', 'warn');
   }
   const payload = { ies };
   // 有指纹就带上：后端在起线程前比对，文件被换过直接拒，不会静默送错灯。
@@ -1463,7 +1576,7 @@ $('btn-place').onclick = async () => {
   // prototype 故意不给 —— 让 DIALux 用当前选中的型号；拿图块名（CIRCLE-r7.6）冒充型号会落错灯。
   let ir;
   try { ir = await (await fetch('/file/ir.json')).json(); }
-  catch { return hint($('act-hint'), '还拿不到灯位：先在卡片 2 点「解析」', 'warn'); }
+  catch { return hint($('act-hint'), '还拿不到灯位：先在第 1 步完成「解析并核对」', 'warn'); }
   const lum = ((ir.storeys || []).flatMap((st) => st.spaces || []))
     .flatMap((sp) => sp.luminaires || []);
   if (!lum.length) return hint($('act-hint'), '这张图没解析出灯位：换一张带灯位的布局图', 'warn');
@@ -1635,7 +1748,94 @@ fetch('/api/ping').then((r) => r.json())
   .then((s) => { if (s && s.version) { $('ver').textContent = 'v' + s.version; $('sb-ver').textContent = 'v' + s.version; } })
   .catch(() => {});
 
-// ── 新手引导：第一次打开自动出现；勾「不再显示」就记住；右下角 ? 随时再看
+// ── 三步工作台 + 分裂按钮下拉 + 随步引导（v0.11.1）────────────────────
+let activeStep = 1;
+function closeSplitMenus() {
+  document.querySelectorAll('.split-menu').forEach((m) => { m.hidden = true; });
+  document.querySelectorAll('.split-caret').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+}
+function setActiveStep(step, opts) {
+  const n = Math.max(1, Math.min(3, Number(step) || 1));
+  activeStep = n;
+  closeSplitMenus();
+  if (!(opts && opts.keepCollapsed) && document.querySelector('.wrap').classList.contains('collapsed')) {
+    setTopCollapsed(false, true);
+  }
+  [1, 2, 3].forEach((i) => {
+    const pane = $('pane-step' + i);
+    const tab = $('tab-step' + i);
+    const on = i === n;
+    if (pane) pane.hidden = !on;
+    if (tab) {
+      tab.classList.toggle('active', on);
+      tab.setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+  });
+  if (n === 2 && !LAMP.loaded) loadLamps();
+}
+document.querySelectorAll('.step-tab[data-step]').forEach((tab) => {
+  tab.addEventListener('click', () => setActiveStep(Number(tab.dataset.step)));
+});
+document.querySelectorAll('#rail li[data-k]').forEach((li) => {
+  li.addEventListener('click', () => {
+    const k = Number(li.dataset.k);
+    setActiveStep(k <= 2 ? 1 : (k <= 4 ? 2 : 3));
+  });
+});
+document.querySelectorAll('.split-caret').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const menuId = btn.getAttribute('aria-controls');
+    const menu = menuId ? $(menuId) : null;
+    if (!menu) return;
+    const willOpen = menu.hidden;
+    closeSplitMenus();
+    menu.hidden = !willOpen;
+    btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  });
+});
+document.querySelectorAll('.split-menu').forEach((menu) => {
+  menu.addEventListener('click', (e) => {
+    if (e.target.closest('.split-item')) closeSplitMenus();
+  });
+});
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.split')) closeSplitMenus();
+});
+if ($('welcome-pick')) {
+  $('welcome-pick').onclick = () => {
+    const btn = document.querySelector('.pick[data-kind="dxf"]');
+    if (btn) btn.click();
+  };
+}
+if ($('welcome-demo')) {
+  $('welcome-demo').onclick = async () => {
+    const ok = await fillDemoInputs();
+    if (ok && ($('dxf').value || '').trim()) $('all').click();
+  };
+}
+if ($('go-step2')) $('go-step2').onclick = () => setActiveStep(2);
+if ($('go-step3')) $('go-step3').onclick = () => setActiveStep(3);
+if ($('toggle-crit')) {
+  $('toggle-crit').onclick = () => {
+    setActiveStep(3);
+    const panel = $('panel-crit');
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    $('toggle-crit').textContent = panel.hidden ? '编辑国标判据' : '收起国标判据';
+  };
+}
+if ($('toggle-entry')) {
+  $('toggle-entry').onclick = () => {
+    setActiveStep(3);
+    const panel = $('panel-entry');
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    $('toggle-entry').textContent = panel.hidden ? '从指定步骤续跑' : '收起指定步骤续跑';
+  };
+}
+
+// ── 三步速查弹窗：不拦首次进入，右下角 ? 随时查看 ─────────────────────
 const TOUR_KEY = 'gs.tour.seen';
 const tour = $('tour');
 $('tour-open').onclick = () => { tour.hidden = false; };
@@ -1643,15 +1843,16 @@ $('tour-ok').onclick = () => {
   if ($('tour-never').checked) { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) {} }
   tour.hidden = true;
 };
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { tour.hidden = true; $('confirm').hidden = true; } });
-// Ctrl/Cmd+Enter ＝ 一条龙。和点按钮走同一条路径，不另起一套流程。
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { tour.hidden = true; $('confirm').hidden = true; closeSplitMenus(); }
+});
+// Ctrl/Cmd+Enter ＝ 解析并核对。和点按钮走同一条路径，不另起一套流程。
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !$('all').disabled) {
     e.preventDefault();
     $('all').click();
   }
 });
-try { if (!localStorage.getItem(TOUR_KEY)) tour.hidden = false; } catch (e) { tour.hidden = false; }
 
 // ── 文件选择器：每个路径框后面的「…」 → 后端弹原生对话框 ──
 document.querySelectorAll('.pick').forEach((b) => {
@@ -1664,6 +1865,8 @@ document.querySelectorAll('.pick').forEach((b) => {
         const id = b.dataset.target || (kind === 'dxf_lum' ? 'dxf-lum' : kind);
         $(id).value = r.path;
         saveInputs();
+        syncProject();
+        syncWelcome();
         hint($('act-hint'), '已选：' + r.path);
       } else if (!r.ok) {
         hint($('act-hint'), '选择器没开起来：' + (r.error || r.message || '未知错误'), 'warn');
@@ -1773,6 +1976,7 @@ window.__gsDropFiles = (paths) => {
   const n = dxf.length + pdf.length + ies.length + evo.length;
   hint($('act-hint'), n ? ('已放入 ' + n + ' 个文件（按类型归位）') : '没有认出的文件（要 .dxf / .pdf / .ies / .evo）', n ? '' : 'warn');
   syncProject();
+  syncWelcome();
 };
 // ── 拖放提示层：壳在 Enter/Leave 时调 __gsDragState ──
 // 浏览器直开（开发态）没有 __GS_TOKEN，也没有壳，才用原生 drag 事件兜底；
@@ -1826,7 +2030,7 @@ $('top-collapse').onclick = () => setTopCollapsed(true, false);
 ['dxf', 'ceil', 'flux', 'target'].forEach((id) => $(id).addEventListener('input', syncInputBar));
 // 缺必填时先把面板展开，别让人对着收起态找输入框（capture：抢在原来的提示之前）
 ['run', 'all'].forEach((id) => $(id).addEventListener('click', () => {
-  if (!($('dxf').value || '').trim()) setTopCollapsed(false);
+  if (!($('dxf').value || '').trim()) { setTopCollapsed(false); setActiveStep(1); }
 }, true));
 syncInputBar();
 
@@ -2186,7 +2390,7 @@ async function mapLamps(assignments) {
   catch (e) { $('lamp-hint').textContent = String(e.message || e); return; }
   if (r && r.status === 'ok') {
     $('lamp-hint').textContent = `方案已生成：${r.total_count} 盏，型号与盏数都来自图纸。`
-      + `下一步：重跑「生成 DIALux 输入」（让 STF 带上型号名），导入 STF 后点「按型号批量换型」。`;
+      + `下一步：在第 1 步菜单点「仅生成 DIALux 输入」更新 STF，再点下方「按型号批量换型」。`;
   } else if (r && r.status === 'ask') {
     $('lamp-hint').textContent = r.message || '有几组需要你定型号。';
   } else {

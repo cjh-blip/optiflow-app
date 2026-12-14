@@ -54,7 +54,7 @@ h1{margin:0;font-size:16px;font-weight:650}
 .rail li.blocked{color:var(--warn)}
 .rail li.blocked::before{background:var(--warn)}
 .rail li .why{margin-left:1px;font-weight:400;color:var(--fg-dim);font-size:10.5px}
-.top{flex:none;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,0.95fr) minmax(0,1fr);gap:12px}
+.top{flex:none;display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:12px;align-items:start}
 .main{flex:1;min-height:0;display:grid;grid-template-columns:380px minmax(0,1fr);
       grid-template-rows:minmax(0,1fr);gap:12px}
 /* grid 子项默认 min-height:auto，会被内容撑大而不肯缩——下排正是这样把整页顶出 91 px。
@@ -260,6 +260,62 @@ input::placeholder{color:var(--fg-dim);opacity:.65}
 .drop-box b{display:block;font-size:14px;font-weight:600;margin-bottom:5px}
 .drop-box span{font-size:12px;color:var(--fg-dim)}
 
+/* ── 步骤工作台 + 分裂按钮 + 随步引导（v0.11.1）──────────────────────── */
+.card.workflow{display:flex;flex-direction:column;gap:0}
+.stepper{display:flex;align-items:center;gap:6px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.step-tab{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font:inherit;font-size:12px;font-weight:500;
+  color:var(--fg-dim);background:var(--bg-soft);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.step-tab:hover{color:var(--fg);background:var(--hover)}
+.step-tab.active{color:var(--ink);background:var(--accent);border-color:var(--accent-deep);font-weight:600}
+.step-tab .st-no{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:4px;font-size:10.5px;
+  background:var(--surface);color:var(--fg-dim);border:1px solid var(--line)}
+.step-tab.active .st-no{background:var(--surface);color:var(--ink);border-color:var(--accent-deep)}
+.step-tab.done:not(.active){border-color:var(--ok);color:var(--fg)}
+.step-tab.done:not(.active) .st-no{background:var(--ok);color:var(--surface);border-color:var(--ok)}
+.step-tab:focus{outline:2px solid var(--accent-deep);outline-offset:1px}
+.step-collapse{margin-left:auto}
+.step-pane{display:block}
+.welcome-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;margin-bottom:8px;
+  border:1px solid var(--line-strong);border-radius:9px;background:var(--tint);font-size:12px}
+.welcome-bar .wb-txt{color:var(--fg);min-width:0}
+.welcome-bar .wb-acts{display:flex;gap:6px;flex:none}
+.param-row{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px;align-items:center}
+.param-row .p-item{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--fg-dim)}
+.param-row .p-item span{white-space:nowrap}
+.param-row .num{flex:0 0 74px;padding:5px 8px}
+.step-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.split{position:relative;display:inline-flex;align-items:stretch}
+.split-main{border-top-right-radius:0;border-bottom-right-radius:0}
+.split-caret{border-top-left-radius:0;border-bottom-left-radius:0;padding:6px 9px;min-width:28px}
+.split .split-main.primary + .split-caret{
+  background:var(--accent);border-color:var(--accent-deep);color:var(--ink);border-left-color:var(--accent-deep)}
+.split .split-main.primary + .split-caret:hover{background:var(--hover-accent)}
+.split-menu{position:absolute;top:calc(100% + 4px);left:0;min-width:205px;z-index:50;padding:4px;
+  background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;box-shadow:0 8px 24px var(--shadow);
+  display:flex;flex-direction:column;gap:2px}
+.split-item{display:flex;flex-direction:column;align-items:flex-start;width:100%;padding:6px 10px;border:0;border-radius:7px;
+  background:transparent;color:var(--fg);font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.split-item:hover:not([disabled]){background:var(--hover)}
+.split-item[disabled]{opacity:.45;cursor:default}
+.split-item:focus{outline:2px solid var(--accent-deep);outline-offset:-1px}
+.split-sub{font-size:10.5px;color:var(--fg-dim);margin-top:1px}
+.split-sep{border:0;border-top:1px solid var(--line);margin:3px 4px}
+.next-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;padding:6px 10px;
+  border:1px solid var(--ok);border-radius:9px;background:var(--tint);font-size:12px}
+.next-bar .nb-txt{color:var(--fg);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.real-pill{font-style:normal;font-size:10.5px;padding:1px 7px;border:1px solid var(--line-strong);border-radius:8px;color:var(--fg-dim)}
+.real-pill[data-kind="ok"]{border-color:var(--ok);color:var(--ok)}
+.real-pill[data-kind="warn"]{border-color:var(--warn);color:var(--warn)}
+.card.run-card .card-head{gap:6px;margin-bottom:7px}
+.card.run-card .card-head .hint{margin-left:auto}
+.btn-run.sm{padding:2px 8px;font-size:12px}
+.card.run-card .act-foot{margin-top:6px}
+.card.run-card .act-foot .hint{margin:0}
+.card.run-card ul.flow{max-height:118px;margin-top:7px}
+#rail li{cursor:pointer}
+#rail li:hover{color:var(--fg)}
+.wrap.collapsed #card-inputs > :not(.inputbar){display:none!important}
+
 /* ── 输入条（0.9 A）：图纸与参数收起后的一行摘要。
    收起只藏这一张卡，不动「核对与产出」「运行」——那两张不是输入。
    默认展开：新人第一次打开不该先找「怎么展开」。解析成功自动收；用户手动展开过就不再自动收。 ── */
@@ -335,16 +391,16 @@ html[data-theme="dark"]{
 /* ── 灯具选择面板（灯库清单，只读展示）────────────────────────────
    放在「更多输入」里：与「型号 .ies」同一个语义位置（选灯），
    默认收起，不改变 0.9 的一屏布局契约。颜色全走 token，暗色自动跟随。 */
-.lamp{border-top:1px dashed var(--line);margin-top:10px;padding-top:10px}
-.lamp-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.lamp{border-top:0;margin-top:0;padding-top:0}
+.lamp-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .lamp-head b{font-size:12px}
 .lamp-count{flex:1 1 auto;font-size:11.5px;color:var(--fg-dim);font-variant-numeric:tabular-nums}
-.lamp-filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.lamp-filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
 .lamp-filters .path{flex:1 1 170px}
 .lamp-filters .num{flex:0 0 92px}
 .lamp-filters select{padding:6px 8px;font:inherit;font-size:12px;color:var(--fg);
   background:var(--surface);border:1px solid var(--line-strong);border-radius:6px}
-.lamp-list{max-height:210px;overflow:auto;border:1px solid var(--line);border-radius:8px;
+.lamp-list{max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:8px;
   background:var(--surface)}
 .lamp-list .hint{padding:10px;margin:0}
 .lamp-row{display:grid;grid-template-columns:20px minmax(0,1.7fr) minmax(0,.85fr) 58px 72px 56px 62px 66px;

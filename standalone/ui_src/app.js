@@ -51,10 +51,16 @@ function syncProject() {
   $('sb-project').textContent = name;
   $('sb-project').title = v || '未选图纸';
 }
-$('dxf').addEventListener('change', syncProject);
-$('dxf').addEventListener('input', syncProject);
+function syncWelcome() {
+  const wb = $('welcome-bar');
+  if (!wb) return;
+  wb.hidden = Boolean(($('dxf') && $('dxf').value.trim()) || '');
+}
+$('dxf').addEventListener('change', () => { syncProject(); syncWelcome(); });
+$('dxf').addEventListener('input', () => { syncProject(); syncWelcome(); });
 syncProject();
 loadInputs();
+syncWelcome();
 
 // ── 通用确认框：只给高风险/不可逆动作加阻力 ──
 // 默认兜底：askConfirm 未调用时，取消/确认也能关框，避免空框卡住界面。
@@ -232,6 +238,10 @@ function renderRail() {
     li.className = cls;
     li.innerHTML = esc(name) + tail;
   }
+  const s1 = $('tab-step1'), s2 = $('tab-step2'), s3 = $('tab-step3');
+  if (s1) s1.classList.toggle('done', RAIL.done >= 2);
+  if (s2) s2.classList.toggle('done', RAIL.done >= 5);
+  if (s3) s3.classList.toggle('done', RAIL.done >= 6);
 }
 
 // 每个动作回执都带 manifest_stage，就地推进轨道。
@@ -289,9 +299,13 @@ function renderSummary(r) {
           furn: `${f.adopted}/${f.count}`, ceil: r.room.ceiling_h_m, passed, total: r.checks.length };
   $('sum-copy').hidden = false;
   setStatus(`已解析 ${r.room.area_m2} m² · 检查 ${passed}/${r.checks.length}`,
-    `下一步：看核对图，或跑流水线。房间 ${r.room.points} 点，灯位 ${r.luminaires.total} 个，家具 ${f.adopted}/${f.count} 件。`);
+    `房间 ${r.room.points} 点，灯位 ${r.luminaires.total} 个，家具 ${f.adopted}/${f.count} 件。`);
   $('sum-when').textContent = `${passed}/${r.checks.length} 通过 · ${new Date().toLocaleTimeString()}`;
   $('sum-when').dataset.kind = r.ok ? 'ok' : 'warn';
+  if ($('next-txt-1') && $('next-bar-1')) {
+    $('next-txt-1').textContent = `已识别 ${r.room.area_m2} m²、${r.luminaires.total} 个灯位`;
+    $('next-bar-1').hidden = false;
+  }
   // 0.9 A：解析成功就把「图纸与参数」收起，把高度让给核对图（用户手动展开过则不动）
   autoCollapseAfterParse();
   $('checks').innerHTML = r.checks.map((c) => `<li class="${c.pass ? 'ok' : 'warn'}"><span class="dot"></span>${c.name}<span class="det">${c.detail}</span></li>`).join('');
@@ -318,30 +332,41 @@ $('sum-copy').onclick = async () => {
 };
 // 清空输入：高频可逆动作，一键归零并忘掉恢复记录
 $('clear-inputs').onclick = async () => {
-  const ok = await askConfirm('清空输入', '清空所有路径与参数，并忘掉上次的记录。示例图纸可以重新点「填入示例路径」。', '清空');
+  const ok = await askConfirm('清空输入', '清空所有路径与参数，并忘掉上次的记录。', '清空');
   if (!ok) return;
   ['dxf', 'dxf-lum', 'pdf', 'ies', 'evo', 'gb'].forEach((id) => { const el = $(id); if (el) el.value = ''; });
   $('ceil').value = '4.0'; $('flux').value = '3000'; $('target').value = '300';
   try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+  syncProject();
+  syncWelcome();
+  if ($('next-bar-1')) $('next-bar-1').hidden = true;
+  if ($('next-bar-2')) $('next-bar-2').hidden = true;
   hint($('act-hint'), '已清空输入', 'ok');
 };
 
-$('demo').onclick = async () => {
+async function fillDemoInputs() {
   try {                                    // 示例图纸随包携带，路径问服务要（到别人机器上也能用）
     const s = await (await fetch('/api/samples')).json();
     if (!s.ok) throw new Error('no samples');
     $('dxf').value = s.dxf; $('dxf-lum').value = s.dxf_lum || '';
     saveInputs();
+    syncProject();
+    syncWelcome();
     hint($('act-hint'), '已填入示例路径');
+    return true;
   } catch {
     // 不再回落到本机开发路径：写死的 D:\dev\... 在别人电脑上必然指向不存在的位置，
     // 而且界面还会说「已填入」，看起来一切正常。查不到就说查不到。
     $('dxf').value = ''; $('dxf-lum').value = '';
-    hint($('act-hint'), '示例图纸没找到——请手动填你的 .dxf 完整路径');
+    syncProject();
+    syncWelcome();
+    hint($('act-hint'), '示例图纸没找到——请手动填你的 .dxf 完整路径', 'warn');
+    return false;
   }
-};
+}
+$('demo').onclick = () => fillDemoInputs();
 $('run').onclick = async () => {
-  if (!body().dxf) return hint($('act-hint'), '先填布局图路径', 'warn');
+  if (!body().dxf) { setActiveStep(1); $('dxf').focus(); return hint($('act-hint'), '先填布局图路径', 'warn'); }
   $('run').disabled = true; hint($('act-hint'), '解析中…');
   try {
     const r = await post('/parse', body());
@@ -362,7 +387,7 @@ $('run').onclick = async () => {
   finally { $('run').disabled = false; }
 };
 $('all').onclick = async () => {
-  if (!body().dxf) return hint($('act-hint'), '先填布局图路径', 'warn');
+  if (!body().dxf) { setActiveStep(1); $('dxf').focus(); return hint($('act-hint'), '先填布局图路径', 'warn'); }
   hint($('act-hint'), '一条龙进行中（解析→核对→生成输入）…');
   try {
     const r = await post('/all', body());
@@ -400,7 +425,7 @@ $('inputs').onclick = async () => {
   hint($('act-hint'), '已生成 DIALux 输入', 'ok');
 };
 $('report').onclick = async () => {
-  if (!body().pdf) return hint($('act-hint'), '先填 DIALux 报告 PDF 路径', 'warn');
+  if (!body().pdf) { setActiveStep(3); $('pdf').focus(); return hint($('act-hint'), '先填 DIALux 报告 PDF 路径', 'warn'); }
   hint($('act-hint'), '抽数中（大报告要等一两分钟）…');
   const r = await post('/report', body());
   if (!r.ok) return hint($('act-hint'), '没做成：' + why(r), 'warn');
@@ -695,6 +720,9 @@ function finish(s) {
     if (em.e_avg) setStatus(`DIALux 实测 Ē ${rnum(em.e_avg.value, 0)} lx`,
       '实测值从 DIALux 报告里抽；达标标记按国标判据显示。');
   }
+  if (s.status === 'done' && ['replace_from_plan', 'import_luminaire', 'place_luminaire_at'].indexOf(String(s.action || '')) >= 0) {
+    if ($('next-bar-2')) $('next-bar-2').hidden = false;
+  }
 }
 
 async function pollOnce() {
@@ -747,10 +775,10 @@ function resetRun() {
   $('run-pct').textContent = '—';
   $('run-stage').textContent = '未开始';
   $('run-stage').dataset.kind = '';
-  $('run-msg').textContent = '点「开始跑流水线」';
+  $('run-msg').textContent = '等待开始';
   $('run-age').hidden = true;
   $('run-age').textContent = '';
-  $('flow').innerHTML = '<li class="muted">跑起来后逐条列出：步骤名 ／ 适配器 ／ 关键指标 ／ 校验</li>';
+  $('flow').innerHTML = '<li class="muted">运行后在此列出各步状态与校验</li>';
   $('btn-stop').disabled = true;
 }
 
@@ -802,7 +830,7 @@ let advOpen = false;
 function setAdv(on) {
   advOpen = on;
   advRows().forEach((r) => { r.hidden = !on; });
-  $('adv').textContent = on ? '收起更多输入' : '更多输入';
+  $('adv').textContent = on ? '收起单型号 IES' : '单型号 IES';
 }
 $('adv').onclick = () => setAdv(!advOpen);
 
@@ -811,9 +839,9 @@ $('btn-launch').onclick = async () => {
   // 计算进程 3 秒必崩），这条约束属于执行器，不该让界面背。
   const evo = ($('evo')?.value || '').trim();
   if (!evo) {
-    setAdv(true);
+    setActiveStep(2);
     $('evo').focus();
-    return hint($('act-hint'), '先填「DIALux 工程 .evo」：落灯和计算都要有一个已打开的工程', 'warn');
+    return hint($('act-hint'), '先填「工程 .evo」路径', 'warn');
   }
   await startJob('/real/launch_dialux', { evo }, '正在启动 DIALux 并打开工程（大工程要十几秒）…');
   refreshReal();
@@ -822,9 +850,10 @@ $('btn-launch').onclick = async () => {
 $('btn-ies').onclick = async () => {
   const ies = $('ies').value.trim();
   if (!ies) {
+    setActiveStep(2);
     setAdv(true);                        // 缺什么就把那个框露出来，别让人去猜藏在哪
     $('ies').focus();
-    return hint($('act-hint'), '先填「灯型号 IES」：要导入 DIALux 的 .ies 文件路径', 'warn');
+    return hint($('act-hint'), '先填「型号 .ies」路径', 'warn');
   }
   const payload = { ies };
   // 有指纹就带上：后端在起线程前比对，文件被换过直接拒，不会静默送错灯。
@@ -839,7 +868,7 @@ $('btn-place').onclick = async () => {
   // prototype 故意不给 —— 让 DIALux 用当前选中的型号；拿图块名（CIRCLE-r7.6）冒充型号会落错灯。
   let ir;
   try { ir = await (await fetch('/file/ir.json')).json(); }
-  catch { return hint($('act-hint'), '还拿不到灯位：先在卡片 2 点「解析」', 'warn'); }
+  catch { return hint($('act-hint'), '还拿不到灯位：先在第 1 步完成「解析并核对」', 'warn'); }
   const lum = ((ir.storeys || []).flatMap((st) => st.spaces || []))
     .flatMap((sp) => sp.luminaires || []);
   if (!lum.length) return hint($('act-hint'), '这张图没解析出灯位：换一张带灯位的布局图', 'warn');
@@ -1011,7 +1040,94 @@ fetch('/api/ping').then((r) => r.json())
   .then((s) => { if (s && s.version) { $('ver').textContent = 'v' + s.version; $('sb-ver').textContent = 'v' + s.version; } })
   .catch(() => {});
 
-// ── 新手引导：第一次打开自动出现；勾「不再显示」就记住；右下角 ? 随时再看
+// ── 三步工作台 + 分裂按钮下拉 + 随步引导（v0.11.1）────────────────────
+let activeStep = 1;
+function closeSplitMenus() {
+  document.querySelectorAll('.split-menu').forEach((m) => { m.hidden = true; });
+  document.querySelectorAll('.split-caret').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+}
+function setActiveStep(step, opts) {
+  const n = Math.max(1, Math.min(3, Number(step) || 1));
+  activeStep = n;
+  closeSplitMenus();
+  if (!(opts && opts.keepCollapsed) && document.querySelector('.wrap').classList.contains('collapsed')) {
+    setTopCollapsed(false, true);
+  }
+  [1, 2, 3].forEach((i) => {
+    const pane = $('pane-step' + i);
+    const tab = $('tab-step' + i);
+    const on = i === n;
+    if (pane) pane.hidden = !on;
+    if (tab) {
+      tab.classList.toggle('active', on);
+      tab.setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+  });
+  if (n === 2 && !LAMP.loaded) loadLamps();
+}
+document.querySelectorAll('.step-tab[data-step]').forEach((tab) => {
+  tab.addEventListener('click', () => setActiveStep(Number(tab.dataset.step)));
+});
+document.querySelectorAll('#rail li[data-k]').forEach((li) => {
+  li.addEventListener('click', () => {
+    const k = Number(li.dataset.k);
+    setActiveStep(k <= 2 ? 1 : (k <= 4 ? 2 : 3));
+  });
+});
+document.querySelectorAll('.split-caret').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const menuId = btn.getAttribute('aria-controls');
+    const menu = menuId ? $(menuId) : null;
+    if (!menu) return;
+    const willOpen = menu.hidden;
+    closeSplitMenus();
+    menu.hidden = !willOpen;
+    btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  });
+});
+document.querySelectorAll('.split-menu').forEach((menu) => {
+  menu.addEventListener('click', (e) => {
+    if (e.target.closest('.split-item')) closeSplitMenus();
+  });
+});
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.split')) closeSplitMenus();
+});
+if ($('welcome-pick')) {
+  $('welcome-pick').onclick = () => {
+    const btn = document.querySelector('.pick[data-kind="dxf"]');
+    if (btn) btn.click();
+  };
+}
+if ($('welcome-demo')) {
+  $('welcome-demo').onclick = async () => {
+    const ok = await fillDemoInputs();
+    if (ok && ($('dxf').value || '').trim()) $('all').click();
+  };
+}
+if ($('go-step2')) $('go-step2').onclick = () => setActiveStep(2);
+if ($('go-step3')) $('go-step3').onclick = () => setActiveStep(3);
+if ($('toggle-crit')) {
+  $('toggle-crit').onclick = () => {
+    setActiveStep(3);
+    const panel = $('panel-crit');
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    $('toggle-crit').textContent = panel.hidden ? '编辑国标判据' : '收起国标判据';
+  };
+}
+if ($('toggle-entry')) {
+  $('toggle-entry').onclick = () => {
+    setActiveStep(3);
+    const panel = $('panel-entry');
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    $('toggle-entry').textContent = panel.hidden ? '从指定步骤续跑' : '收起指定步骤续跑';
+  };
+}
+
+// ── 三步速查弹窗：不拦首次进入，右下角 ? 随时查看 ─────────────────────
 const TOUR_KEY = 'gs.tour.seen';
 const tour = $('tour');
 $('tour-open').onclick = () => { tour.hidden = false; };
@@ -1019,15 +1135,16 @@ $('tour-ok').onclick = () => {
   if ($('tour-never').checked) { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) {} }
   tour.hidden = true;
 };
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { tour.hidden = true; $('confirm').hidden = true; } });
-// Ctrl/Cmd+Enter ＝ 一条龙。和点按钮走同一条路径，不另起一套流程。
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { tour.hidden = true; $('confirm').hidden = true; closeSplitMenus(); }
+});
+// Ctrl/Cmd+Enter ＝ 解析并核对。和点按钮走同一条路径，不另起一套流程。
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !$('all').disabled) {
     e.preventDefault();
     $('all').click();
   }
 });
-try { if (!localStorage.getItem(TOUR_KEY)) tour.hidden = false; } catch (e) { tour.hidden = false; }
 
 // ── 文件选择器：每个路径框后面的「…」 → 后端弹原生对话框 ──
 document.querySelectorAll('.pick').forEach((b) => {
@@ -1040,6 +1157,8 @@ document.querySelectorAll('.pick').forEach((b) => {
         const id = b.dataset.target || (kind === 'dxf_lum' ? 'dxf-lum' : kind);
         $(id).value = r.path;
         saveInputs();
+        syncProject();
+        syncWelcome();
         hint($('act-hint'), '已选：' + r.path);
       } else if (!r.ok) {
         hint($('act-hint'), '选择器没开起来：' + (r.error || r.message || '未知错误'), 'warn');
@@ -1149,6 +1268,7 @@ window.__gsDropFiles = (paths) => {
   const n = dxf.length + pdf.length + ies.length + evo.length;
   hint($('act-hint'), n ? ('已放入 ' + n + ' 个文件（按类型归位）') : '没有认出的文件（要 .dxf / .pdf / .ies / .evo）', n ? '' : 'warn');
   syncProject();
+  syncWelcome();
 };
 // ── 拖放提示层：壳在 Enter/Leave 时调 __gsDragState ──
 // 浏览器直开（开发态）没有 __GS_TOKEN，也没有壳，才用原生 drag 事件兜底；
@@ -1202,7 +1322,7 @@ $('top-collapse').onclick = () => setTopCollapsed(true, false);
 ['dxf', 'ceil', 'flux', 'target'].forEach((id) => $(id).addEventListener('input', syncInputBar));
 // 缺必填时先把面板展开，别让人对着收起态找输入框（capture：抢在原来的提示之前）
 ['run', 'all'].forEach((id) => $(id).addEventListener('click', () => {
-  if (!($('dxf').value || '').trim()) setTopCollapsed(false);
+  if (!($('dxf').value || '').trim()) { setTopCollapsed(false); setActiveStep(1); }
 }, true));
 syncInputBar();
 
@@ -1562,7 +1682,7 @@ async function mapLamps(assignments) {
   catch (e) { $('lamp-hint').textContent = String(e.message || e); return; }
   if (r && r.status === 'ok') {
     $('lamp-hint').textContent = `方案已生成：${r.total_count} 盏，型号与盏数都来自图纸。`
-      + `下一步：重跑「生成 DIALux 输入」（让 STF 带上型号名），导入 STF 后点「按型号批量换型」。`;
+      + `下一步：在第 1 步菜单点「仅生成 DIALux 输入」更新 STF，再点下方「按型号批量换型」。`;
   } else if (r && r.status === 'ask') {
     $('lamp-hint').textContent = r.message || '有几组需要你定型号。';
   } else {

@@ -12,7 +12,7 @@
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
 | 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `44dc95e`（`v0.11.0` 已合 `main` 并发 Release，打包代码 `9477020`） |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `74f0f23`（`v0.11.0` 已合 `main` 并发 Release，打包代码 `1181ff3`） |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `v0.11.1` 开发态（`main` / `v0.11.0` 已发布于 `74f0f23`） |
 | DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` / `main` | `fb3686f`（`v0.11.0` 已合 `main` 并发 Release，打包代码 `13cfabb`） |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
@@ -65,6 +65,10 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
 - ~~`standalone/ui.html` 五步导航~~ **已由六步轨道覆盖**（2026-11-30 起；2026-12-10 复核）：轨道只读 `manifest_stage`、不承担跳转。界面源现为 `standalone/ui_src/`，`ui.html` 是构建产物（`tools/build_ui.py` 拼回）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-14（`v0.11.1` 前端精简与新手指引重构完成，本地提交于 `feat/webview2-shell`，未打包 / 未 push / 未合 main）**：
+  - **【信息架构收敛】** 依据渐进披露原则（`ui-cognitive-audit` + `ux-writer` + `headless-ui-probe`），将 [standalone/ui_src/](file:///D:/homework/optiflow-app/standalone/ui_src/) 从三卡 35+ 按钮 / 4 个并发橙色主按钮收敛为「**三步工作台（`1. 导图核对` / `2. 选灯进 DIALux` / `3. 读数与交付`）+ 分裂按钮 `[主动作 | ▾]` + 空态双入口（`选择图纸` / `试用内置示例`）+ 随步直达引导条**」；取消首次打开阻塞文字墙弹窗（保留右下角 `?` 打开「光枢三步速查」）；「灯具选择」移入第 2 步主体；`按坐标落灯` / `单步调试` / `编辑国标判据` / `指定步骤续跑` 收进各步 `▾` 下拉菜单，保留全部 82 个基线 ID 与暗色 `--ink` token。
+  - **【Headless 实测与回归门禁】** Edge headless 实测：`.top` 高度由 `352px` 降至 **`276px`**（-76px），`1280×720` / `1366×768` / `1280×880` 三档基线整页高均降 77px，Step 1/2/3 各自全屏可见 `.primary` 按钮均严格为 **1 个**，`clipped_count=0`，`1280×880` 与 `1024×768` 初始/滚到底两态 `.statusbar` vs `.resbar` 及 `.help-btn` vs `.statusbar` 全部 **`overlap=false`**，暗色主按钮文字维持 `rgb(45, 45, 45)`，JS 错误 `0`。`pytest tests/test_ui_bundle.py tests/test_stf_batch.py standalone/tests/test_ui_start_contract.py tests/test_app_action_contract.py -q` **62 passed（0 failed / 0 skipped）**、`build_ui.py --check ok`。**待决策**：是否立即重新打包 `v0.11.1` 放上桌面人眼验收。
 
 - **▶ 2026-12-14（`v0.11.0` 三仓正式发布完成 + 下一迭代登记 `v0.11.1` UI 精简改版）**：
   - **【代码零漂移与 CHANGELOG 收口】** 三仓仅更新 `CHANGELOG.md`（壳 `74f0f23` / 平台 `44dc95e` / 解析器 `fb3686f`），`git diff 1181ff3..74f0f23`、`9477020..44dc95e`、`13cfabb..fb3686f` 仅含文档变更，`build_ui.py --check` 返回 `ok`。

@@ -419,9 +419,15 @@ def test_replace_passes_source_count_and_assume_selected(monkeypatch, tmp_path: 
 
 
 def test_tour_covers_batch_replacement() -> None:
-    """新手指引不能停在旧四步：真机批量换型现在在主航道上。"""
+    """新手指引不能停在旧四步：真机批量换型现在在主航道上，且不阻塞首屏。"""
     src = (STANDALONE / "ui_src" / "index.html").read_text(encoding="utf-8")
-    assert "第一次用？照这五步走" in src
+    js = (STANDALONE / "ui_src" / "app.js").read_text(encoding="utf-8")
+    assert "光枢三步速查" in src
     assert "按型号批量换型" in src
-    assert "别点「按坐标落灯」" in src
+    assert "按坐标落灯" in src
+    # v0.11.1：三步工作台 + 分裂按钮收敛，旧坐标落灯收进 Step 2 下拉菜单，首启不自动弹 tour
+    assert 'id="pane-step1"' in src and 'id="pane-step2"' in src and 'id="pane-step3"' in src
+    assert 'id="split-s1"' in src and 'id="split-s2"' in src and 'id="split-s3"' in src
+    assert 'id="welcome-bar"' in src and 'id="welcome-demo"' in src
+    assert "if (!localStorage.getItem(TOUR_KEY)) tour.hidden = false" not in js
 
