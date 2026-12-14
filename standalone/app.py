@@ -253,12 +253,7 @@ def _run_artifact_dir(run_id: str) -> Path:
 
 
 def _run_artifact_file(run_id: str | None, name: str) -> Path:
-    """读产物：优先这次运行自己的 artifacts/，没有再退回 work/（旧 run 兼容）。
-
-    写点迁到 ``runs/<run_id>/artifacts/`` 之后，读点必须跟着走，否则会出现
-    「产物明明生成了，状态栏还说没有 / 交付包把它当缺件」。这里不建目录——
-    读不到就是读不到，不冒充。
-    """
+    """读产物：优先这次运行自己的 artifacts/，没有再查 manifest 登记路径（如内容寻址 ir），最后退回 work/。"""
     if run_id:
         try:
             p = _workflow().store.artifact_dir(run_id) / name
@@ -266,6 +261,13 @@ def _run_artifact_file(run_id: str | None, name: str) -> Path:
             p = None
         if p is not None and p.is_file():
             return p
+        if name == "ir.json":
+            try:
+                ir_p = Path(_workflow().artifact_path(run_id, "ir"))
+                if ir_p.is_file():
+                    return ir_p
+            except Exception:  # noqa: BLE001
+                pass
     return WORK / name
 
 
