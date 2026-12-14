@@ -3,6 +3,29 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.0.0 — 2026-12-14
+
+**Phase 7 终极大升级 & 全计划收口**：接入大模型受控辅助能力（空间/家具用途识别、对话式改参 diff 预览、GB/T 50034-2024 条文 RAG 页码溯源）并升级多项目工作区、五步主航道流程条与「快速选灯（离线） vs AI 深度优化」双档闭环；无模型配置时保持 100% 离线确定性自足（所有既有 `v0.15.0` 接口与产物完全兼容）。
+
+### 新增
+
+- **受控 AI 助手模块与接口（`standalone/app_ai.py`、`standalone/app_routes_ext.py`）**：
+  - `GET/POST /api/ai/config`：可选连接本机 Magpie（`127.0.0.1:3425`）或其它 OpenAI 兼容网关，配置仅存本地运行根 `ai_config.json`（不入代码仓、响应脱敏），支持一键连通探测。
+  - `POST /api/ai/infer_purpose`：识别房间国标用途（视频会议室 `750 lx` / 会议室 `300 lx` / 办公等）与 `evaluation_mode=ask` 圆桌用途，带置信度待人工确认。
+  - `POST /api/ai/intent`：支持中文自然语言改参/选灯筛选指令，仅返回白名单动作 JSON 与 `before -> after` 参数 diff，人工点击确认后才经既有校验接口生效。
+  - `POST /api/ai/gb_search`：检索 GB/T 50034-2024 核验条文与本地 PDF 入库条文，附 PDF 页码与一键套用判据按钮。
+  - `POST /api/ai/deep_optimize`：第 2 步「AI 深度优化」双档接口，结合 Top-3 原厂配光与分组 DALI 调光生成结构化优化 diff 预览（无模型配置时自动走确定性最优并如实标注）。
+- **多项目工作区与五步主航道（`#wb-drawer` / `#ai-drawer` / `#rail`）**：
+  - 状态栏新增「工作区」与「AI 助手 · 离线」入口抽屉，支持 `进行中 / 已归档` 项目筛选与归档管理（`GET /api/workspace/projects`、`POST /api/workspace/archive`）。
+  - 顶部 `#rail` 升级为五步流程条：`01 图纸与空间 → 02 选灯与调光 → 03 生成与交接 → 04 真机复算 → 05 验收与交付`。
+  - 第 2 步明确拆分为「快速选灯（离线）」与「AI 深度优化」双档按钮，确保离线用户零门槛可用。
+- **门禁基线（2026-12-14）**：`build_ui.py --check ok`；裸环境 `pytest tests` 实测 `272 passed, 42 skipped, 0 failed`，完整环境 `pytest tests` 实测 `315 passed, 1 skipped, 0 failed`。
+
+### 已知问题与诚实边界
+
+- 本版经实测接入本机 Magpie `http://127.0.0.1:3425/v1`（`group/deepseek`）可返回结构化用途建议，同时无外部模型配置时全部主流程 100% 离线确定性通过；
+- A1 进程内光度预估仍维持 `uncalibrated_relative_ranking_only`，DIALux GUI 真机复算仍待用户在真实桌面运行复核。
+
 ## v0.15.0 — 2026-12-14
 
 Phase 6 离线全功能收口：单灯参数微调闭环、逐席位 UGR 棒棒糖图、多方案指标对比看板、GB/T 50034-2024 待核判据核清、界面层四道关归档与 A1 Oracle 校准脚手架上线（向后兼容旧 run 与旧产物格式）。

@@ -13,12 +13,11 @@
     <div class="mark"></div>
     <div class="who"><h1>光枢 · 独立版 <span class="ver" id="ver"></span></h1><p class="sub" id="status" aria-live="polite">选房间布局图，或点「试用内置示例」</p></div>
     <ol class="rail" id="rail">
-      <li data-k="1" title="查看第 1 步：导图核对">选图纸</li>
-      <li data-k="2" title="查看第 1 步：导图核对">认图</li>
-      <li data-k="3" title="查看第 2 步：选灯进 DIALux">选灯</li>
-      <li data-k="4" title="查看第 2 步：选灯进 DIALux">送进 DIALux</li>
-      <li data-k="5" title="查看第 3 步：读数与交付">算完读数</li>
-      <li data-k="6" title="查看第 3 步：读数与交付">出报告交付</li>
+      <li data-k="1" title="第 1 步：图纸解析与空间核对">01 图纸与空间</li>
+      <li data-k="2" title="第 2 步：选灯与调光方案">02 选灯与调光</li>
+      <li data-k="3" title="第 2–3 步：生成输入与交接">03 生成与交接</li>
+      <li data-k="4" title="第 3 步：DIALux 真机复算">04 真机复算</li>
+      <li data-k="5" title="第 3 步：合规验收与交付">05 验收与交付</li>
     </ol>
   </div>
 
@@ -82,7 +81,8 @@
         <div class="lamp">
           <div class="lamp-head">
             <b>灯具选择</b><select id="lamp-source" title="灯具来源"><option value="local">本地灯库</option><option value="ieslibrary">在线 ieslibrary</option></select><span class="lamp-count" id="lamp-count">还没读灯库</span>
-            <button class="btn sm" id="lamp-recommend-btn" type="button" title="按图纸灯位与目标照度快速筛选本地灯库，推荐 Top-3 原厂配光方案">一键快速选灯</button>
+            <button class="btn sm" id="lamp-recommend-btn" type="button" title="离线确定性快速筛选本地灯库，推荐 Top-3 原厂配光方案（无模型完全可用）">快速选灯（离线）</button>
+            <button class="btn sm" id="lamp-ai-opt-btn" type="button" title="结合大模型与 DALI 调光生成深度优化方案 diff（需人审确认才落盘）">AI 深度优化</button>
             <button class="btn sm" id="lamp-refresh" type="button">刷新灯库</button>
           </div>
           <div class="lamp-filters">
@@ -96,6 +96,7 @@
           </div>
           <div class="lamp-list" id="lamp-list"></div>
           <div class="lamp-rec" id="lamp-rec" hidden></div>
+          <div class="ai-diff-card" id="lamp-ai-diff" hidden></div>
           <div class="lamp-plan" id="lamp-plan" hidden></div>
           <p class="hint" id="lamp-hint">灯库清单只读：IES 就绪的条目才能送进 DIALux；缺件条目会标红。</p>
         </div>
@@ -296,9 +297,11 @@
 </div>
 
 <div class="statusbar" id="statusbar" aria-live="off">
+  <button class="themebtn" id="btn-workspace" type="button" title="打开多项目工作区（进行中 / 已归档）">工作区</button>
   <span>工程：<b id="sb-project">未选图纸</b></span>
   <span><i class="dot" id="sb-dialux-dot"></i><span id="sb-dialux">DIALux 未检测</span></span>
   <span class="spacer"></span>
+  <button class="themebtn" id="btn-ai-open" type="button" title="打开 AI 助手：受控改参 / 用途识别 / 国标检索 / 模型设置">AI 助手 · 离线</button>
   <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 解析并核对</span>
   <button class="themebtn" id="theme-toggle" type="button" title="切换深色 / 浅色">☾</button>
   <span id="sb-ver">v—</span>
@@ -347,6 +350,61 @@
     </div>
   </div>
 </div>
+
+<aside class="drawer drawer-left" id="wb-drawer" aria-label="多项目工作区" hidden>
+  <div class="drawer-head">
+    <b>项目工作区</b>
+    <button class="btn sm" id="wb-refresh" type="button">刷新</button>
+    <button class="btn sm" id="wb-close" type="button">关闭</button>
+  </div>
+  <div class="drawer-tabs">
+    <button class="btn sm on" id="wb-filter-active" type="button">进行中</button>
+    <button class="btn sm" id="wb-filter-archived" type="button">已归档</button>
+  </div>
+  <div class="drawer-body" id="wb-list"><p class="hint">加载运行列表…</p></div>
+</aside>
+
+<aside class="drawer drawer-right" id="ai-drawer" aria-label="AI 助手与国标检索" hidden>
+  <div class="drawer-head">
+    <b>AI 助手（受控人审 · 无模型自足）</b>
+    <button class="btn sm" id="ai-close" type="button">关闭</button>
+  </div>
+  <div class="drawer-tabs">
+    <button class="btn sm on" id="ai-tab-intent" type="button" data-pane="intent">对话改参</button>
+    <button class="btn sm" id="ai-tab-purpose" type="button" data-pane="purpose">用途识别</button>
+    <button class="btn sm" id="ai-tab-gb" type="button" data-pane="gb">国标 RAG</button>
+    <button class="btn sm" id="ai-tab-cfg" type="button" data-pane="cfg">模型设置</button>
+  </div>
+  <div class="drawer-body">
+    <div id="ai-pane-intent">
+      <p class="hint">输入指令（仅生成参数 diff 预览，确认后才生效）：如「把目标照度改成 750」「筛选 4000K、35W 以下面板灯」</p>
+      <div class="row"><input id="ai-intent-input" class="path" placeholder="输入改参或筛选指令…"><button class="btn sm primary" id="ai-intent-run" type="button">解析</button></div>
+      <div id="ai-intent-preview" class="ai-box"></div>
+    </div>
+    <div id="ai-pane-purpose" hidden>
+      <p class="hint">识别当前图纸房间国标类别与圆桌/模糊家具用途（高置信建议＋低置信追问）：</p>
+      <div class="row"><input id="ai-purpose-hint" class="path" placeholder="补充用途线索（如：远程视频会议、圆桌讨论）"><button class="btn sm primary" id="ai-purpose-run" type="button">识别</button></div>
+      <div id="ai-purpose-out" class="ai-box"></div>
+    </div>
+    <div id="ai-pane-gb" hidden>
+      <p class="hint">检索 GB/T 50034-2024 核验条文（带 PDF 页码溯源，支持一键套用判据）：</p>
+      <div class="row"><input id="ai-gb-input" class="path" placeholder="搜索场所或条文（如：视频会议室、维护系数、LPD）"><button class="btn sm primary" id="ai-gb-run" type="button">检索</button></div>
+      <div id="ai-gb-out" class="ai-box"></div>
+    </div>
+    <div id="ai-pane-cfg" hidden>
+      <p class="hint">可选连接本机 Magpie（<code>http://127.0.0.1:3425/v1</code>）或其它 OpenAI 兼容网关；关闭时所有主流程 100% 离线确定性可用。</p>
+      <div class="row"><label class="lbl" for="ai-cfg-url">网关 URL</label><input id="ai-cfg-url" class="path" placeholder="http://127.0.0.1:3425/v1"></div>
+      <div class="row"><label class="lbl" for="ai-cfg-model">模型名</label><input id="ai-cfg-model" class="path" placeholder="group/deepseek"></div>
+      <div class="row"><label class="lbl" for="ai-cfg-key">API Key</label><input id="ai-cfg-key" class="path" type="password" placeholder="本机 Magpie 可留空（仅存本机应用目录，不入仓）"></div>
+      <label class="p-item"><input id="ai-cfg-enabled" type="checkbox"> 启用外部大模型增强</label>
+      <div class="acts" style="margin-top:8px;display:flex;gap:6px">
+        <button class="btn sm primary" id="ai-cfg-save" type="button">保存设置</button>
+        <button class="btn sm" id="ai-cfg-test" type="button">测试连通</button>
+      </div>
+      <p class="hint" id="ai-cfg-status">当前：离线确定性模式</p>
+    </div>
+  </div>
+</aside>
 
 <!--GS_JS-->
 </body>

@@ -120,6 +120,8 @@ class Handler(BaseHTTPRequestHandler):
                 "actions": [{"id": a.id, "label": a.label, "need": list(a.need),
                              "produces": a.produces, "hint": a.hint} for a in G.ACTIONS],
             })
+        if app_routes_ext.dispatch_get(self):
+            return
         if self.path == "/api/criteria":                   # 当前生效国标判据（内置复核表＋本机覆盖）
             return self._json(_ap._criteria_payload())
         if self.path == "/api/real/status":                # 只读：六步轨道第 4 格先有东西可画

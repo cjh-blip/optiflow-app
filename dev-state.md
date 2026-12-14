@@ -11,8 +11,8 @@
 
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
-| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `b30ffda`（`v0.15.0`：A1 Oracle 校准脚手架与历史对账，`834 passed, 10 skipped`） |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `v0.15.0`（Phase 6 收口：裸 env `270 passed, 42 skipped` / 完整 env `313 passed, 1 skipped`） |
+| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `e0b9919`（`v1.0.0`：Phase 7 LLM / RAG / 受控改参，`838 passed, 10 skipped`） |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `v1.0.0`（Phase 7 收口：裸 env `272 passed, 42 skipped` / 完整 env `315 passed, 1 skipped`） |
 | DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` / `main` | `fb3686f`（`v0.11.0` 已合 `main` 并发 Release，打包代码 `13cfabb`） |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 

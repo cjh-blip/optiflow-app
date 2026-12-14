@@ -517,3 +517,28 @@ html[data-theme="dark"]{
 .compare-tbl{width:100%;border-collapse:collapse;font-size:11px}
 .compare-tbl th,.compare-tbl td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;font-variant-numeric:tabular-nums}
 .compare-tbl th{color:var(--fg-dim);font-weight:600}
+
+/* ── v1.0.0 多项目工作区抽屉 + AI 助手与受控 diff 预览（复用现有 token）────── */
+.drawer{position:fixed;top:0;bottom:30px;width:min(420px,92vw);background:var(--surface);
+  border:1px solid var(--line-strong);box-shadow:0 8px 28px rgba(0,0,0,.18);z-index:80;
+  display:flex;flex-direction:column;padding:12px;gap:8px}
+.drawer[hidden]{display:none}
+.drawer-left{left:0;border-left:none;border-radius:0 12px 12px 0}
+.drawer-right{right:0;border-right:none;border-radius:12px 0 0 12px}
+.drawer-head{display:flex;align-items:center;gap:6px}
+.drawer-head b{font-size:13.5px;margin-right:auto}
+.drawer-tabs{display:flex;gap:5px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:6px}
+.drawer-tabs .btn.on{background:var(--accent);color:var(--ink);border-color:var(--accent-deep);font-weight:600}
+.drawer-body{flex:1 1 auto;overflow:auto;display:flex;flex-direction:column;gap:8px;font-size:12px}
+.wb-item{border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg-soft);display:flex;flex-direction:column;gap:4px}
+.wb-item.cur{border-color:var(--accent-deep);background:var(--tint)}
+.wb-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.wb-acts{display:flex;gap:6px;flex-wrap:wrap}
+.ai-box{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.ai-diff-card{margin-top:8px;border:1px solid var(--accent-deep);border-radius:8px;background:var(--tint);padding:8px 10px;font-size:11.5px}
+.ai-diff-tbl{width:100%;border-collapse:collapse;font-size:11px;margin:4px 0}
+.ai-diff-tbl th,.ai-diff-tbl td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:left}
+.ai-diff-tbl th{color:var(--fg-dim);font-weight:600}
+.gb-hit{border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg-soft);display:flex;flex-direction:column;gap:4px}
+.gb-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px}
+.gb-quote{margin:0;font-size:11.5px;color:var(--fg);line-height:1.45}

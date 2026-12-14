@@ -213,10 +213,9 @@ function renderRes() {
 //   manifest_stage —— 七阶段 queued→parsed→confirmed→selected→inputs_ready→
 //                     real_results→delivered。
 // 拿 stage 画轨道，跑到一半会显示成「认图」，跑完显示成「已完成」，判据全错。
-const RAIL_DONE = { queued: -1, parsed: 2, confirmed: 2, selected: 3,
-                    inputs_ready: 3, real_results: 5, delivered: 6 };
-// 这张「六步 ↔ 七阶段」对应是界面侧定的：架构文档只给了六个名字，没给映射。
-// 后端改阶段名必须同改这里。认不出的阶段名一律不动轨道——停住比乱跳好。
+const RAIL_DONE = { queued: -1, parsed: 1, confirmed: 1, selected: 2,
+                    inputs_ready: 3, real_results: 4, delivered: 5 };
+// 五步工作台主航道 ↔ 七阶段：01 图纸与空间 / 02 选灯与调光 / 03 生成与交接 / 04 真机复算 / 05 验收与交付。
 const RAIL = { done: -1, now: 0, realOk: null };
 
 function renderRail() {
@@ -239,9 +238,9 @@ function renderRail() {
     li.innerHTML = esc(name) + tail;
   }
   const s1 = $('tab-step1'), s2 = $('tab-step2'), s3 = $('tab-step3');
-  if (s1) s1.classList.toggle('done', RAIL.done >= 2);
-  if (s2) s2.classList.toggle('done', RAIL.done >= 5);
-  if (s3) s3.classList.toggle('done', RAIL.done >= 6);
+  if (s1) s1.classList.toggle('done', RAIL.done >= 1);
+  if (s2) s2.classList.toggle('done', RAIL.done >= 4);
+  if (s3) s3.classList.toggle('done', RAIL.done >= 5);
 }
 
 // 每个动作回执都带 manifest_stage，就地推进轨道。
@@ -254,7 +253,7 @@ function noteStage(r) {
   // 把刚跑完的进度抹掉。倒退的一律不采纳。
   if (RAIL_DONE[ms] < RAIL.done) return;
   RAIL.done = RAIL_DONE[ms];
-  RAIL.now = RAIL.done >= 6 ? 0 : RAIL.done + 1;
+  RAIL.now = RAIL.done >= 5 ? 0 : RAIL.done + 1;
   renderRail();
 }
 
@@ -1086,7 +1085,7 @@ document.querySelectorAll('.step-tab[data-step]').forEach((tab) => {
 document.querySelectorAll('#rail li[data-k]').forEach((li) => {
   li.addEventListener('click', () => {
     const k = Number(li.dataset.k);
-    setActiveStep(k <= 2 ? 1 : (k <= 4 ? 2 : 3));
+    setActiveStep(k <= 1 ? 1 : (k <= 3 ? 2 : 3));
   });
 });
 document.querySelectorAll('.split-caret').forEach((btn) => {
@@ -2774,3 +2773,261 @@ if ($('btn-compare-clear')) {
     if ($('compare-body')) $('compare-body').innerHTML = '';
   };
 }
+
+// ── v1.0.0 多项目工作区抽屉 + AI 助手（受控人审 · 无模型 100% 离线自足）──────────
+let WB_FILTER = 'active';
+
+async function loadWorkspaceProjects() {
+  const box = $('wb-list');
+  if (!box) return;
+  box.innerHTML = '<p class="hint">刷新项目运行中…</p>';
+  let r;
+  try { r = await (await fetch('/api/workspace/projects')).json(); }
+  catch (e) { box.textContent = '读取工作区失败：' + e.message; return; }
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const rows = (r.projects || []).filter((p) => (WB_FILTER === 'archived' ? p.archived : !p.archived));
+  if (!rows.length) {
+    box.innerHTML = `<p class="hint">暂无${WB_FILTER === 'archived' ? '已归档' : '进行中'}项目记录。</p>`;
+    return;
+  }
+  box.innerHTML = rows.slice(0, 30).map((p) => `
+    <div class="wb-item ${p.run_id === LAST_RUN ? 'cur' : ''}">
+      <div class="wb-top"><b>${esc(p.title || p.run_id)}</b><span class="badge">${esc(p.stage || 'queued')}</span></div>
+      <div class="hint">${esc(p.run_id)} · ${esc((p.updated_at || '').slice(0, 19))}</div>
+      <div class="wb-acts">
+        <button class="btn sm wb-open" data-rid="${esc(p.run_id)}" type="button">切换到此项目</button>
+        <button class="btn sm wb-arch" data-rid="${esc(p.run_id)}" data-arch="${p.archived ? '0' : '1'}" type="button">${p.archived ? '恢复进行中' : '归档'}</button>
+      </div>
+    </div>`).join('');
+  box.querySelectorAll('.wb-open').forEach((btn) => {
+    btn.onclick = async () => {
+      LAST_RUN = btn.dataset.rid;
+      hint($('act-hint'), `已切换当前工作运行：${LAST_RUN}`, 'ok');
+      await checkResumePlan(true);
+      loadWorkspaceProjects();
+    };
+  });
+  box.querySelectorAll('.wb-arch').forEach((btn) => {
+    btn.onclick = async () => {
+      await post('/workspace/archive', { run_id: btn.dataset.rid, archived: btn.dataset.arch === '1' });
+      loadWorkspaceProjects();
+    };
+  });
+}
+
+if ($('btn-workspace')) $('btn-workspace').onclick = () => {
+  const d = $('wb-drawer');
+  if (!d) return;
+  d.hidden = !d.hidden;
+  if (!d.hidden) loadWorkspaceProjects();
+};
+if ($('wb-close')) $('wb-close').onclick = () => { if ($('wb-drawer')) $('wb-drawer').hidden = true; };
+if ($('wb-refresh')) $('wb-refresh').onclick = () => loadWorkspaceProjects();
+if ($('wb-filter-active')) $('wb-filter-active').onclick = () => {
+  WB_FILTER = 'active';
+  $('wb-filter-active').classList.add('on');
+  $('wb-filter-archived')?.classList.remove('on');
+  loadWorkspaceProjects();
+};
+if ($('wb-filter-archived')) $('wb-filter-archived').onclick = () => {
+  WB_FILTER = 'archived';
+  $('wb-filter-archived').classList.add('on');
+  $('wb-filter-active')?.classList.remove('on');
+  loadWorkspaceProjects();
+};
+
+function switchAiTab(pane) {
+  document.querySelectorAll('#ai-drawer .drawer-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.pane === pane));
+  ['intent', 'purpose', 'gb', 'cfg'].forEach((p) => {
+    const el = $('ai-pane-' + p);
+    if (el) el.hidden = p !== pane;
+  });
+}
+document.querySelectorAll('#ai-drawer .drawer-tabs button').forEach((b) => {
+  b.addEventListener('click', () => switchAiTab(b.dataset.pane));
+});
+
+async function refreshAiConfigUi() {
+  try {
+    const r = await (await fetch('/api/ai/config')).json();
+    if (!r || !r.ok) return;
+    if ($('ai-cfg-url')) $('ai-cfg-url').value = r.base_url || '';
+    if ($('ai-cfg-model')) $('ai-cfg-model').value = r.model || 'group/deepseek';
+    if ($('ai-cfg-enabled')) $('ai-cfg-enabled').checked = Boolean(r.enabled);
+    if ($('ai-cfg-status')) $('ai-cfg-status').textContent = r.configured ? `已启用大模型：${r.model}（${r.base_url}）` : '当前：100% 离线确定性模式（未启用外部模型）';
+    if ($('btn-ai-open')) $('btn-ai-open').textContent = r.configured ? 'AI 助手 · 已连模型' : 'AI 助手 · 离线';
+  } catch { /* 静默保留离线态 */ }
+}
+
+let LAST_INTENT_ACTIONS = [];
+
+async function applyControlledActions(actions) {
+  if (!actions.length) return;
+  let critPatch = null;
+  let lampFilt = false;
+  for (const a of actions) {
+    const p = a.params || {};
+    if (a.action === 'set_target_lux' && $('target')) {
+      $('target').value = p.value;
+      if ($('dim-target-lx')) $('dim-target-lx').value = p.value;
+      $('target').dispatchEvent(new Event('change'));
+    } else if (a.action === 'set_ceil_h' && $('ceil')) {
+      $('ceil').value = p.value;
+      $('ceil').dispatchEvent(new Event('change'));
+    } else if (a.action === 'set_flux' && $('flux')) {
+      $('flux').value = p.value;
+      $('flux').dispatchEvent(new Event('change'));
+    } else if (a.action === 'filter_lamps') {
+      if (p.kind !== undefined && $('lamp-kind')) $('lamp-kind').value = p.kind;
+      if (p.cct_k !== undefined && $('lamp-cct')) $('lamp-cct').value = p.cct_k;
+      if (p.max_power !== undefined && $('lamp-maxw')) $('lamp-maxw').value = p.max_power;
+      if (p.min_flux !== undefined && $('lamp-minflux')) $('lamp-minflux').value = p.min_flux;
+      if (p.q !== undefined && $('lamp-q')) $('lamp-q').value = p.q;
+      lampFilt = true;
+    } else if (a.action === 'apply_criteria') {
+      critPatch = { ...(critPatch || {}), ...p };
+    }
+  }
+  if (critPatch) await post('/criteria', { values: critPatch });
+  if (lampFilt) { setActiveStep(2); await loadLamps(); }
+  hint($('act-hint'), `已按人工确认应用 ${actions.length} 条参数/判据变更`, 'ok');
+}
+
+async function runAiIntent() {
+  const text = ($('ai-intent-input')?.value || '').trim();
+  const box = $('ai-intent-preview');
+  if (!text || !box) return;
+  const r = await post('/ai/intent', {
+    text,
+    current_state: { target_lux: Number($('target')?.value || 300), ceil_h: Number($('ceil')?.value || 4.0), flux: Number($('flux')?.value || 3000) },
+  });
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  LAST_INTENT_ACTIONS = r.actions || [];
+  const rows = (r.diff || []).map((d) => `<tr><td>${esc(d.label)}</td><td>${esc(String(d.before ?? '—'))}</td><td><b>${esc(String(d.after))}</b></td></tr>`).join('');
+  if (!rows) {
+    box.innerHTML = `<p class="hint">未识别到白名单内可调参数，请尝试给出具体数值或灯具类型。</p>`;
+    return;
+  }
+  box.innerHTML = `<div class="hint">来源：${esc(r.source)}（${r.dry_run ? '仅预览，未改文件' : ''}）</div>
+    <table class="ai-diff-tbl"><thead><tr><th>参数</th><th>原值</th><th>建议值</th></tr></thead><tbody>${rows}</tbody></table>
+    <button class="btn sm primary" id="ai-intent-apply" type="button">确认应用以上变更</button>`;
+  if ($('ai-intent-apply')) $('ai-intent-apply').onclick = () => applyControlledActions(LAST_INTENT_ACTIONS);
+}
+
+async function runAiPurpose() {
+  const box = $('ai-purpose-out');
+  if (!box) return;
+  if (!LAST_RUN && !LAST_IR) { box.innerHTML = '<p class="hint">先在第 1 步解析图纸，才能分析房间与家具语义。</p>'; return; }
+  const r = await post('/ai/infer_purpose', {
+    ...(LAST_RUN ? { run_id: LAST_RUN } : {}),
+    ...(LAST_IR ? { ir_path: LAST_IR } : {}),
+    user_hint: ($('ai-purpose-hint')?.value || '').trim(),
+  });
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const rc = r.room_candidate || {};
+  const fcHtml = (r.furniture_candidates || []).map((f) =>
+    `<div class="gb-hit"><b>${esc(f.name)}（${rnum(f.area_m2, 2)} m²）</b>
+      <span>建议用途：${esc(f.suggested_purpose)} · 模式：<b>${esc(f.suggested_mode)}</b>（置信度 ${rnum(f.confidence, 2)}）</span>
+      <span class="hint">${esc(f.basis)}</span></div>`).join('') || '<p class="hint">无待人工裁决的模糊尺度家具。</p>';
+  box.innerHTML = `<div class="gb-hit">
+      <div class="gb-head"><b>推荐场所：${esc(rc.room_type)}（${rnum(rc.target_lux, 0)} lx）</b><span>置信度 ${rnum(rc.confidence, 2)}</span></div>
+      <p class="gb-quote">${esc(rc.basis || '')}（${esc(rc.citation || '')}）</p>
+      <button class="btn sm primary" id="ai-purpose-adopt" type="button">采纳此目标照度 (${rnum(rc.target_lux, 0)} lx)</button>
+    </div>${fcHtml}`;
+  if ($('ai-purpose-adopt')) $('ai-purpose-adopt').onclick = () => applyControlledActions([
+    { action: 'set_target_lux', params: { value: Number(rc.target_lux || 300) } },
+    { action: 'apply_criteria', params: { illuminance_avg: Number(rc.target_lux || 300), ugr: Number(rc.ugr_max || 19), uniformity_u0: Number(rc.u0_min || 0.6) } },
+  ]);
+}
+
+async function runAiGbSearch() {
+  const box = $('ai-gb-out');
+  if (!box) return;
+  const r = await post('/ai/gb_search', { query: ($('ai-gb-input')?.value || '').trim(), top_k: 5 });
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const hits = r.hits || [];
+  if (!hits.length) { box.innerHTML = '<p class="hint">未检索到匹配条文，请换关键词（如：会议室 / 维护系数 / LPD）。</p>'; return; }
+  box.innerHTML = hits.map((h, i) => {
+    const hasVals = h.criteria_values && Object.keys(h.criteria_values).length > 0;
+    return `<div class="gb-hit">
+      <div class="gb-head"><b>${esc(h.standard)} · ${esc(h.clause_no)}</b><span>PDF p.${esc(h.pdf_page)}（印 ${esc(h.print_page)}）</span></div>
+      <div class="hint">${esc(h.place)}</div>
+      <p class="gb-quote">${esc(h.quote)}</p>
+      ${hasVals ? `<button class="btn sm gb-apply" data-i="${i}" type="button">一键套用此条判据</button>` : ''}
+    </div>`;
+  }).join('');
+  box.querySelectorAll('.gb-apply').forEach((btn) => {
+    btn.onclick = async () => {
+      const vals = hits[Number(btn.dataset.i)]?.criteria_values;
+      if (!vals) return;
+      await applyControlledActions([
+        ...(vals.illuminance_avg ? [{ action: 'set_target_lux', params: { value: vals.illuminance_avg } }] : []),
+        { action: 'apply_criteria', params: vals },
+      ]);
+    };
+  });
+}
+
+async function runAiDeepOptimize() {
+  if (!LAST_RUN && !LAST_IR) {
+    hint($('act-hint'), '先在第 1 步完成「解析并核对」，再执行 AI 深度优化', 'warn');
+    setActiveStep(1);
+    return;
+  }
+  const box = $('lamp-ai-diff');
+  if (!box) return;
+  hint($('act-hint'), 'AI 深度优化计算中（生成方案 diff 预览）…', 'busy');
+  const r = await post('/ai/deep_optimize', {
+    ...(LAST_RUN ? { run_id: LAST_RUN } : {}),
+    ...(LAST_IR ? { ir_path: LAST_IR } : {}),
+    target_lx: Number($('target')?.value || 300),
+    target_u0: Number($('dim-target-u0')?.value || 0.60),
+    ceil_h: Number($('ceil')?.value || 0) || undefined,
+  });
+  if (!r || !r.ok) return hint($('act-hint'), 'AI 深度优化失败：' + why(r), 'warn');
+  const rows = (r.diff || []).map((d) => `<tr><td>${esc(d.label)}</td><td>${esc(String(d.before ?? '—'))}</td><td><b>${esc(String(d.after))}</b></td></tr>`).join('');
+  box.innerHTML = `<div><b>AI 深度优化建议（${r.mode === 'llm' ? '大模型+光度联合' : '离线确定性自足模式'}）</b></div>
+    <p class="hint" style="margin:4px 0">${esc(r.rationale || '')}</p>
+    <table class="ai-diff-tbl"><thead><tr><th>变更项</th><th>当前</th><th>建议方案</th></tr></thead><tbody>${rows}</tbody></table>
+    <button class="btn sm primary" id="lamp-ai-apply" type="button">确认采用优化方案并刷新热力图</button>`;
+  box.hidden = false;
+  if ($('lamp-ai-apply')) $('lamp-ai-apply').onclick = async () => {
+    const plan = r.recommended_plan || {};
+    const mapRes = await mapLamps(plan.assignments || {}, plan.skus || []);
+    if (mapRes && mapRes.status === 'ok') await runPhotometryEval('isolux');
+  };
+  hint($('act-hint'), '已生成 AI 深度优化 diff 预览，确认后才写入方案', 'ok');
+}
+
+if ($('btn-ai-open')) $('btn-ai-open').onclick = () => {
+  const d = $('ai-drawer');
+  if (!d) return;
+  d.hidden = !d.hidden;
+  if (!d.hidden) refreshAiConfigUi();
+};
+if ($('ai-close')) $('ai-close').onclick = () => { if ($('ai-drawer')) $('ai-drawer').hidden = true; };
+if ($('ai-intent-run')) $('ai-intent-run').onclick = () => runAiIntent();
+if ($('ai-purpose-run')) $('ai-purpose-run').onclick = () => runAiPurpose();
+if ($('ai-gb-run')) $('ai-gb-run').onclick = () => runAiGbSearch();
+if ($('lamp-ai-opt-btn')) $('lamp-ai-opt-btn').onclick = () => runAiDeepOptimize();
+if ($('ai-cfg-save')) $('ai-cfg-save').onclick = async () => {
+  await post('/ai/config', {
+    action: 'save',
+    base_url: ($('ai-cfg-url')?.value || '').trim(),
+    model: ($('ai-cfg-model')?.value || '').trim(),
+    enabled: Boolean($('ai-cfg-enabled')?.checked),
+    ...(($('ai-cfg-key')?.value || '').trim() ? { api_key: $('ai-cfg-key').value.trim() } : {}),
+  });
+  await refreshAiConfigUi();
+};
+if ($('ai-cfg-test')) $('ai-cfg-test').onclick = async () => {
+  const r = await post('/ai/config', {
+    action: 'test',
+    base_url: ($('ai-cfg-url')?.value || '').trim(),
+    model: ($('ai-cfg-model')?.value || '').trim(),
+    enabled: true,
+    ...(($('ai-cfg-key')?.value || '').trim() ? { api_key: $('ai-cfg-key').value.trim() } : {}),
+  });
+  if ($('ai-cfg-status')) $('ai-cfg-status').textContent = r.ok ? `连通成功（发现 ${r.models_count} 个模型）` : `连通失败：${r.error || '不可达'}`;
+};
+refreshAiConfigUi();

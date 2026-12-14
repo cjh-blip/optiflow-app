@@ -1,8 +1,31 @@
 # -*- coding: utf-8 -*-
-"""HTTP 扩展 POST 路由分发（保持 app_http.py <= 800 行）。"""
+"""HTTP 扩展 GET / POST 路由分发（保持 app_http.py <= 800 行）。"""
 from __future__ import annotations
 
 from app_ctx import _ap
+
+
+def dispatch_get(handler) -> bool:
+    """扩展 GET 路由，命中返回 True，未命中返回 False。"""
+    path = handler.path.split("?", 1)[0]
+
+    if path == "/api/ai/config":
+        try:
+            code, payload = _ap._ai_config_get()
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("ai_config_failed", f"读取模型配置失败：{exc}"[-300:]), 500)
+        return True
+
+    if path == "/api/workspace/projects":
+        try:
+            code, payload = _ap._workspace_projects()
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("workspace_failed", f"读取项目工作区失败：{exc}"[-300:]), 500)
+        return True
+
+    return False
 
 
 def dispatch_post(handler, b: dict) -> bool:
@@ -71,6 +94,54 @@ def dispatch_post(handler, b: dict) -> bool:
             handler._json(payload, code)
         except Exception as exc:  # noqa: BLE001
             handler._json(_ap._fail("lamp_tune_failed", f"单灯微调失败：{exc}"[-300:]), 500)
+        return True
+
+    if path == "/api/ai/config":
+        try:
+            code, payload = _ap._ai_config_post(b)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("ai_config_failed", f"更新模型配置失败：{exc}"[-300:]), 500)
+        return True
+
+    if path == "/api/ai/infer_purpose":
+        try:
+            code, payload = _ap._ai_infer_purpose(b)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("ai_purpose_failed", f"用途识别失败：{exc}"[-300:]), 500)
+        return True
+
+    if path == "/api/ai/intent":
+        try:
+            code, payload = _ap._ai_intent(b)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("ai_intent_failed", f"对话改参解析失败：{exc}"[-300:]), 500)
+        return True
+
+    if path == "/api/ai/gb_search":
+        try:
+            code, payload = _ap._ai_gb_search(b)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("ai_gb_search_failed", f"国标检索失败：{exc}"[-300:]), 500)
+        return True
+
+    if path == "/api/ai/deep_optimize":
+        try:
+            code, payload = _ap._ai_deep_optimize(b)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("ai_deep_opt_failed", f"AI 深度优化失败：{exc}"[-300:]), 500)
+        return True
+
+    if path == "/api/workspace/archive":
+        try:
+            code, payload = _ap._workspace_archive(b)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("workspace_archive_failed", f"归档状态更新失败：{exc}"[-300:]), 500)
         return True
 
     return False
