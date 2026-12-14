@@ -12,7 +12,7 @@
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
 | 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` | `9477020`（2026-12-13） |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `d11fa3f`（2026-12-13，**未合 main**；`origin/main` 停在 `70fd514`） |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` | `1181ff3`（2026-12-14，**未合 main**；`origin/main` 停在 `70fd514`，分叉 `0 / 49`） |
 | DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` | `13cfabb`（2026-12-14） |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
@@ -65,6 +65,12 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
 - ~~`standalone/ui.html` 五步导航~~ **已由六步轨道覆盖**（2026-11-30 起；2026-12-10 复核）：轨道只读 `manifest_stage`、不承担跳转。界面源现为 `standalone/ui_src/`，`ui.html` 是构建产物（`tools/build_ui.py` 拼回）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-14（Task 1.4：`v0.11.0` 全链打包、双路径冒烟与桌面交付准备就绪；壳 `1181ff3` 待随本记录提交，未合 main / 未 push / 未发 Release）**：
+  - **【抓出并修复无选灯方案兜底缺陷（`1181ff3`）】** 陌生路径冒烟实测在无 `lamp_plan.json` 时调用 `POST /api/photometry/evaluate` 命中 `Lambertian(lumens=...)` 参数名错误（`uniformity.py` 数据类字段为 `flux`）。已修复 [standalone/core.py](file:///D:/homework/optiflow-app/standalone/core.py) 为 `Lambertian(flux=...)`，在 `tests/test_photometry_dimming_viz_wiring.py` 补齐无 `lamp_plan` 评估/调光 HTTP 回归断言，重跑门禁 `build_ui --check ok`、15 组定向单测 **68 passed**、`test_app_action_contract.py` **26 passed** 后本地提交 `1181ff3`。
+  - **【冻结构建与产物体积（基座 `D:\dev\guangshu-packenv`，`107s`）】** 三仓打包前后冻结复核完全一致（平台 `9477020` / 壳 `1181ff3` / 解析器 `13cfabb`，6 个关键文件 `mtime` 与字节零变化）：壳 exe **`1,089,024 B`**（`1.04 MB`）、绿色目录 **`156.6 MB / 2,159 文件 / 63 DLL`**（干净仅 `exe + backend\`）、绿色 ZIP **`76,647,884 B`**（`73.10 MB`，`sha256=73b30fad...`）、Inno 安装包 **`57,596,763 B`**（`54.93 MB`，`sha256=ff6c0fa0...`）。
+  - **【双路径冒烟验收全通过】** ① `D:\dev\_smoke_v0110\` 跑 `scripts/accept_packaged.py --smoke-port 8796`：**`static verdict: PASS`**（26 份 IES、0 问题、29 哈希 0 不符）+ **`SMOKE verdict: PASS`**（`/api/ping`、`/api/samples`、`/api/real/status` 全 200）；② 陌生中文带空格路径 `D:\dev\模拟别人的电脑\桌面\新建文件夹 v0110\光枢图纸导入\`（`port 8797`）跑端到端：**`ALL PASSED`**（`/api/ping 200`、`/api/samples 200`、`POST /api/all 200` + `overlay.svg 200 [28,521 B]`、`POST /api/photometry/evaluate 200 [406.3 lx, 4.01 ms]` + `isolux_predicted.svg 200 [32,222 B]`、`POST /api/photometry/dimming 200 [27.7%, 1.49 ms]`、`POST /api/report 200` + `report.html 200 [4,004 B]`，程序目录保持干净）。
+  - **【桌面交付与红线待确认】** 已完整复制绿色 ZIP、安装包并解压便携版至 `D:\cjh\桌面\光枢_v0.11.0\`（保留 `光枢_v0.9.0` 不动），待用户双击桌面版 30 秒人眼终验及授权合 `main` / `push` / 建 Release。详记 `D:\光枢\04_文档与档案\26_工作记录_本对话_20261214_v0_11_0打包与冒烟验收.md`。
 
 - **▶ 2026-12-14（Task 1.3 第 2 遍从头洁净真机闭环验收收口 + 修复两项真实 UIA 断层；解析器 `208dcc3` / `13cfabb`，壳 `d11fa3f` 待随本记录提交，未 push）**：
   - **【Task 1.3 可复现性终验（两遍均 `status=done, stage=delivered`）】** 基于桌面新版后端（PID `8976`，载入 `d11fa3f`）对 208 真实工程（`布局图.dxf` + `灯具图.dxf`）新建独立 run `run-b39216a60b` 从头跑通：`parse`（28 灯）→ `confirm` → `select`（28）→ `overlay` → `inputs` → `launch_dialux`（`32.4s`）→ **零休眠/零 409 重试**连续执行 `replace_from_plan`（`211.7s`，`28 盏 / 2 原型`）→ `calc_surfaces`（`235.8s`，`15/15` 面，`star-cleared`）→ `calc_points`（`64.4s`，`4/4` 点，`star-cleared`），实证 `38e4a2b` 的 `_REAL_ACTIVE` 原子解锁已彻底消除 `409 busy` 竞态。
