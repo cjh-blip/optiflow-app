@@ -5,6 +5,7 @@ from version import VERSION as APP_VERSION
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import app_lampgate
+import app_routes_ext
 import criteria as criteria_mod
 import json
 import mimetypes
@@ -524,47 +525,8 @@ class Handler(BaseHTTPRequestHandler):
                     "plan": res["plan"],
                 })
 
-            if self.path == "/api/handoff/export":            # Task 3.3：一键导出标准交接 ZIP（含 task.md + manifest_sha256）
-                try:
-                    code, payload = _ap._handoff_export(b)
-                    return self._json(payload, code)
-                except Exception as exc:  # noqa: BLE001
-                    return self._json(_ap._fail("handoff_export_failed", f"交接包导出失败：{exc}"[-300:]), 500)
-
-            if self.path == "/api/handoff/ingest":            # Task 3.3：外部复算 .evo/.pdf 拖回验收入库
-                try:
-                    code, payload = _ap._handoff_ingest(b)
-                    return self._json(payload, code)
-                except Exception as exc:  # noqa: BLE001
-                    return self._json(_ap._fail("handoff_ingest_failed", f"外部成果入库失败：{exc}"[-300:]), 500)
-
-            if self.path == "/api/interior/merge":            # Task 2.4：补充室内构件与分区挂高 Z 合并
-                try:
-                    code, payload = _ap._interior_merge(b)
-                    return self._json(payload, code)
-                except Exception as exc:  # noqa: BLE001
-                    return self._json(_ap._fail("interior_merge_failed", f"室内语境合并失败：{exc}"[-300:]), 500)
-
-            if self.path == "/api/photometry/evaluate":      # Task 6.1：A1 进程内 IES 评估与等照度图
-                try:
-                    code, payload = _ap._photometry_evaluate(b)
-                    return self._json(payload, code)
-                except Exception as exc:  # noqa: BLE001
-                    return self._json(_ap._fail("photometry_eval_failed", f"光度预估失败：{exc}"[-300:]), 500)
-
-            if self.path == "/api/photometry/dimming":       # Task 6.1B：DALI 调光线性优化
-                try:
-                    code, payload = _ap._photometry_dimming(b)
-                    return self._json(payload, code)
-                except Exception as exc:  # noqa: BLE001
-                    return self._json(_ap._fail("photometry_dimming_failed", f"DALI 调光优化失败：{exc}"[-300:]), 500)
-
-            if self.path == "/api/compare":                  # Task 6.3：多方案并排指标对比
-                try:
-                    code, payload = _ap._compare_variants_http(b)
-                    return self._json(payload, code)
-                except Exception as exc:  # noqa: BLE001
-                    return self._json(_ap._fail("compare_failed", f"方案对比失败：{exc}"[-300:]), 500)
+            if app_routes_ext.dispatch_post(self, b):
+                return
 
             if self.path == "/api/group/preflight":           # 按当前填的路径体检每一步（只读、不起任务）
                 import group as G

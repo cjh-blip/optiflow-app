@@ -75,13 +75,29 @@ def _load_ir_photometry_scene(
         if kd:
             by_kind.setdefault(kd, g)
 
+    # 单灯微调覆盖表（v0.15.0）：支持按 str(index) / id / symbol 的 dict 或 list[dict]
+    raw_ovs = (plan_dict or {}).get("luminaire_overrides")
+    ov_by_key: dict[str, dict] = {}
+    if isinstance(raw_ovs, dict):
+        for k, v in raw_ovs.items():
+            if isinstance(v, dict):
+                ov_by_key[str(k)] = v
+    elif isinstance(raw_ovs, list):
+        for v in raw_ovs:
+            if not isinstance(v, dict):
+                continue
+            if v.get("index") is not None:
+                ov_by_key[str(v["index"])] = v
+            if v.get("id"):
+                ov_by_key[str(v["id"])] = v
+
     _, main = _extract_spaces_and_main(ir)
     room_poly = list(main.get("polygon") or [])
     if len(room_poly) < 3:
         raise ValueError("IR 中缺少有效主房间轮廓 polygon（顶点数 < 3）")
     space_id = str(main.get("id") or main.get("name") or "")
     area_m2 = float(main.get("area_m2") or 0.0)
-    room_z = float(main.get("height") or main.get("ceiling_height_m") or 3.0)
+    room_z = float(main.get("height") or main.get("ceiling_height_m") or main.get("ceil_h") or 3.0)
 
     ev = build_eval_plan(ir)
     desks = [
@@ -102,46 +118,59 @@ def _load_ir_photometry_scene(
     ies_sha256s: set[str] = set()
     used_fallback = False
 
-    for lum in main.get("luminaires") or []:
+    for idx, lum in enumerate(main.get("luminaires") or []):
         if not isinstance(lum, dict):
             continue
         raw_sym = str(lum.get("symbol") or "")
         sym_base = _strip_luminaire_suffix(raw_sym)
         kind = str(lum.get("kind") or "")
+        lum_id = str(lum.get("id") or f"lum-{idx}")
+        ov = ov_by_key.get(str(idx)) or ov_by_key.get(lum_id) or {}
+
         grp = (
             by_space_sym_kind.get((space_id, sym_base, kind))
             or by_sym_kind.get((sym_base, kind))
             or by_sym.get(sym_base)
             or by_kind.get(kind)
         )
-        ies_p = _resolve_ies_candidate((grp or {}).get("ies_path") or lum.get("ies_path") or "")
+        ies_raw = ov.get("ies_path") or (grp or {}).get("ies_path") or lum.get("ies_path") or ""
+        ies_p = _resolve_ies_candidate(str(ies_raw))
         if ies_p is not None:
             phot = parse_ies_cached(ies_p)
             dist = IesDistribution(phot)
-            pw = float(phot.input_watts or (grp or {}).get("power_w") or lum.get("power_w") or default_power_w)
-            model_name = str((grp or {}).get("model") or (grp or {}).get("sku") or sym_base or ies_p.stem)
-            if (grp or {}).get("ies_sha256"):
+            pw = float(ov.get("power_w") or phot.input_watts or (grp or {}).get("power_w") or lum.get("power_w") or default_power_w)
+            model_name = str(ov.get("model") or (grp or {}).get("model") or (grp or {}).get("sku") or sym_base or ies_p.stem)
+            if ov.get("ies_sha256"):
+                ies_sha256s.add(str(ov["ies_sha256"]))
+            elif (grp or {}).get("ies_sha256"):
                 ies_sha256s.add(str(grp["ies_sha256"]))
         else:
             dist = Lambertian(flux=float(lum.get("flux") or lum.get("lumens") or default_lumens))
-            pw = float((grp or {}).get("power_w") or lum.get("power_w") or default_power_w)
-            model_name = str((grp or {}).get("model") or (grp or {}).get("sku") or sym_base or "lambertian-fallback")
+            pw = float(ov.get("power_w") or (grp or {}).get("power_w") or lum.get("power_w") or default_power_w)
+            model_name = str(ov.get("model") or (grp or {}).get("model") or (grp or {}).get("sku") or sym_base or "lambertian-fallback")
             used_fallback = True
 
-        gid = str((grp or {}).get("id") or model_name)
-        z_mount = float(
-            lum["z_override"]
-            if lum.get("z_override") is not None
-            else (lum["z"] if lum.get("z") is not None else room_z)
-        )
+        gid = str(ov.get("group_id") or (grp or {}).get("id") or model_name)
+        if ov.get("z") is not None:
+            z_mount = float(ov["z"])
+        else:
+            z_mount = float(
+                lum["z_override"]
+                if lum.get("z_override") is not None
+                else (lum["z"] if lum.get("z") is not None else room_z)
+            )
         net_h = max(0.2, z_mount - float(workplane_m))
         rot = lum.get("rotation")
-        if isinstance(rot, (list, tuple)) and len(rot) >= 3:
-            c0_deg = float(rot[2])
+        if ov.get("c0_deg") is not None:
+            c0_deg = float(ov["c0_deg"]) % 360.0
+        elif isinstance(rot, (list, tuple)) and len(rot) >= 3:
+            c0_deg = float(rot[2]) % 360.0
         else:
-            c0_deg = float(lum.get("c0_deg") or 0.0)
-        dim = float(lum.get("dimming") if lum.get("dimming") is not None else 1.0)
-        lx, ly = float(lum["x"]), float(lum["y"])
+            c0_deg = float(lum.get("c0_deg") or 0.0) % 360.0
+        tilt_deg = float(ov.get("tilt_deg") if ov.get("tilt_deg") is not None else (lum.get("tilt_deg") or 0.0))
+        dim = float(ov["dimming"] if ov.get("dimming") is not None else (lum["dimming"] if lum.get("dimming") is not None else 1.0))
+        lx = float(ov["x"] if ov.get("x") is not None else lum["x"])
+        ly = float(ov["y"] if ov.get("y") is not None else lum["y"])
 
         fixtures.append(
             PhotoFixture(
@@ -158,14 +187,18 @@ def _load_ir_photometry_scene(
         )
         lum_meta.append(
             {
+                "index": idx,
+                "id": lum_id,
                 "x": lx,
                 "y": ly,
                 "z": z_mount,
                 "c0_deg": c0_deg,
+                "tilt_deg": tilt_deg,
                 "model": model_name,
                 "group_id": gid,
                 "dimming": dim,
                 "symbol": raw_sym,
+                "overridden": bool(ov),
             }
         )
 

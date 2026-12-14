@@ -354,8 +354,12 @@ from app_handoff import (
     _read_json_opt, _resolve_handoff_file, _handoff_export, _handoff_ingest,
 )
 from app_photometry import (
-    _interior_merge, _resolve_ir_and_plan, _photometry_evaluate, _photometry_dimming, _variant_from_run_id, _compare_variants_http,
+    _interior_merge, _resolve_ir_and_plan, _photometry_evaluate, _photometry_dimming, _photometry_ugr_svg, _variant_from_run_id, _compare_variants_http,
 )
+from app_tune import (
+    _lamp_tune,
+)
+import app_routes_ext  # noqa: F401
 from app_http import (
     Handler,
 )

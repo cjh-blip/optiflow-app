@@ -3,6 +3,24 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v0.15.0 — 2026-12-14
+
+Phase 6 离线全功能收口：单灯参数微调闭环、逐席位 UGR 棒棒糖图、多方案指标对比看板、GB/T 50034-2024 待核判据核清、界面层四道关归档与 A1 Oracle 校准脚手架上线（向后兼容旧 run 与旧产物格式）。
+
+### 新增
+
+- **单灯参数微调（`standalone/app_tune.py`、`#btn-lamp-tune` / `#lamp-tune-modal`）**：新增 `POST /api/lamps/tune`（`list` / `save` / `reset`），读写 `lamp_plan.json["luminaire_overrides"]`（支持型号、X/Y/Z、C0 朝向、倾角、调光比例、分组），并由 `core_photometry._load_ir_photometry_scene` 实时叠加生效，保存后自动刷新热力图与 C0 预览。
+- **逐席位 UGR 棒棒糖图视图（`POST /api/photometry/ugr_svg`、`#view-ugr`）**：核对图视图切换区新增「UGR 图」标签，直接调用 `optiflow.viz.render_ugr_lollipop_svg`；无 DIALux 观察点实测时诚实输出「未布测」空态，有实测点时绘出逐席位棒棒糖图与国标 `UGR ≤ 19` 限值线。
+- **多方案并排指标对比看板（`#toggle-compare` / `#panel-compare` / `#btn-save-variant`）**：可在第 3 步一键保存多次预估/调光/实测方案并调用 `POST /api/compare` 并排对比 `ΔĒ / ΔU₀ / ΔUGR / ΔLPD / 节能比`，跨轨混比时显式高亮黄底提示。
+- **扩展路由独立模块（`standalone/app_routes_ext.py`）**：将 `handoff` / `photometry` / `compare` / `lamps/tune` 路由迁出 `app_http.py`，保持所有现役服务端模块 `≤ 800` 行。
+- **国标判据与四道关文档收口（跨仓协作）**：依据官方扫描版 `GB_T_50034-2024_建筑照明设计标准.pdf` 核清 MF（表 4.1.4 = 0.80）、会议室 300 / 视频会议室 750 lx（表 5.3.2）、UGR ≤ 19（条 5.1.2 + 表 5.3.2）；界面层交接目录下完成 `ux-writer`、`ui-walkthrough`、`review-frontend-production`、`frontend-to-ue` 归档。
+- **门禁基线（2026-12-14）**：`build_ui.py --check ok`；裸环境 `pytest tests` 实测 `270 passed, 42 skipped, 0 failed`，完整环境 `pytest tests` 实测 `313 passed, 1 skipped, 0 failed`。
+
+### 已知问题与诚实边界
+
+- 平台 `scripts/calibrate_oracle.py` 已接入 4 份实存真机 `report.json` 对账，因去重房型 `n_distinct_rooms = 1 < 20`，`calibration_status` 仍维持 `uncalibrated_relative_ranking_only`（预估 784.8 lx 直接照度 vs DIALux 互反射 908.0 lx）。
+- DIALux GUI 自动化全链需在用户真实桌面运行复验，本轮离线沙箱门禁未驱动真机 DIALux 进程。
+
 ## v0.14.0 — 2026-12-14
 
 工程架构治理（全量测试双环境清零、大文件模块化拆分、重复 SDK 去重）与断点续跑 / 双模交接包 / SHA-256 资产核验卡前端闭环（所有后端路由与产物格式向后兼容，旧 run 照读）。

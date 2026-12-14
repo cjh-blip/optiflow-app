@@ -119,6 +119,7 @@
             </div>
           </div>
           <button id="lamp-map" class="btn" type="button" title="把所选型号配到图纸的每一组灯位">生成落灯方案</button>
+          <button id="btn-lamp-tune" class="btn" type="button" title="按灯位微调坐标 X/Y/Z、C0 朝向、调光比例与分组">单灯微调</button>
           <button id="btn-launch" class="btn-run" type="button" title="用 WMI 启动 DIALux 并打开工程 .evo">启动 DIALux</button>
           <button id="adv" class="btn sm" type="button" title="展开或收起单型号 .ies 输入框">单型号 IES</button>
         </div>
@@ -140,6 +141,7 @@
               <button id="btn-start" class="split-item" type="button" role="menuitem">跑算法估算流水线</button>
               <hr class="split-sep">
               <button id="toggle-photo" class="split-item" type="button" role="menuitem">离线热力图与 DALI 调光</button>
+              <button id="toggle-compare" class="split-item" type="button" role="menuitem">多方案指标对比</button>
               <button id="toggle-handoff" class="split-item" type="button" role="menuitem">双模交接包（导出 / 回传）</button>
               <button id="toggle-crit" class="split-item" type="button" role="menuitem">编辑国标判据</button>
               <button id="toggle-entry" class="split-item" type="button" role="menuitem">从指定步骤续跑</button>
@@ -156,8 +158,17 @@
           <div class="acts">
             <button id="btn-eval-ies" class="btn sm" type="button">估算热力图</button>
             <button id="btn-dim-opt" class="btn sm" type="button">DALI 调光优化</button>
+            <button id="btn-save-variant" class="btn sm" type="button" title="保存当前方案指标快照加入对比看板">加入对比方案</button>
           </div>
           <div id="photo-result" class="photo-result" hidden></div>
+        </div>
+        <div id="panel-compare" class="compare-panel" hidden>
+          <div class="acts">
+            <button id="btn-compare-run" class="btn sm" type="button">生成对比表</button>
+            <button id="btn-compare-clear" class="btn sm" type="button">清空方案</button>
+            <span class="hint" id="compare-count">已保存 0 个对比方案（至少 2 个可并排对比）</span>
+          </div>
+          <div id="compare-body" class="compare-body"></div>
         </div>
         <div id="panel-entry" hidden>
           <div class="entry">
@@ -251,6 +262,7 @@
           <button class="view-tab active" id="view-overlay" type="button" role="tab" data-view="overlay" aria-selected="true">核对图</button>
           <button class="view-tab" id="view-isolux" type="button" role="tab" data-view="isolux" aria-selected="false">等照度热力图</button>
           <button class="view-tab" id="view-c0" type="button" role="tab" data-view="c0" aria-selected="false">C0 朝向图</button>
+          <button class="view-tab" id="view-ugr" type="button" role="tab" data-view="ugr" aria-selected="false">UGR 图</button>
         </div>
         <span class="badge" id="res-badge">未跑</span>
         <button class="btn sm" id="btn-photo-open" type="button" title="打开第 3 步离线热力图与 DALI 调光面板">热力图 / 调光</button></div>
@@ -319,6 +331,19 @@
     <div class="tour-act">
       <button class="btn" id="confirm-no" type="button">取消</button>
       <button class="btn primary" id="confirm-yes" type="button">继续</button>
+    </div>
+  </div>
+</div>
+
+<div class="tour-mask" id="lamp-tune-modal" hidden>
+  <div class="tour tune-dlg" role="dialog" aria-modal="true" aria-labelledby="lamp-tune-title">
+    <h3 id="lamp-tune-title">单灯参数微调</h3>
+    <p class="note" id="lamp-tune-note">修改后会写入本轮 lamp_plan.json（luminaire_overrides）并立即刷新离线光度预估。</p>
+    <div class="tune-wrap" id="lamp-tune-body">加载中…</div>
+    <div class="tour-act">
+      <button class="btn" id="lamp-tune-reset" type="button">重置全部微调</button>
+      <button class="btn" id="lamp-tune-close" type="button">取消</button>
+      <button class="btn primary" id="lamp-tune-save" type="button">保存微调</button>
     </div>
   </div>
 </div>

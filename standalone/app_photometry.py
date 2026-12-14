@@ -286,3 +286,50 @@ def _compare_variants_http(b: dict) -> tuple[int, dict]:
     if rid and out_html is not None:
         comp["url"] = f"/file/runs/{rid}/artifacts/compare.html"
     return 200, comp
+
+
+def _photometry_ugr_svg(b: dict) -> tuple[int, dict]:
+    """v0.15.0：渲染逐席位 UGR 棒棒糖图（无 DIALux 观察点实测时诚实输出空态 SVG）。"""
+    _ap.core._ensure_optiflow_summary()
+    from optiflow.viz import render_ugr_lollipop_svg
+
+    rid = str(b.get("run_id") or "").strip() or None
+    limit = float(b.get("limit") or 19.0)
+    source_track = str(b.get("source_track") or "measured").strip().lower()
+    if source_track not in ("measured", "predicted"):
+        source_track = "measured"
+
+    raw_items = b.get("ugr_items")
+    items: list[dict] = []
+    if isinstance(raw_items, list):
+        for i, it in enumerate(raw_items):
+            if isinstance(it, dict) and it.get("ugr") is not None:
+                items.append({"label": str(it.get("label") or it.get("id") or f"席位 {i + 1}"), "ugr": float(it["ugr"])})
+    elif rid:
+        rep = _ap._read_json_opt(_ap._run_artifact_file(rid, "report.json"))
+        if isinstance(rep, dict):
+            pts = rep.get("ugr_points") or rep.get("ugr_items") or []
+            if isinstance(pts, list) and pts:
+                for i, it in enumerate(pts):
+                    if isinstance(it, dict) and it.get("ugr") is not None:
+                        items.append({"label": str(it.get("label") or it.get("id") or f"点 {i + 1}"), "ugr": float(it["ugr"])})
+            elif rep.get("ugr_max") is not None or rep.get("ugr") is not None:
+                val = rep.get("ugr_max") if rep.get("ugr_max") is not None else rep.get("ugr")
+                items.append({"label": "UGR_max", "ugr": float(val)})
+
+    svg = render_ugr_lollipop_svg(items, limit=limit, source_track=source_track)
+    svg_url = None
+    if rid:
+        art_dir = _ap._run_artifact_dir(rid)
+        svg_p = art_dir / "ugr_lollipop.svg"
+        svg_p.write_text(svg, encoding="utf-8")
+        svg_url = f"/file/runs/{rid}/artifacts/ugr_lollipop.svg"
+    return 200, {
+        "ok": True,
+        "run_id": rid,
+        "measured_count": len(items),
+        "limit": limit,
+        "source_track": source_track,
+        "svg": svg,
+        "svg_url": svg_url,
+    }
