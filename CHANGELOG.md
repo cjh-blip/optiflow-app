@@ -13,6 +13,11 @@
 - **第 3 步离线热力图与 DALI 调光面板（`#panel-photo`）**：在第 3 步 `▾` 菜单开放，支持设置目标照度、目标均匀度 `U₀` 与按型号分组调光，一键调用 `POST /api/photometry/evaluate` 与 `POST /api/photometry/dimming`，展示调光前后功率/LPD/节能率、分组调光权值表与调光前/后等照度图切换。
 - **契约与布局零回归**：补齐 `tests/test_photometry_ui_contract.py`，保持全屏每步严格 1 个橙色 `.primary` 主按钮与 `v0.11.1` 三视口基线零增高（`top=276px`，`1280×880` `.main=437px`）。
 
+### 同分支后续未发布增量（`feat/webview2-shell` 本地已提交，未打包/未合 `main`/未发 Release）
+
+- **在线灯具网关 P0 接线（`lampgate`）**：新增 `standalone/app_lampgate.py`、`POST /api/lampgate/search`、`POST /api/lampgate/fetch`，扩展 `POST /api/lamps/verify` 支持按 `item_id` 校验内容寻址缓存；第 2 步灯具面板新增 `#lamp-source`（`本地灯库` / `在线 ieslibrary`）与行内「取件」按钮（对应平台仓 `optiflow.lampgate`：本地 + `ieslibrary.com` TYPO3 `cHash` 两跳取件 + 域名白名单 + 预算限制 + Exa P1 预留）。
+- **离线后端模块化与基线修复**：将 `standalone/app.py`（原 4,739 行）按领域拆分为 10 个 ≤ 800 行的模块并保住 `__main__` 单例与 monkeypatch 兼容；修复 `core.extract_report` 被 `fitz` `FutureWarning` 遮盖真实 JSON 错误码的缺陷，隔离 `test_overlay_viewport.py` 与 `test_report_fallback.py` 测试污染，使裸环境全量测试由 `4 failed` 清零至 `250 passed, 42 skipped`。
+
 ## v0.11.1 — 2026-12-14
 
 界面信息架构精简（不改后端接口与既有机理）：按渐进披露原则将原三张操作卡、4 个并发橙色主按钮与平铺的 35+ 个按钮收敛为「**三步工作台 + 分裂按钮 `[主动作 | ▾]` + 嵌入式轻量引导**」。

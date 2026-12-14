@@ -11,8 +11,8 @@
 
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
-| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `44dc95e`（`v0.11.0` 已合 `main` 并发 Release，打包代码 `9477020`） |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `6a8ed65`（`v0.11.1` 已合 `main` 并发 Release，打包代码 `8612cc5`） |
+| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `01fb2d2`（`lampgate` P0 本地提交，未 push；`v0.11.0` 已合 `main` `44dc95e`） |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `8fd9048` 后续补档案提交（M1 `v0.12.0` + M2 + M3 本地已提交，未合 `main`/未 push；`main` 仍为 `v0.11.1` `6a8ed65`） |
 | DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` / `main` | `fb3686f`（`v0.11.0` 已合 `main` 并发 Release，打包代码 `13cfabb`） |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
@@ -65,6 +65,13 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
 - ~~`standalone/ui.html` 五步导航~~ **已由六步轨道覆盖**（2026-11-30 起；2026-12-10 复核）：轨道只读 `manifest_stage`、不承担跳转。界面源现为 `standalone/ui_src/`，`ui.html` 是构建产物（`tools/build_ui.py` 拼回）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-14（离线连续推进 M1 `v0.12.0` + M2 `lampgate` P0 + M3 修复基线红测与 `app.py` 模块化；全部本地提交、未合 `main`/未 push/未发 Release）**：
+  - **【Milestone 1（`v0.12.0`，壳 `b920a37`）】**：核对图顶部接入「核对图 / 等照度热力图 / C0 朝向图」三视图切换，第 3 步接入 `#panel-photo`（`/api/photometry/evaluate` + `/api/photometry/dimming` + 调光前/后等照度对比）。`build_ui.py --check ok`，Edge headless 实测三档基线视口零增高（`top=276px`，`clipped_count=0`，`overlap=false`），定向 6 套件 **79 passed**。
+  - **【Milestone 2（`lampgate` P0，平台 `01fb2d2` + 壳 `30c818e`）】**：平台仓新建 `optiflow/lampgate.py`（797 行）与 `tests/test_lampgate_p0.py`（16 passed），补齐 `ieslibrary.com` TYPO3 `cHash` HTML 中转页两跳取件、内容寻址缓存、域名白名单、预算闸与 Exa P1 hook；真外网只读双次取件 `ieslib:000015ace565f5ee57ed63b9e928ef8e` 通过（`total_raw=24`，双次同 SHA-256 `fc759006...`，`4472.9 lm / 50.0 W`，`flux_source="ies_integrated"`），平台全量 **811 passed, 10 skipped**。壳仓新建 `standalone/app_lampgate.py`（94 行），开放 `POST /api/lampgate/search`、`POST /api/lampgate/fetch`，扩展 `/api/lamps/verify` 支持 `item_id`，并在第 2 步增加 `#lamp-source`（`本地灯库` / `在线 ieslibrary`）与行内「取件」按钮；`node --check` 与 `build_ui --check ok`，定向 6 套件（含 `tests/test_lampgate_wiring.py`）**86 passed**。
+  - **【Milestone 3.1（修复 4 条裸环境基线红测，壳 `2ebb4e3`）】**：① `tests/test_overlay_viewport.py` 增加 `synthetic_ir` 模块级夹具在 `tmp_path_factory` 中独立解析「会议室_规则8x6_300lx」，脱离可变共享 `work/ir.json`（修掉 2 条 `28 == 12`）；② `standalone/core.py::extract_report` 先逆序扫描 `stdout` 再扫 `stderr` 提取结构化 JSON 错误载荷，修复 `fitz` `FutureWarning` 吞掉 `report.old_account` 的误报；③ `tests/test_report_fallback.py` 加 `if PLATFORM.is_dir():` 护栏，消除不存在路径 `GUANGSHU_OPTIFLOW` 对 `test_sample_ceiling.py` 子进程的跨测试污染。裸环境全量复测 **250 passed, 42 skipped, 0 failed**。
+  - **【Milestone 3.2（`standalone/app.py` 领域模块化，壳 `8fd9048`）】**：通过 `app_ctx._ap` 代理与 `__main__` 单例别名（`sys.modules.setdefault("app", ...)` + `_APP_MODULE_MARKER`），将 4,739 行 `standalone/app.py` 拆分为 `app.py`(696L) + `app_ctx.py`(26L) + `app_lampgate.py`(94L) + `app_lamps.py`(514L) + `app_pipeline.py`(435L) + `app_real_jobs.py`(503L) + `app_real_plan.py`(717L) + `app_deliver.py`(435L) + `app_handoff.py`(365L) + `app_photometry.py`(288L) + `app_http.py`(775L)，全部 `<= 800` 行且保留全部导出符号与 monkeypatch 接缝。拆分后实测：`py_compile` 全过、`build_ui.py --check ok`、裸环境 `pytest tests\ standalone\tests\ -q` **250 passed, 42 skipped, 0 failed（42.58s）**；带 `GUANGSHU_OPTIFLOW=D:\dev\OptiFlow` 与 `GUANGSHU_REPO=D:\dev\dialux-compiler` 跑通 **287 passed, 1 skipped**，仅余 6 条与本次无关的既存在先漂移失败（`test_calc_surface_excludes.py` ×1 与 `test_summary_shell.py` ×2 家具排除 `0 vs 1/18 vs 25`；`test_cancel_chain.py` ×3 `app_real.py` 取消步骤名断言）。
+  - **【`/learn` 规则沉淀与工作流验证】**：`ds-coder`（经 Magpie 网关路由 `group/deepseek[1m]`）承担 M1 / M2.1 / M2.2 / M3.2 编码主力；主 Agent 经 `/learn` 获批后已更新 `ds-coder/SKILL.md`（`pwsh` 强制、`>= 300` 行派单与 `-TimeoutSec 900`、外网真测门禁）与全局 `AGENTS.md`（`stderr` 库警告隔离与单测环境隔离规则）。详记 `D:\光枢\04_文档与档案\28_工作记录_本对话_20261214_热力图看板与灯具网关与拆模块.md`。
 
 - **▶ 2026-12-14（`v0.11.1` 正式发布完成：已合 `main`、打 tag 并上线 GitHub Release）**：
   - **【信息架构收敛】** 依据渐进披露原则（`ui-cognitive-audit` + `ux-writer` + `headless-ui-probe`），将 [standalone/ui_src/](file:///D:/homework/optiflow-app/standalone/ui_src/) 从三卡 35+ 按钮 / 4 个并发橙色主按钮收敛为「**三步工作台（`1. 导图核对` / `2. 选灯进 DIALux` / `3. 读数与交付`）+ 分裂按钮 `[主动作 | ▾]` + 空态双入口（`选择图纸` / `试用内置示例`）+ 随步直达引导条**」；取消首次打开阻塞文字墙弹窗（保留右下角 `?` 打开「光枢三步速查」）；「灯具选择」移入第 2 步主体；`按坐标落灯` / `单步调试` / `编辑国标判据` / `指定步骤续跑` 收进各步 `▾` 下拉菜单，保留全部 82 个基线 ID 与暗色 `--ink` token。
