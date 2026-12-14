@@ -182,7 +182,7 @@ def test_run_snapshot_percent_follows_manifest_stage(monkeypatch) -> None:
 # ---------------------------------------------------------------- 源码契约
 
 def test_action_endpoints_expose_manifest_stage() -> None:
-    src = (STANDALONE / "app.py").read_text(encoding="utf-8")
+    src = "\n".join((STANDALONE / _n).read_text(encoding="utf-8") for _n in ["app.py", "app_http.py", "app_pipeline.py", "app_real_plan.py", "app_lamps.py", "app_real_jobs.py", "app_deliver.py", "app_handoff.py", "app_photometry.py"])
     for marker in ('"/api/parse"', '"/api/overlay"', '"/api/inputs"', '"/api/report"'):
         start = src.index(marker)
         # 每个分支到下一个 if 之前
@@ -192,7 +192,7 @@ def test_action_endpoints_expose_manifest_stage() -> None:
 
 
 def test_overlay_and_inputs_use_parse_cache() -> None:
-    src = (STANDALONE / "app.py").read_text(encoding="utf-8")
+    src = "\n".join((STANDALONE / _n).read_text(encoding="utf-8") for _n in ["app.py", "app_http.py", "app_pipeline.py", "app_real_plan.py", "app_lamps.py", "app_real_jobs.py", "app_deliver.py", "app_handoff.py", "app_photometry.py"])
     assert "_parse_cached(" in src
     assert src.count("core.run_parser(") <= 1, \
         "overlay/inputs 仍在各自调用 run_parser；只允许 run_all 里的那一处"
@@ -357,7 +357,7 @@ def test_delivery_unknown_run_says_so(monkeypatch) -> None:
 
 # ---------------------------------------------------------------- 一条链
 def test_all_joins_the_same_chain() -> None:
-    src = (STANDALONE / "app.py").read_text(encoding="utf-8")
+    src = "\n".join((STANDALONE / _n).read_text(encoding="utf-8") for _n in ["app.py", "app_http.py", "app_pipeline.py", "app_real_plan.py", "app_lamps.py", "app_real_jobs.py", "app_deliver.py", "app_handoff.py", "app_photometry.py"])
     assert 'steps["parse"] = _parse_for_all' in src, "/api/all 必须复用解析缓存"
     assert 'res["manifest_stage"] = snap["stage"]' in src, "一条龙也要带阶段"
     assert "/api/deliver" in src

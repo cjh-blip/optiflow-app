@@ -95,7 +95,7 @@ def test_summarize_carries_entry_and_skips() -> None:
 
 # ---------------------------------------------------------------- 接线
 def test_group_endpoints_are_wired() -> None:
-    src = (STANDALONE / "app.py").read_text(encoding="utf-8")
+    src = "\n".join((STANDALONE / _n).read_text(encoding="utf-8") for _n in ["app.py", "app_http.py", "app_pipeline.py", "app_real_plan.py", "app_lamps.py", "app_real_jobs.py", "app_deliver.py", "app_handoff.py", "app_photometry.py"])
     assert '"/api/group"' in src
     assert '"/api/group/preflight"' in src
     assert '"/api/group/run"' in src

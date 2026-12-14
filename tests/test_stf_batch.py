@@ -283,7 +283,7 @@ def test_import_stf_defaults_to_this_runs_stf(monkeypatch, tmp_path: Path) -> No
 
 def test_plan_endpoint_is_wired_before_the_generic_real_route() -> None:
     """复合动作单开入口（与 readout 同形），且必须排在 `/api/real/` 通配之前。"""
-    src = (STANDALONE / "app.py").read_text(encoding="utf-8")
+    src = "\n".join((STANDALONE / _n).read_text(encoding="utf-8") for _n in ["app.py", "app_http.py", "app_pipeline.py", "app_real_plan.py", "app_lamps.py", "app_real_jobs.py", "app_deliver.py", "app_handoff.py", "app_photometry.py"])
     plan_at = src.index('"/api/real/replace_from_plan"')
     generic_at = src.index('self.path.startswith("/api/real/")')
     assert plan_at < generic_at
