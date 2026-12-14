@@ -135,11 +135,24 @@
               <button id="report" class="split-item" type="button" role="menuitem">从已有 PDF 抽实测</button>
               <button id="btn-start" class="split-item" type="button" role="menuitem">跑算法估算流水线</button>
               <hr class="split-sep">
+              <button id="toggle-photo" class="split-item" type="button" role="menuitem">离线热力图与 DALI 调光</button>
               <button id="toggle-crit" class="split-item" type="button" role="menuitem">编辑国标判据</button>
               <button id="toggle-entry" class="split-item" type="button" role="menuitem">从指定步骤续跑</button>
             </div>
           </div>
           <button id="deliver" class="btn" type="button">打包交付</button>
+        </div>
+        <div id="panel-photo" class="photo-panel" hidden>
+          <div class="param-row">
+            <label class="p-item"><span>目标照度 lx</span><input id="dim-target-lx" class="num" type="number" step="50" min="50" value="500"></label>
+            <label class="p-item"><span>目标均匀度 U₀</span><input id="dim-target-u0" class="num" type="number" step="0.05" min="0.1" max="0.95" value="0.50"></label>
+            <label class="p-item"><input id="dim-group-model" type="checkbox" checked> 按型号分组调光</label>
+          </div>
+          <div class="acts">
+            <button id="btn-eval-ies" class="btn sm" type="button">估算热力图</button>
+            <button id="btn-dim-opt" class="btn sm" type="button">DALI 调光优化</button>
+          </div>
+          <div id="photo-result" class="photo-result" hidden></div>
         </div>
         <div id="panel-entry" hidden>
           <div class="entry">
@@ -208,8 +221,16 @@
     </div>
 
     <section class="card plan">
-      <div class="card-head"><h2>核对图</h2><span class="badge" id="res-badge">未跑</span></div>
+      <div class="card-head"><h2>核对图</h2>
+        <div class="view-tabs" role="tablist" aria-label="核对图视图">
+          <button class="view-tab active" id="view-overlay" type="button" role="tab" data-view="overlay" aria-selected="true">核对图</button>
+          <button class="view-tab" id="view-isolux" type="button" role="tab" data-view="isolux" aria-selected="false">等照度热力图</button>
+          <button class="view-tab" id="view-c0" type="button" role="tab" data-view="c0" aria-selected="false">C0 朝向图</button>
+        </div>
+        <span class="badge" id="res-badge">未跑</span>
+        <button class="btn sm" id="btn-photo-open" type="button" title="打开第 3 步离线热力图与 DALI 调光面板">热力图 / 调光</button></div>
       <div class="fig" id="ov-fig">
+        <div class="photo-banner" id="photo-banner" hidden>预估轨 · 未标定相对排序，不替代 DIALux 实测</div>
         <div id="overlay-box" class="overlay">
           <div class="ov-empty" id="ov-empty">
             <span>核对图还没生成</span>

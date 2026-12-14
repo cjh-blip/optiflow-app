@@ -427,3 +427,30 @@ html[data-theme="dark"]{
 .lamp-plan .ask p{margin:0 0 4px}
 .lamp-plan .opt{cursor:pointer;margin-right:6px}
 .lamp-plan .sum{color:var(--fg-dim);margin-top:6px}
+
+/* ── v0.12.0 核对图三视图切换 + 第 3 步离线热力图 / DALI 调光面板 ──────────
+   颜色全部走 :root / html[data-theme="dark"] 已有 token，不新增任何色值。 */
+.view-tabs{display:flex;align-items:center;gap:4px;margin-left:4px;flex-wrap:wrap}
+.view-tab{font:inherit;font-size:11px;line-height:1.25;padding:2px 8px;border-radius:7px;cursor:pointer;
+  color:var(--fg-dim);background:var(--bg-soft);border:1px solid var(--line)}
+.view-tab:hover{color:var(--fg);background:var(--hover)}
+.view-tab.active{color:var(--ink);background:var(--accent);border-color:var(--accent-deep);font-weight:600}
+.view-tab:focus{outline:2px solid var(--accent-deep);outline-offset:1px}
+#btn-photo-open{margin-left:auto;padding:1px 8px;font-size:11px;line-height:1.3}
+/* 预估轨横幅：只覆盖图区左上角，pointer-events:none 不挡缩放拖拽 */
+.photo-banner{position:absolute;top:8px;left:8px;z-index:3;pointer-events:none;
+  font-size:11px;padding:2px 9px;border-radius:9px;color:var(--accent-deep);
+  background:var(--tint);border:1px solid var(--accent-deep)}
+/* 第 3 步面板：默认 hidden，不占首屏高度 */
+.photo-panel{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.photo-result{margin-top:10px}
+.photo-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.photo-iso{display:flex;gap:6px;margin:10px 0 0;flex-wrap:wrap}
+.photo-iso .btn.on{color:var(--fg);border-color:var(--accent-deep);background:var(--tint)}
+.photo-weights{margin-top:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);
+  padding:8px 10px;font-size:11.5px;max-height:200px;overflow:auto}
+.photo-weights table{width:100%;border-collapse:collapse}
+.photo-weights th,.photo-weights td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:left;
+  font-variant-numeric:tabular-nums}
+.photo-weights th{color:var(--fg-dim);font-weight:600}
+.photo-disc{margin:8px 0 0;font-size:11px;color:var(--fg-dim);line-height:1.5}

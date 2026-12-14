@@ -396,7 +396,10 @@ $('all').onclick = async () => {
     if (r.evidence && r.evidence.artifacts && r.evidence.artifacts.ir) LAST_IR = r.evidence.artifacts.ir;
     if (r.run_id) LAST_RUN = r.run_id;
     renderSummary(r.summary);
-    if (r.overlay?.path) { $('overlay-box').innerHTML = await (await fetch(fileUrl(r.overlay.path))).text();  }
+    if (r.overlay?.path) {
+      PHOTO_VIZ.overlaySvg = await (await fetch(fileUrl(r.overlay.path))).text();
+      setPlanView('overlay');
+    }
     out(r.inputs?.stf
       ? `DIALux 房间文件（STF）：${r.inputs.stf} ｜ 家具模型 ${r.inputs.models} 件：${r.inputs.furniture_dir}`
       : '');
@@ -411,7 +414,8 @@ $('overlay').onclick = async () => {
   const r = await post('/overlay', body());
   if (!r.ok) return hint($('act-hint'), '没做成：' + why(r), 'warn');
   noteStage(r);
-  $('overlay-box').innerHTML = r.svg; 
+  PHOTO_VIZ.overlaySvg = r.svg;
+  setPlanView('overlay');
   hint($('act-hint'), `已叠出 ${r.stats?.furniture ?? '?'} 块家具轮廓`, 'ok');
 };
 $('ov-make').onclick = () => $('overlay').click();
@@ -1339,6 +1343,10 @@ const ovView = { k: 1, x: 0, y: 0 };
 let ovSvg = null;
 let ovDrag = null;
 let ovMoved = false;
+// 核对图三视图：overlay（核对图）/ isolux（等照度热力图）/ c0（C0 朝向图）。
+// planView 决定 #ov-tools 是否显示；shownSvg 记住当前画布上的 SVG 文本，避免同视图重复注入把缩放冲掉。
+let planView = 'overlay';
+let shownSvg = '';
 
 function ovApply() {
   if (!ovSvg) return;
@@ -1370,8 +1378,11 @@ function ovLayers() {
 }
 
 function ovSync() {
-  $('ov-tools').hidden = !ovSvg;
-  if (!ovSvg) { ovTip.hidden = true; return; }
+  // 图层胶囊只在核对图视图下有意义：热力图/C0 视图里没有 gs-base/room/furn/lum 分组。
+  const toolsOn = !!ovSvg && planView === 'overlay';
+  $('ov-tools').hidden = !toolsOn;
+  if (!toolsOn) { ovTip.hidden = true; }
+  if (!ovSvg) return;
   ovLayers();
 }
 
@@ -1727,3 +1738,229 @@ $('lamp-batch-manual').onclick = async () => {
   if (evo) payload.evo = evo;
   await startJob('/real/replace_from_plan', payload, '正在换配光（使用你手动选好的源灯位）…');
 };
+
+// ── 核对图三视图 + 离线热力图 / DALI 调光（v0.12.0）──────────────────────────
+// 只接已上线的 POST /api/photometry/evaluate 与 /api/photometry/dimming，不改后端。
+// 三视图共用 #overlay-box 这块画布：切视图就是把对应 SVG 文本重放进去，
+// MutationObserver 会重新挂 ovSvg 并复位缩放/拖拽，所以缩放平移逻辑一套复用。
+const PHOTO_VIZ = {
+  overlaySvg: '', isoluxBeforeSvg: '', isoluxDimmedSvg: '', c0Svg: '',
+  isoluxMode: 'before', dimming: null, eval: null,
+};
+const LEGEND_TEXT = {
+  overlay: '蓝＝房间 ／ 橙＝家具 ／ 黑点＝灯位，压在图纸线条上，重合即对',
+  isolux: '颜色越暖照度越高（进程内直算预估，未计墙顶互反射）',
+  c0: '箭头表示灯具 C0 朝向与安装位置',
+};
+
+function svgForView(mode) {
+  if (mode === 'isolux') {
+    return (PHOTO_VIZ.isoluxMode === 'after' && PHOTO_VIZ.isoluxDimmedSvg)
+      ? PHOTO_VIZ.isoluxDimmedSvg : PHOTO_VIZ.isoluxBeforeSvg;
+  }
+  if (mode === 'c0') return PHOTO_VIZ.c0Svg;
+  return PHOTO_VIZ.overlaySvg;
+}
+
+const INITIAL_OV_HTML = $('overlay-box') ? $('overlay-box').innerHTML : '';
+
+function paintPlanSvg(svg) {
+  if (!svg) {
+    if (shownSvg) {
+      $('overlay-box').innerHTML = INITIAL_OV_HTML;
+      const mk = $('ov-make');
+      if (mk) mk.onclick = () => $('overlay').click();
+      shownSvg = '';
+    }
+    return;
+  }
+  if (svg === shownSvg) return;   // 同视图同 SVG 不重放，保住当前缩放平移
+  $('overlay-box').innerHTML = svg;
+  shownSvg = svg;
+}
+
+function setPlanView(mode) {
+  mode = (mode === 'isolux' || mode === 'c0') ? mode : 'overlay';
+  const svg = svgForView(mode);
+  if (mode !== 'overlay' && !svg) {
+    if (!LAST_RUN && !LAST_IR) {
+      hint($('act-hint'), '先在第 1 步完成「解析并核对」', 'warn');
+      return;                             // 没有解析数据：保持当前视图，只提示空态
+    }
+    runPhotometryEval(mode);              // 已解析：自动拉取并展示对应 SVG
+    return;
+  }
+  document.querySelectorAll('.view-tab').forEach((b) => {
+    const on = b.dataset.view === mode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  const lg = document.querySelector('.ov-legend');
+  if (lg) lg.textContent = LEGEND_TEXT[mode];
+  planView = mode;
+  paintPlanSvg(svg);
+  $('photo-banner').hidden = !(mode !== 'overlay' && !!svg);
+  ovSync();
+}
+
+function _weightRows(dm) {
+  const gw = dm.group_weights;
+  if (gw && typeof gw === 'object' && !Array.isArray(gw)) {
+    return Object.keys(gw).map((k) => [k, gw[k]]);
+  }
+  if (Array.isArray(gw)) {
+    return gw.map((x) => (Array.isArray(x) ? x : [x.group ?? x.id ?? '—', x.weight ?? x.w]));
+  }
+  const ws = Array.isArray(dm.weights) ? dm.weights : [];
+  if (ws.length && typeof ws[0] === 'object') {
+    return ws.map((x) => [x.group ?? x.id ?? '—', x.weight ?? x.w]);
+  }
+  if (ws.length) {
+    const nums = ws.map(Number).filter(Number.isFinite);
+    if (nums.length) {
+      const mn = Math.min(...nums), mx = Math.max(...nums);
+      return [['逐灯', `${nums.length} 盏 · ${mn.toFixed(2)}–${mx.toFixed(2)}`]];
+    }
+  }
+  return [];
+}
+
+function renderWeights(dm) {
+  const rows = _weightRows(dm);
+  if (!rows.length) return '';
+  const trs = rows.map(([g, w]) => {
+    const val = (typeof w === 'number' && Number.isFinite(w)) ? w.toFixed(3) : String(w);
+    return `<tr><td>${esc(g)}</td><td>${esc(val)}</td></tr>`;
+  }).join('');
+  return `<table class="photo-weights"><thead><tr><th>分组</th><th>调光系数</th></tr></thead><tbody>${trs}</tbody></table>`;
+}
+
+function renderPhotoResult() {
+  const box = $('photo-result');
+  if (!box) return;
+  const ev = PHOTO_VIZ.eval;
+  const dm = PHOTO_VIZ.dimming;
+  if (!ev && !dm) { box.hidden = true; box.innerHTML = ''; return; }
+  const parts = [];
+  if (ev) {
+    parts.push(`<div class="photo-metrics">
+      <span>预估平均照度 <b>${rnum(ev.predicted_avg_lx, 1)}</b><i>lx</i></span>
+      <span>U₀ <b>${rnum(ev.predicted_u0, 3)}</b></span>
+      <span>LPD <b>${rnum(ev.predicted_lpd_w_m2, 2)}</b><i>W/m²</i></span>
+    </div>`);
+  }
+  if (dm) {
+    const b = dm.before || {}, a = dm.after || {}, d = dm.delta || {};
+    parts.push(`<div class="photo-metrics">
+      <span>调光前 <b>${rnum(b.installed_power_w, 0)}</b> W · <b>${rnum(b.installed_lpd_w_m2, 2)}</b><i>W/m²</i></span>
+      <span>调光后 <b>${rnum(a.dimmed_power_w, 0)}</b> W · <b>${rnum(a.dimmed_lpd_w_m2, 2)}</b><i>W/m²</i></span>
+      <span class="${dm.achievable ? 'ok' : 'warn'}">节能 <b>${rnum(d.power_saving_pct, 1)}</b>% · ${dm.achievable ? '达标' : '未达标'}</span>
+    </div>`);
+    const isAfter = PHOTO_VIZ.isoluxMode === 'after' && !!PHOTO_VIZ.isoluxDimmedSvg;
+    parts.push(`<div class="photo-iso">
+      <button id="btn-iso-before" class="btn sm ${isAfter ? '' : 'on'}" type="button" ${PHOTO_VIZ.isoluxBeforeSvg ? '' : 'disabled'}>调光前热力图</button>
+      <button id="btn-iso-after" class="btn sm ${isAfter ? 'on' : ''}" type="button" ${PHOTO_VIZ.isoluxDimmedSvg ? '' : 'disabled'}>调光后热力图</button>
+    </div>`);
+    parts.push(renderWeights(dm));
+    if (dm.disclaimer) parts.push(`<p class="photo-disc">${esc(dm.disclaimer)}</p>`);
+  } else if (ev && ev.disclaimer) {
+    parts.push(`<p class="photo-disc">${esc(ev.disclaimer)}</p>`);
+  }
+  box.innerHTML = parts.join('');
+  box.hidden = false;
+  const bb = $('btn-iso-before');
+  const ba = $('btn-iso-after');
+  if (bb) bb.onclick = () => { PHOTO_VIZ.isoluxMode = 'before'; renderPhotoResult(); setPlanView('isolux'); };
+  if (ba) ba.onclick = () => {
+    if (!PHOTO_VIZ.isoluxDimmedSvg) return;
+    PHOTO_VIZ.isoluxMode = 'after'; renderPhotoResult(); setPlanView('isolux');
+  };
+}
+
+async function runPhotometryEval(targetMode) {
+  targetMode = (targetMode === 'c0') ? 'c0' : 'isolux';
+  if (!LAST_RUN && !LAST_IR) {
+    hint($('act-hint'), '先在第 1 步完成「解析并核对」', 'warn');
+    setActiveStep(1);
+    return;
+  }
+  hint($('act-hint'), '估算热力图中…', 'busy');
+  const payload = { target_lx: Number($('target')?.value) || 300 };
+  if (LAST_RUN) payload.run_id = LAST_RUN;
+  if (LAST_IR) payload.ir = LAST_IR;
+  let r;
+  try { r = await post('/photometry/evaluate', payload); }
+  catch (e) { hint($('act-hint'), '异常：' + e.message, 'warn'); return; }
+  if (!r || !r.ok) return hint($('act-hint'), '估算没做成：' + why(r), 'warn');
+  PHOTO_VIZ.eval = r;
+  try {
+    if (r.urls?.isolux_predicted_svg) PHOTO_VIZ.isoluxBeforeSvg = await (await fetch(r.urls.isolux_predicted_svg)).text();
+    if (r.urls?.c0_orientation_svg) PHOTO_VIZ.c0Svg = await (await fetch(r.urls.c0_orientation_svg)).text();
+  } catch (e) { /* SVG 拉取失败不致命，指标已拿到 */ }
+  RES.est = { available: true, source: 'photometry_eval',
+              e_avg: r.predicted_avg_lx, e_min: r.predicted_min_lx, u0: r.predicted_u0 };
+  renderRes();
+  PHOTO_VIZ.isoluxMode = 'before';
+  renderPhotoResult();
+  if (svgForView(targetMode)) setPlanView(targetMode);   // SVG 没拉到就不硬切，避免空转
+  hint($('act-hint'), `预估 ${rnum(r.predicted_avg_lx, 1)} lx · U₀ ${rnum(r.predicted_u0, 3)}`, 'ok');
+}
+
+async function runDimming() {
+  if (!LAST_RUN && !LAST_IR) {
+    hint($('act-hint'), '先在第 1 步完成「解析并核对」', 'warn');
+    setActiveStep(1);
+    return;
+  }
+  hint($('act-hint'), 'DALI 调光优化中…', 'busy');
+  const payload = {
+    target_lx: Number($('dim-target-lx').value) || 500,
+    target_u0: Number($('dim-target-u0').value) || 0.50,
+    group_by_model: Boolean($('dim-group-model').checked),
+  };
+  if (LAST_RUN) payload.run_id = LAST_RUN;
+  if (LAST_IR) payload.ir = LAST_IR;
+  let r;
+  try { r = await post('/photometry/dimming', payload); }
+  catch (e) { hint($('act-hint'), '异常：' + e.message, 'warn'); return; }
+  if (!r || !r.ok) return hint($('act-hint'), '调光没做成：' + why(r), 'warn');
+  PHOTO_VIZ.dimming = r;
+  try {
+    if (r.urls?.isolux_dimmed_svg) PHOTO_VIZ.isoluxDimmedSvg = await (await fetch(r.urls.isolux_dimmed_svg)).text();
+  } catch (e) { /* 同上 */ }
+  PHOTO_VIZ.isoluxMode = 'after';
+  renderPhotoResult();
+  if (svgForView('isolux')) setPlanView('isolux');
+  hint($('act-hint'), `节能 ${rnum(r.delta?.power_saving_pct, 1)}% · 调光后 ${rnum(r.after?.predicted_avg_lx, 1)} lx`, 'ok');
+}
+
+document.querySelectorAll('.view-tab').forEach((b) => {
+  b.addEventListener('click', () => setPlanView(b.dataset.view));
+});
+if ($('btn-photo-open')) {
+  $('btn-photo-open').onclick = () => {
+    setActiveStep(3);
+    const panel = $('panel-photo');
+    if (panel) panel.hidden = false;
+    if ($('toggle-photo')) $('toggle-photo').textContent = '收起热力图与调光';
+    hint($('act-hint'), '在第 3 步面板里点「估算热力图」或「DALI 调光优化」');
+  };
+}
+if ($('toggle-photo')) {
+  $('toggle-photo').onclick = () => {
+    setActiveStep(3);
+    const panel = $('panel-photo');
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    $('toggle-photo').textContent = panel.hidden ? '离线热力图与 DALI 调光' : '收起热力图与调光';
+  };
+}
+if ($('btn-eval-ies')) $('btn-eval-ies').onclick = () => runPhotometryEval('isolux');
+if ($('btn-dim-opt')) $('btn-dim-opt').onclick = () => runDimming();
+
+// #target 变化时，若用户没手动改过调光目标照度，就同步一份参考值（不强制覆盖）。
+let dimTargetTouched = false;
+if ($('dim-target-lx')) $('dim-target-lx').addEventListener('input', () => { dimTargetTouched = true; });
+if ($('target')) $('target').addEventListener('change', () => {
+  if (!dimTargetTouched && $('dim-target-lx')) $('dim-target-lx').value = $('target').value;
+});
