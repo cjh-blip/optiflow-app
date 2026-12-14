@@ -75,7 +75,7 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 
 | 位置 | 放什么 |
 |---|---|
-| `standalone/` | 两种壳共用的那份核心与资源：`core.py`（**唯一一份核心逻辑**）、`app.py`（网页壳 + CLI + `--tool` 子任务分发）、`app_tk.py`（**tkinter 壳，现为 WebView2 不可用时的回落路线**）、`ui.html`（构建产物；源在 `ui_src/`：`index.html` / `app.css` / `app.js`，由 `tools/build_ui.py` 拼回）、`samples/`（示例图纸，随包）、`tools/`（`overlay.py` 出 SVG / `overlay_png.py` 出 PNG / `report.py` / `make_*.py`）、`_pyi_runtime_hook.py`（打包后启动即写日志） |
+| `standalone/` | 两种壳共用的那份核心与资源：`core.py` + `core_*.py`（核心逻辑模块化拆分子文件，经顶层重导出兼容）、`app.py` + `app_*.py`（网页壳/CLI/`--tool` 及各领域模块；现役服务端 `.py` 均 `≤ 800` 行，由 `tests/test_v014_engineering_and_ui.py` 守护）、`app_tk.py`（**tkinter 壳，现为 WebView2 不可用时的回落路线**）、`ui.html`（构建产物；源在 `ui_src/`：`index.html` / `app.css` / `app.js`，由 `tools/build_ui.py` 拼回）、`samples/`（示例图纸，随包）、`tools/`（`overlay.py` 出 SVG / `overlay_png.py` 出 PNG / `report.py` / `make_*.py`）、`_pyi_runtime_hook.py`（打包后启动即写日志） |
 | `optiflow-plan-import/` | Hana App（`manifest.json` / `index.js` / `ui/` / `tools/`） |
 | `tests/` | 3 个 `.mjs` 端到端（解析 / 叠加 / 报告）+ Python 测试套件（`tests/` 与 `standalone/tests/`，实测计数见 `dev-state.md`）；放仓库根，**不放 App 目录** —— 打包器不支持排除 |
 | `dist/` | 打包产物（`.gitignore` 内）：`光枢图纸导入\` 原始目录、`_交付\` 交付 zip |
@@ -132,5 +132,5 @@ Hana App 侧：`node <hana-vibecoding>/scripts/check_app.mjs optiflow-plan-impor
 这里只留三条不易从 dev-state 看出的定性口径：
 
 - 逻辑链五段已全自动闭合，人不再介入中间步骤；真机链 2026-10-23 全链通
-- **新产物验装前不进交付**（cjh 2026-10-30 定）；上一版真发布件仍是 v0.4，`dist\_交付` 里的 v0.1 才是已交付老师那份（冻结区零碰）
+- **新产物验装前不进交付**（cjh 2026-10-30 定）；最新正式 Release 口径以 `CHANGELOG.md` 与 `dev-state.md` 为准（当前 `v1.0.0`），`dist\_交付` 里的历史 v0.1 老师交付归档冻结不碰
 - **双向自动协同已暂停**（2026-10-24 cjh 决定）：投箱的信不再自动接收，**新会话不要起巡箱器**；恢复＝cjh 一句话
