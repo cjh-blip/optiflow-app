@@ -3,6 +3,12 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.10.0 — 2026-12-14
+
+**对标压缩量化基准与真机前收口（绝不提前升 `v2.0.0`）**：
+- **复合故障 HTTP 端到端压缩基准（`tests/test_v1100_compound_api_benchmark.py`）**：串联 `POST /api/meta/diagnose` → `POST /api/meta/self_correct` 对「过照超 LPD + C0 错向 + 暗区 S/Hm 失衡」三故障复合场景实测，在 `<= 3` 轮、`elapsed_ms < 500 ms` 内自动收敛至 `compliant_predicted=true`，落盘 `diagnosis_trace.json` 且保持 `ir.json`/`lamp_plan.json` 逐字节未改。
+- **诚实边界留档**：桌面真机坐席 UGR 观察点落点闭环与 `>= 20` 独立房型 DIALux Oracle 盲测校准仍按 B-13 保留在 `BLOCKED.md` 待桌面环境复验，维持 `uncalibrated_relative_ranking_only`。
+
 ## v1.9.0 — 2026-12-14
 
 **纯前端零依赖 2.5D/3D 空间轴测预览**：
