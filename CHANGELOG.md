@@ -3,6 +3,9 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.7.0 — 2026-12-14
+- **Oracle 校准误差带两档门禁联动**：同步平台侧 `illuminance_calibration.build_calibration_band()`，在未达 `>= 20` 独立去重房型与 20% 盲测集门槛前，诚实输出 `uncalibrated_relative_ranking_only` 且维持未标定提示。
+
 ## v1.6.0 — 2026-12-14
 
 **三大黄金决策门 UI 与四道关**：在 `standalone/ui_src/` 接入 Gate 1/2/3 元认知协同抽屉（`#meta-drawer`）与 `/api/meta/{gates,gate_decide}`，完整守住首屏三档视口基线、暗色 `--ink` 对比度与旧 `run_id` 向下兼容。

@@ -66,6 +66,14 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
 
 ## 五、最近记录（2026-11-24 起）
 
+- **▶ 2026-12-14（`v1.1.0 → v1.7.0` 元认知照明设计智能体渐进升级，`optiflow-app` 本地分支 `feat/webview2-shell`）**：
+  - `v1.1.0`：`app_meta.py` 新增 `/api/meta/{assumptions,what_if,explain}`，支持三态假设审计、4 维敏感性扰动、LLM 数值防篡改校核，并写入 `delivery.py` 交付报告；
+  - `v1.2.0`：接入 `POST /api/meta/strategy`（4 套场景策略画像 + Tier 0/1 计算分层路由）；
+  - `v1.3.0`：接入 `POST /api/meta/diagnose`（6 类物理归因故障码诊断）；
+  - `v1.4.0`：接入 `POST /api/meta/self_correct`（`MAX_ROUNDS=3` 有界自纠偏与 L2 人工跃迁）；
+  - `v1.5.0`：接入 `GET/POST /api/meta/lessons` 与 `dispatch_delete`（`BASE/memory/lessons_ledger.json` 跨项目经验账本，不进打包目录）；
+  - `v1.6.0`：接入 `GET /api/meta/gates`、`POST /api/meta/gate_decide`（Gate 3 缺 DIALux 实测硬拒绝 `compliance_verified`）与 `ui_src/` 三门协同 `#meta-drawer` 4 页签 UI；
+  - `v1.7.0`：同步 `illuminance_calibration.build_calibration_band()`，未达 `>= 20` 房 Oracle 盲测校准前诚实维持 `uncalibrated_relative_ranking_only`（未标 `v2.0.0`，未 push/合 main）。
 - **▶ 2026-12-14（`v1.0.0` Phase 7 终极大升级 & `v0.10.0` / `v0.13.0–v1.0.0` 五版有序收口发布，平台 `e0b9919` / 壳 `6f3621c`）**：
   - **【`v0.15.0`（Phase 6 全量收口，平台 `b30ffda` / 壳 `5c0ad15`）】**：新增单灯微调（`standalone/app_tune.py`、`POST /api/lamps/tune` + `#lamp-tune-modal`）、逐席 UGR 棒棒糖图视图（`POST /api/photometry/ugr_svg` + `#view-ugr`）、第 3 步多方案并排对比看板（`#toggle-compare` / `#panel-compare`）与路由扩展 module `app_routes_ext.py`（全部现役服务端模块 `<= 800` 行）；依据扫描版 PDF 核清 `02_需求层判据表_20261207.md` 全部 8 项；归档界面层四道关文档至 `界面层交接_20261126/`；落地平台 `scripts/calibrate_oracle.py` 并对账 4 份历史真机报告（维持 `uncalibrated_relative_ranking_only`）。
   - **【`v1.0.0`（Phase 7 大模型工作台升级，平台 `e0b9919` / 壳 `6f3621c`）】**：平台新增纯标准库 `optiflow.{llm_client,purpose_infer,intent_actions,gb_rag}`（无模型配置 100% 离线确定性自足；回环地址绕过系统代理）；壳侧新增 `standalone/app_ai.py`（`/api/ai/{config,infer_purpose,intent,gb_search,deep_optimize}` 与 `/api/workspace/{projects,archive}`），升级 `#rail` 五步流、左侧工作区 `#wb-drawer`、右侧 AI 助手 `#ai-drawer` 与第 2 步「快速选灯（离线）vs AI 深度优化」双档闭环；经本机 Magpie `127.0.0.1:3425`（`group/deepseek`）非 mock 实测连通。
