@@ -294,3 +294,17 @@ def test_map_online_cached_item_ask_then_ok(server, tmp_path):
     plan = json.loads(Path(b2["plan_path"]).read_text(encoding="utf-8"))
     assert plan["groups"][0]["ies_path"] == str(ies_file)
     assert plan["groups"][0]["ies_sha256"] == sha
+
+
+def test_local_point_filter_matches_panel_and_downlight(server):
+    """本地库按 kind=point 筛选需兼容 panel/downlight，避免点式筛选出 0 件。"""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(server + "/api/lamps?kind=point&ies_only=1", timeout=20) as resp:
+        assert resp.status == 200
+        g_body = json.loads(resp.read().decode("utf-8"))
+    assert g_body["ok"] is True and g_body["count"] == 19
+    assert {it["kind"] for it in g_body["items"]} == {"panel", "downlight"}
+
+    st, p_body = _http_post_json(server + "/api/lampgate/search", {"source": "local", "kind": "point", "limit": 50})
+    assert st == 200 and p_body["ok"] is True and p_body["count"] == 19
+    assert {it["kind"] for it in p_body["items"]} == {"panel", "downlight"}

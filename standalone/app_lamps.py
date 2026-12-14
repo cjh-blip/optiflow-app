@@ -240,8 +240,13 @@ def _lamp_catalog(body: dict) -> dict:
             return False
         if q and q not in f"{r['sku']} {r['model']} {r['manufacturer']}".lower():
             return False
-        if kind and r["kind"].lower() != kind:
-            return False
+        if kind:
+            rk = r["kind"].lower()
+            if kind == "point":
+                if rk not in {"point", "downlight", "panel"}:
+                    return False
+            elif rk != kind:
+                return False
         if cct is not None and r["cct_k"] is not None and abs(r["cct_k"] - cct) > 1:
             return False
         if max_power is not None and (r["power_w"] is None or r["power_w"] > max_power):
