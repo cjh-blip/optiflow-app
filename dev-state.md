@@ -11,8 +11,8 @@
 
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
-| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `01fb2d2`（`lampgate` P0 本地提交，未 push；`v0.11.0` 已合 `main` `44dc95e`） |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `8fd9048` 后续补档案提交（M1 `v0.12.0` + M2 + M3 本地已提交，未合 `main`/未 push；`main` 仍为 `v0.11.1` `6a8ed65`） |
+| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `86cbde8`（`v0.12.0` 已合 `main`、push 并发 Release） |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `d0d9fe1`（`v0.12.0` 已合 `main`、push 并发 Release，随本档案更新补 `[docs]`） |
 | DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` / `main` | `fb3686f`（`v0.11.0` 已合 `main` 并发 Release，打包代码 `13cfabb`） |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 
@@ -65,6 +65,11 @@ un_four_steps.py --build`（每次时间戳新 PDF 名、跑完 atexit 自动关
 - ~~`standalone/ui.html` 五步导航~~ **已由六步轨道覆盖**（2026-11-30 起；2026-12-10 复核）：轨道只读 `manifest_stage`、不承担跳转。界面源现为 `standalone/ui_src/`，`ui.html` 是构建产物（`tools/build_ui.py` 拼回）。
 
 ## 五、最近记录（2026-11-24 起）
+
+- **▶ 2026-12-14（`v0.12.0` 桌面实机验收修复与双仓正式发布完成 + `v0.13.0` 规划定调）**：
+  - **【桌面验收 6 项修复】** ① 生成多尺寸光枢 `guangshu.ico` 与 `icon_64.rgba` 嵌入 exe `.rsrc`、窗体/任务栏、安装包及 favicon（`6435f54`）；② 打通 `ieslibrary` 在线条目经 `selected_items` 进 `/api/lamps/map` 与 `lamp_plan.json`，改名「下载 IES」并收起纯报错重复提示（`6435f54`）；③ 平台 `viz.py` 新增固定 `vmin/vmax`（`93ec7bd`），调光图按满功率同色标渲染，`.photo-banner` 移至图区上方防遮挡，`#dim-target-lx` 默认 `300 lx`、`#dim-group-model` 默认关闭并补低照度满功率提示（`6435f54`）；④ 修复洁净 `LOCALAPPDATA` 下 `_run_artifact_file` 未回查 manifest `ir` 的 `missing_ir` 缺陷（`c186e55`）；⑤ 修复 `kind=point` 筛选兼容 `panel`/`downlight`（`19` 件，`b0932b7`/`b0fb61c`）；⑥ 在线 `ieslibrary` 模式自动禁用 `#lamp-kind`（`b72f0e9`）。
+  - **【终版门禁、冻结构建与双仓 Release】** `OptiFlow` 全量 `812 passed, 10 skipped`（`96.67s`）；`optiflow-app` `build_ui --check ok` + 裸环境全量 `252 passed, 42 skipped, 0 failed`（`53.20s`）；`build_all.ps1` `142s` 构前后 0 漂移（壳 `1,124,352 B`、目录 `157.0 MB / 2,181 文件 / 63 DLL`、ZIP `76,862,037 B`、安装包 `57,660,743 B`）；隔离 `LOCALAPPDATA` 跑通 `accept_packaged`（`static+SMOKE PASS`）与陌生中文带空格路径（`PATH_B_ALL_PASSED`）；投放至 `D:\cjh\桌面\光枢_v0.12.0_final\`；双仓已合并 `main`、推送远端、打 `v0.12.0` tag 并上线 `isDraft=false` Release（[`optiflow-app@v0.12.0`](https://github.com/cjh-blip/optiflow-app/releases/tag/v0.12.0) 纯 ASCII 双资产远端回读一致，[`optiflow@v0.12.0`](https://github.com/cjh-blip/optiflow/releases/tag/v0.12.0)）。
+  - **【下一轮 `v0.13.0` 接力方向】** ① `.evo` `FurnitureElement` 检测自动分流（有家具跳过造家具，无现成房间时查 `dialux-furniture-catalog` 494 条实测包围盒自动装填）；② 第 2 步「一键快速选灯」与原厂配光方案卡（`POST /api/lamps/recommend` 包装 `screen_lamp_library`）。详记 `D:\光枢\04_文档与档案\29_工作记录_本对话_20261214_v0_12_0验收修复与正式发版.md`。
 
 - **▶ 2026-12-14（离线连续推进 M1 `v0.12.0` + M2 `lampgate` P0 + M3 修复基线红测与 `app.py` 模块化；全部本地提交、未合 `main`/未 push/未发 Release）**：
   - **【Milestone 1（`v0.12.0`，壳 `b920a37`）】**：核对图顶部接入「核对图 / 等照度热力图 / C0 朝向图」三视图切换，第 3 步接入 `#panel-photo`（`/api/photometry/evaluate` + `/api/photometry/dimming` + 调光前/后等照度对比）。`build_ui.py --check ok`，Edge headless 实测三档基线视口零增高（`top=276px`，`clipped_count=0`，`overlap=false`），定向 6 套件 **79 passed**。
