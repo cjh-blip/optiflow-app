@@ -32,3 +32,14 @@ def test_dual_shell_shared_tools_sha256_parity() -> None:
         assert _sha256(left) == _sha256(right), (
             f"双壳 tools/{name} 已漂移！必须以 standalone/tools/ 为准同步。"
         )
+
+
+def test_hana_app_ui_js_deduplicated_to_single_source_shim() -> None:
+    """Task 5.2：sdk/app-ui.js 为唯一真相源，ui/assets/app-ui.js 只保留轻量转发 shim。"""
+    sdk_js = HERE / "optiflow-plan-import" / "sdk" / "app-ui.js"
+    ui_js = HERE / "optiflow-plan-import" / "ui" / "assets" / "app-ui.js"
+    assert sdk_js.is_file() and sdk_js.stat().st_size > 100_000
+    assert ui_js.is_file() and ui_js.stat().st_size < 1024
+    text = ui_js.read_text(encoding="utf-8")
+    assert "../../sdk/app-ui.js" in text
+
