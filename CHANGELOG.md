@@ -3,6 +3,22 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.1.0 — 2026-12-14
+
+**透明假设与反事实推演**：落地 M1 输入假设三态审计器与 M4 What-If 四维敏感性扫描、淘汰账本与防篡改校核闸，并将元认知证据内嵌 `方案报告.html` 与 `交接摘要.md`（100% 离线确定性可跑，所有既有 `v1.0.0` 接口与旧产物完全兼容）。
+
+### 新增
+
+- **壳层元认知路由控制器（`standalone/app_meta.py`、`standalone/app_routes_ext.py`）**：
+  - `GET/POST /api/meta/assumptions`：读取/审计/更新 `runs/<run_id>/artifacts/assumptions.json`（三态分类 `known_from_source` / `assumed_with_default` / `must_ask` 与物理误差边界声明），不覆写已确认产物。
+  - `POST /api/meta/what_if`：执行 4 维（反射比/MF/挂高 Z/DALI 调光）反事实敏感性扫描与淘汰账本生成，落盘 `runs/<run_id>/artifacts/sensitivity_report.json`（`< 150 ms`）。
+  - `GET /api/meta/explain`：生成经 LLM 数值防篡改校核闸验证的可解释设计说明（发现错数自动拦截回退确定性模板）。
+- **交付报告内嵌（`standalone/delivery.py`）**：`render_standalone_report_html` 与 `make_delivery` 自动发现并内嵌假设审计声明表、What-If 敏感性表与淘汰对比。
+
+### 已知问题与诚实边界
+
+- 进程内光度预估维持 `uncalibrated_relative_ranking_only`，终审达标仅认 DIALux 实测。
+
 ## v1.0.0 — 2026-12-14
 
 **Phase 7 终极大升级 & 全计划收口**：接入大模型受控辅助能力（空间/家具用途识别、对话式改参 diff 预览、GB/T 50034-2024 条文 RAG 页码溯源）并升级多项目工作区、五步主航道流程条与「快速选灯（离线） vs AI 深度优化」双档闭环；无模型配置时保持 100% 离线确定性自足（所有既有 `v0.15.0` 接口与产物完全兼容）。

@@ -1,0 +1,249 @@
+# -*- coding: utf-8 -*-
+"""元认知双环 HTTP 控制器（承载 `/api/meta/*` 全链路端点，保持 app_http/app_ai <= 800 行）。
+
+设计纪律：
+1. 无 LLM 时 100% 离线确定性可跑；所有进程内指标带 ``predicted_`` 前缀。
+2. 所有自动推荐、假设建议与自纠偏恒带 ``requires_confirmation=True``，绝不静默覆写已确认产物。
+3. 路由均运行在 ``BASE/runs/<run_id>/artifacts/`` 与 ``BASE/memory/``，旧 ``run_id`` 向下兼容。
+"""
+from __future__ import annotations
+
+import json
+import urllib.parse
+from pathlib import Path
+from typing import Any, Callable, Dict, Optional, Tuple
+
+from app_ctx import _ap
+
+
+def _ensure_plat() -> None:
+    _ap.core._ensure_optiflow_summary()
+
+
+def _parse_query(path: str) -> Dict[str, str]:
+    if "?" not in path:
+        return {}
+    raw_q = path.split("?", 1)[1]
+    out: Dict[str, str] = {}
+    for k, vals in urllib.parse.parse_qs(raw_q, keep_blank_values=True).items():
+        out[k] = vals[0] if vals else ""
+    return out
+
+
+def _read_json(path: Path) -> Optional[dict]:
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _write_artifact(run_id: str, filename: str, payload: dict) -> Path:
+    art_dir = _ap._run_artifact_dir(run_id)
+    dest = art_dir / filename
+    dest.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return dest
+
+
+def _resolve_ir_obj(b: dict, *, kind: str) -> Tuple[Optional[str], Optional[Path], Optional[dict], Optional[dict]]:
+    rid = str(b.get("run_id") or "").strip() or None
+    if isinstance(b.get("ir"), dict):
+        run_id = _ap._ensure_run(b, kind=kind)
+        ir_path = _ap._run_artifact_dir(run_id) / "ir.json"
+        if not ir_path.is_file():
+            ir_path.write_text(json.dumps(b["ir"], ensure_ascii=False, indent=2), encoding="utf-8")
+        return run_id, ir_path, b["ir"], None
+    run_id, ir_path, _, err = _ap._resolve_ir_and_plan(b, kind=kind)
+    if err is not None or run_id is None or ir_path is None:
+        return None, None, None, (err or _ap._fail("missing_ir", "缺少 ir 路径（先解析图纸或传 run_id）"))
+    ir_obj = _read_json(ir_path)
+    if ir_obj is None:
+        return None, None, None, _ap._fail("invalid_ir", f"无法读取 IR 文件：{ir_path}")
+    return run_id, ir_path, ir_obj, None
+
+
+def _effective_criteria_dict() -> Dict[str, Any]:
+    try:
+        rules, src = _ap.criteria_mod.effective(_ap.WORK)
+        out: Dict[str, Any] = {
+            k: (v.get("value") if isinstance(v, dict) else v)
+            for k, v in rules.items()
+        }
+        out["overridden"] = any(isinstance(v, dict) and v.get("overridden") for v in rules.values())
+        out["source"] = src if out["overridden"] else "unconfirmed_default"
+        return out
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def meta_assumptions_get(query: Dict[str, str]) -> Tuple[int, dict]:
+    """GET /api/meta/assumptions?run_id=... — 读取或现场执行 M1 三态假设审计。"""
+    _ensure_plat()
+    from optiflow.assumptions import audit_assumptions
+
+    rid = str(query.get("run_id") or "").strip()
+    if not rid:
+        return 400, _ap._fail("missing_run_id", "缺少 run_id 参数")
+
+    art_dir = _ap._run_artifact_dir(rid)
+    cached = _read_json(art_dir / "assumptions.json")
+    if cached is not None and query.get("refresh") not in ("1", "true", "yes"):
+        return 200, {**cached, "run_id": rid, "cached": True}
+
+    ir_p = _ap._run_artifact_file(rid, "ir.json")
+    ir_obj = _read_json(ir_p)
+    if ir_obj is None:
+        return 400, _ap._fail("missing_ir", f"运行 {rid} 缺少 ir.json")
+
+    ep = _read_json(_ap._run_artifact_file(rid, "eval_plan.json"))
+    lp = _read_json(_ap._run_artifact_file(rid, "lamp_plan.json"))
+    ctx = _read_json(_ap._run_artifact_file(rid, "interior.json"))
+    cal = _read_json(_ap._run_artifact_file(rid, "oracle_calibration.json"))
+    res = audit_assumptions(
+        ir_obj,
+        eval_plan=ep,
+        lamp_plan=lp,
+        interior_context=ctx,
+        criteria=_effective_criteria_dict(),
+        calibration_report=cal,
+        user_hint=str(query.get("hint") or ""),
+    )
+    res["run_id"] = rid
+    _write_artifact(rid, "assumptions.json", res)
+    return 200, res
+
+
+def meta_assumptions_post(b: dict) -> Tuple[int, dict]:
+    """POST /api/meta/assumptions — 审计并应用用户确认假设，落盘 artifacts/assumptions.json。"""
+    _ensure_plat()
+    from optiflow.assumptions import apply_assumption_overrides, audit_assumptions
+
+    run_id, ir_path, ir_obj, err = _resolve_ir_obj(b, kind="meta_assumptions")
+    if err is not None or run_id is None or ir_obj is None:
+        return 400, (err or _ap._fail("missing_ir", "缺少 ir"))
+
+    ep = b.get("eval_plan") if isinstance(b.get("eval_plan"), dict) else _read_json(_ap._run_artifact_file(run_id, "eval_plan.json"))
+    lp = b.get("lamp_plan") if isinstance(b.get("lamp_plan"), dict) else _read_json(_ap._run_artifact_file(run_id, "lamp_plan.json"))
+    ctx = b.get("interior_context") if isinstance(b.get("interior_context"), dict) else _read_json(_ap._run_artifact_file(run_id, "interior.json"))
+    overrides = b.get("overrides") if isinstance(b.get("overrides"), dict) else None
+    crit = b.get("criteria") if isinstance(b.get("criteria"), dict) else _effective_criteria_dict()
+
+    res = audit_assumptions(
+        ir_obj,
+        eval_plan=ep,
+        lamp_plan=lp,
+        interior_context=ctx,
+        criteria=crit,
+        user_overrides=overrides,
+        user_hint=str(b.get("hint") or b.get("user_hint") or ""),
+    )
+    if overrides:
+        res = apply_assumption_overrides(res, overrides)
+    res["run_id"] = run_id
+    dest = _write_artifact(run_id, "assumptions.json", res)
+    _ap._note_action(
+        run_id,
+        artifacts=[{"key": "assumptions", "path": str(dest), "source": "estimated", "step": "meta_assumptions"}],
+        details={"assumptions_summary": res["summary"]},
+        receipt={
+            "action": "meta_assumptions",
+            "ok": True,
+            "detail": f"known={res['summary']['known_from_source']} assumed={res['summary']['assumed_with_default']} must_ask={res['summary']['must_ask']}",
+        },
+    )
+    return 200, {**res, "artifact_path": str(dest)}
+
+
+def meta_what_if_post(b: dict) -> Tuple[int, dict]:
+    """POST /api/meta/what_if — M4 4 维 What-If 敏感性扫描 + 淘汰账本，落盘 sensitivity_report.json。"""
+    _ensure_plat()
+    from optiflow.sensitivity import build_rejection_ledger, run_what_if_sensitivity
+
+    run_id, ir_path, lp_val, err = _ap._resolve_ir_and_plan(b, kind="meta_what_if")
+    if err is not None or run_id is None or ir_path is None:
+        return 400, (err or _ap._fail("missing_ir", "缺少 ir 路径"))
+
+    workplane_m = float(b.get("workplane_m") or 0.75)
+    scene = _ap.core._load_ir_photometry_scene(ir_path, lp_val, workplane_m=workplane_m)
+    mount_h = float(b.get("mount_height_m") or (scene["lum_meta"][0]["z"] if scene["lum_meta"] else 3.0))
+    mf = float(b.get("maintenance_factor") or 0.80)
+    target_lx = float(b.get("target_lx") or 300.0)
+    target_u0 = float(b.get("target_u0") or 0.60)
+    lpd_limit = float(b.get("lpd_limit") or 8.0)
+
+    sens = run_what_if_sensitivity(
+        scene["room_polygon"],
+        scene["fixtures"],
+        area_m2=scene["area_m2"] or None,
+        mount_height_m=mount_h,
+        workplane_m=workplane_m,
+        maintenance_factor=mf,
+        target_lx=target_lx,
+        target_u0=target_u0,
+        lpd_limit=lpd_limit,
+        spacing=float(b.get("spacing") or 0.65),
+        margin=float(b.get("margin") or 0.50),
+        occlusion=bool(b.get("occlusion", True)),
+    )
+    cands = b.get("candidates")
+    if isinstance(cands, list) and cands:
+        sens["rejection_ledger"] = build_rejection_ledger(
+            cands,
+            selected_id=b.get("selected_id"),
+            target_lx=target_lx,
+            target_u0=target_u0,
+            lpd_limit=lpd_limit,
+        )
+    sens["run_id"] = run_id
+    dest = _write_artifact(run_id, "sensitivity_report.json", sens)
+    _ap._note_action(
+        run_id,
+        artifacts=[{"key": "sensitivity_report", "path": str(dest), "source": "estimated", "step": "meta_what_if"}],
+        details={"sensitivity_elapsed_ms": sens["elapsed_ms"]},
+        receipt={
+            "action": "meta_what_if",
+            "ok": True,
+            "detail": f"4维敏感性扫描完成（{sens['elapsed_ms']} ms）",
+        },
+    )
+    return 200, {**sens, "artifact_path": str(dest)}
+
+
+def meta_explain_get(
+    query: Dict[str, str],
+    *,
+    llm_callable: Optional[Callable[[Dict[str, Any]], str]] = None,
+) -> Tuple[int, dict]:
+    """GET /api/meta/explain?run_id=... — 生成经过防篡改校核闸验证的可解释设计说明。"""
+    _ensure_plat()
+    from optiflow.sensitivity import generate_design_explanation
+
+    rid = str(query.get("run_id") or "").strip()
+    if not rid:
+        return 400, _ap._fail("missing_run_id", "缺少 run_id 参数")
+
+    assump = _read_json(_ap._run_artifact_file(rid, "assumptions.json"))
+    sens = _read_json(_ap._run_artifact_file(rid, "sensitivity_report.json"))
+    gates = _read_json(_ap._run_artifact_file(rid, "decision_gates.json"))
+    rep = _read_json(_ap._run_artifact_file(rid, "report.json"))
+    if assump is None and sens is None:
+        # 向下兼容旧 run_id：若尚无新产物，现场跑一次只读假设审计
+        ir_p = _ap._run_artifact_file(rid, "ir.json")
+        if not ir_p.is_file():
+            return 400, _ap._fail("missing_meta_context", f"运行 {rid} 尚无假设或敏感性产物")
+        _, assump = meta_assumptions_get({"run_id": rid})
+
+    truth = {
+        "run_id": rid,
+        "assumptions": assump or {},
+        "sensitivity_report": sens or {},
+        "rejection_ledger": (sens or {}).get("rejection_ledger") or {},
+        "decision_gates": gates or {},
+        "measured_report": rep or {},
+    }
+    ai_cfg_path = Path(_ap.BASE) / "ai_config.json"
+    llm_cfg = _read_json(ai_cfg_path) or {}
+    explained = generate_design_explanation(truth, llm_config=llm_cfg, llm_callable=llm_callable)
+    return 200, {**explained, "run_id": rid}

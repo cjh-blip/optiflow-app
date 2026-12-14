@@ -155,11 +155,14 @@ def make_delivery(job_dir: str, out_zip: str,
 
     picked = _classify(job)
     metrics = _read_metrics(picked.metrics)
+    meta_arts = _discover_meta_artifacts(job)
+    meta_md = _meta_md_sections(meta_arts)
 
     md: List[str] = [f"# {proj} 交付摘要", ""]
     md += _inventory_section(picked, prefix)
     md += _metrics_section(metrics)
     md += _verdict_section(metrics)
+    md += meta_md
     md += ["## 怎么用", "",
            "1) 打开 `.evo` 工程可继续编辑；2) 仿真报告 PDF 是验收依据；"
            "3) 设计说明 PDF 给甲方；4) 本摘要给项目经理对账。", ""]
@@ -427,6 +430,42 @@ def _sanitize_inline_svg(svg_text: Optional[str]) -> str:
     return frag
 
 
+def _discover_meta_artifacts(root: Optional[Path]) -> Dict[str, Optional[Dict[str, Any]]]:
+    out: Dict[str, Optional[Dict[str, Any]]] = {"assumptions": None, "sensitivity_report": None, "decision_gates": None}
+    if root is None or not root.is_dir():
+        return out
+    mapping = {
+        "assumptions": "assumptions.json",
+        "sensitivity_report": "sensitivity_report.json",
+        "decision_gates": "decision_gates.json",
+    }
+    for k, fname in mapping.items():
+        cands = list(root.glob(fname)) + list(root.rglob(fname))
+        if cands:
+            out[k] = _read_metrics(cands[0]) or None
+    return out
+
+
+def _meta_md_sections(meta_arts: Dict[str, Optional[Dict[str, Any]]]) -> List[str]:
+    try:
+        import core_pipeline
+        core_pipeline._ensure_optiflow_summary()
+        from optiflow.sensitivity import render_meta_markdown_sections
+        return render_meta_markdown_sections(**meta_arts)
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _meta_html_sections(meta_arts: Dict[str, Optional[Dict[str, Any]]]) -> str:
+    try:
+        import core_pipeline
+        core_pipeline._ensure_optiflow_summary()
+        from optiflow.sensitivity import render_meta_html_sections
+        return render_meta_html_sections(**meta_arts)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def render_standalone_report_html(
     *,
     run_id: str,
@@ -439,6 +478,9 @@ def render_standalone_report_html(
     note: str = "",
     extra_svgs: Optional[Dict[str, str]] = None,
     dimming_plan: Optional[Dict[str, Any]] = None,
+    assumptions: Optional[Dict[str, Any]] = None,
+    sensitivity_report: Optional[Dict[str, Any]] = None,
+    decision_gates: Optional[Dict[str, Any]] = None,
 ) -> str:
     """生成纯自包含轻量方案报告 HTML（零外链 CDN/脚本，<512 KB，分轨展示实测与资产指纹）。"""
     man = manifest or {}
@@ -627,6 +669,19 @@ def render_standalone_report_html(
         if note.strip()
         else ""
     )
+    art_root: Optional[Path] = None
+    for a in (man.get("artifacts") or []):
+        if isinstance(a, dict) and a.get("path"):
+            p = Path(str(a["path"]))
+            if p.parent.is_dir():
+                art_root = p.parent
+                break
+    discovered = _discover_meta_artifacts(art_root)
+    meta_block = _meta_html_sections({
+        "assumptions": assumptions if assumptions is not None else discovered["assumptions"],
+        "sensitivity_report": sensitivity_report if sensitivity_report is not None else discovered["sensitivity_report"],
+        "decision_gates": decision_gates if decision_gates is not None else discovered["decision_gates"],
+    })
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -684,6 +739,7 @@ def render_standalone_report_html(
   {dimming_block}
   <section class="card"><h2>灯具选型与 IES 指纹身份</h2>{lamps_html}</section>
   <section class="card"><h2>交付资产 SHA-256 校验卡</h2>{assets_html}</section>
+  {meta_block}
   <footer>数字纪律：本表仅列 DIALux 实测与资产实算哈希；未布测项明标「—」，严禁以进程内 <code>predicted_</code> 预估值充当实测结论。</footer>
 </div>
 </body>
