@@ -3,6 +3,11 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.7.1 — 2026-12-14
+
+- **补齐 HTTP `DELETE` 路由并清零 B-14（`standalone/app_http.py`）**：为 `Handler` 新增 `do_DELETE`（带 `_authorized()` token 校验、心跳刷新与 JSON 异常兜底）并转发至 `app_routes_ext.dispatch_delete(self, b)`，保持 `app_http.py` `<= 800` 行。
+- **端到端单测（`tests/test_v150_lessons_api_and_privacy.py`）**：新增 `test_meta_lessons_http_delete_verb_and_auth`，覆盖真实 HTTP `DELETE /api/meta/lessons?id=...`、`404` 与 `401` 鉴权拦截。
+
 ## v1.7.0 — 2026-12-14
 - **Oracle 校准误差带两档门禁联动**：同步平台侧 `illuminance_calibration.build_calibration_band()`，在未达 `>= 20` 独立去重房型与 20% 盲测集门槛前，诚实输出 `uncalibrated_relative_ranking_only` 且维持未标定提示。
 

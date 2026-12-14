@@ -757,3 +757,16 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
         except Exception as e:                                  # 任何异常都回 JSON，不给裸 500
             self._json(_ap._fail("internal_error", f"{type(e).__name__}: {e}"), 500)
+
+    def do_DELETE(self):
+        _ap.LAST_HIT = time.time()
+        if not self._authorized():
+            return self._deny()
+        print(f"[req] DELETE {self.path}", flush=True)
+        b = self._body()
+        try:
+            if app_routes_ext.dispatch_delete(self, b):
+                return
+            self.send_error(404)
+        except Exception as e:                                  # 任何异常都回 JSON，不给裸 500
+            self._json(_ap._fail("internal_error", f"{type(e).__name__}: {e}"), 500)

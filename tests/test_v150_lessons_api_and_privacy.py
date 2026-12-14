@@ -108,6 +108,98 @@ def test_meta_lessons_http_crud_and_dispatch_delete(srv, tmp_path: Path) -> None
     assert captured["code"] == 200 and captured["obj"]["deleted_id"] == lid
 
 
+def _req_method(
+    port: int,
+    method: str,
+    path: str,
+    body: dict | None = None,
+    headers: dict[str, str] | None = None,
+) -> tuple[int, dict]:
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    req_headers = dict(headers or {})
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        req_headers.setdefault("Content-Type", "application/json")
+    r = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}",
+        data=data,
+        headers=req_headers,
+        method=method,
+    )
+    try:
+        with opener.open(r, timeout=15) as resp:
+            raw = resp.read().decode("utf-8")
+            try:
+                return resp.status, json.loads(raw)
+            except ValueError:
+                return resp.status, {"raw": raw}
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", errors="replace")
+        try:
+            return e.code, json.loads(raw)
+        except ValueError:
+            return e.code, {"raw": raw}
+
+
+def test_meta_lessons_http_delete_verb_and_auth(srv, monkeypatch: pytest.MonkeyPatch) -> None:
+    s, base, app = srv
+    port = s.server_address[1]
+
+    # 1) Create via POST then delete via real HTTP DELETE /api/meta/lessons?id=...
+    c, add_res = _req(
+        port,
+        "/api/meta/lessons",
+        {
+            "action": "add",
+            "category": "user_preference",
+            "title": "待删除测试条目",
+            "content": "验证真实 HTTP DELETE 端到端闭环。",
+            "tags": {"room_type": "会议室"},
+            "run_id": "run-v171",
+        },
+    )
+    assert c == 200 and add_res["ok"] is True
+    lid = add_res["entry"]["id"]
+
+    c, del_res = _req_method(port, "DELETE", f"/api/meta/lessons?id={urllib.parse.quote(lid)}")
+    assert c == 200 and del_res["ok"] is True and del_res["deleted_id"] == lid
+
+    c, q_after = _req(port, "/api/meta/lessons")
+    assert c == 200 and q_after["count"] == 0
+
+    # 2) Repeat DELETE returns 404 JSON not_found; unknown DELETE route returns 404
+    c, del_again = _req_method(port, "DELETE", f"/api/meta/lessons?id={urllib.parse.quote(lid)}")
+    assert c == 404 and del_again["code"] == "not_found"
+
+    c, unk = _req_method(port, "DELETE", "/api/meta/nonexistent")
+    assert c == 404
+
+    # 3) Auth check when TOKEN is set
+    monkeypatch.setattr(app, "TOKEN", "tok-v171")
+    c, deny_res = _req_method(port, "DELETE", "/api/meta/lessons?id=any")
+    assert c == 401 and deny_res["code"] == "unauthorized"
+
+    auth_h = {"Authorization": "Bearer tok-v171"}
+    c, add2 = _req_method(
+        port,
+        "POST",
+        "/api/meta/lessons",
+        {
+            "action": "add",
+            "category": "lamp_performance_note",
+            "title": "鉴权删除校验",
+            "content": "带 Bearer token 应允许 DELETE。",
+        },
+        headers=auth_h,
+    )
+    assert c == 200 and add2["ok"] is True
+    lid2 = add2["entry"]["id"]
+    c, del2 = _req_method(port, "DELETE", f"/api/meta/lessons?id={urllib.parse.quote(lid2)}", headers=auth_h)
+    assert c == 200 and del2["deleted_id"] == lid2
+    assert (base / "memory" / "lessons_ledger.json").is_file()
+
+
 def test_packaging_blacklist_never_bundles_memory_or_user_secrets() -> None:
     """静态断言：打包脚本绝不打入 memory/、ai_config.json、runs/，且记忆不写进仓库源码目录。"""
     build_exe = (ROOT / "build_exe.ps1").read_text(encoding="utf-8")
