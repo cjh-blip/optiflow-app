@@ -281,3 +281,123 @@ def test_v013_ui_contract(tmp_path: Path) -> None:
     for route in ("/lamps/recommend", "/evo/inspect", "/furniture/match", "/real/setup_scene"):
         assert route in js, f"app.js 未接线 {route}"
     assert "runPhotometryEval('isolux')" in js
+
+
+# ---- v0.13.0 壳侧边界单测：场景分流 / 家具装填 / 中止 / 参数校验 ----
+
+def test_scene_routing_empty_evo_builds_from_stf() -> None:
+    # 可读但无房间、无家具的 .evo 快检结果 -> 走 STF 建房分支（不跳过家具）
+    routing = app._scene_routing_from_evo({"ok": True, "space_count": 0, "furniture_count": 0})
+    assert routing["mode"] == "build_from_stf"
+    assert routing["skip_furniture"] is False
+
+
+def test_setup_scene_force_furniture_places_every_planned_item(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app, "BASE", tmp_path)
+    monkeypatch.setattr(app, "WORK", tmp_path / "work")
+    app._PLATFORM = None
+
+    ir_path = _make_ir(tmp_path / "ir.json")
+    evo_furn = _make_evo(tmp_path / "has_furn.evo", space_count=1, furniture_count=5)
+
+    place_calls: list[dict] = []
+
+    def fake_registry(cmd: str, params: dict) -> dict:
+        if cmd == "dialux.real.place_furniture":
+            place_calls.append(params)
+        return {"ok": True}
+
+    monkeypatch.setattr(app, "_registry_call", fake_registry)
+
+    # 有家具 .evo + force_furniture -> 不跳过，逐件装填计划件数
+    res = app._setup_scene(None, evo=str(evo_furn), ir_path=str(ir_path), force_furniture=True)
+    assert res["ok"] is True
+    assert res["skipped_furniture"] is False
+    assert res["furniture_planned"] == 3
+    assert len(place_calls) == res["furniture_planned"]
+    app._PLATFORM = None
+
+
+def test_setup_scene_single_furniture_failure_continues(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app, "BASE", tmp_path)
+    monkeypatch.setattr(app, "WORK", tmp_path / "work")
+    app._PLATFORM = None
+
+    ir_path = _make_ir(tmp_path / "ir.json")
+    evo_furn = _make_evo(tmp_path / "has_furn.evo", space_count=1, furniture_count=5)
+
+    seen = {"n": 0}
+
+    def fake_registry(cmd: str, params: dict) -> dict:
+        if cmd == "dialux.real.place_furniture":
+            seen["n"] += 1
+            if seen["n"] == 1:
+                raise RuntimeError("单件家具装填失败")
+        return {"ok": True}
+
+    monkeypatch.setattr(app, "_registry_call", fake_registry)
+
+    # 单件失败 -> 其余继续，整体仍算成功并回报失败数
+    res = app._setup_scene(None, evo=str(evo_furn), ir_path=str(ir_path), force_furniture=True)
+    assert res["ok"] is True
+    assert res["furniture_failed"] == 1
+    assert res["furniture_placed"] == res["furniture_planned"] - 1
+    assert res["errors"]
+    app._PLATFORM = None
+
+
+def test_setup_scene_all_furniture_failure_raises(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app, "BASE", tmp_path)
+    monkeypatch.setattr(app, "WORK", tmp_path / "work")
+    app._PLATFORM = None
+
+    ir_path = _make_ir(tmp_path / "ir.json")
+    evo_furn = _make_evo(tmp_path / "has_furn.evo", space_count=1, furniture_count=5)
+
+    def fake_registry(cmd: str, params: dict) -> dict:
+        if cmd == "dialux.real.place_furniture":
+            raise RuntimeError("装填失败")
+        return {"ok": True}
+
+    monkeypatch.setattr(app, "_registry_call", fake_registry)
+
+    with pytest.raises(RuntimeError, match="家具装填全部失败"):
+        app._setup_scene(None, evo=str(evo_furn), ir_path=str(ir_path), force_furniture=True)
+    app._PLATFORM = None
+
+
+def test_setup_scene_cancel_requested_aborts(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app, "BASE", tmp_path)
+    monkeypatch.setattr(app, "WORK", tmp_path / "work")
+    app._PLATFORM = None
+
+    run_id = "run-v013-cancel"
+    ir_path = _make_ir(tmp_path / "ir.json")
+    evo_furn = _make_evo(tmp_path / "has_furn.evo", space_count=1, furniture_count=5)
+
+    monkeypatch.setattr(app, "_REAL_JOBS", {run_id: {"cancel_requested": True}})
+    monkeypatch.setattr(app, "_registry_call", lambda cmd, params: {"ok": True})
+
+    with pytest.raises(RuntimeError, match="用户中止"):
+        app._setup_scene(run_id, evo=str(evo_furn), ir_path=str(ir_path), force_furniture=True)
+    app._PLATFORM = None
+
+
+def test_http_setup_scene_empty_body_returns_missing_param(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app, "TOKEN", "")
+    monkeypatch.setattr(app, "BASE", tmp_path)
+    monkeypatch.setattr(app, "WORK", tmp_path / "work")
+    app._PLATFORM = None
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
+    port = srv.server_address[1]
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        st, body = _post(f"http://127.0.0.1:{port}/api/real/setup_scene", {})
+        assert st == 400
+        assert body["code"] == "missing_param"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        app._PLATFORM = None

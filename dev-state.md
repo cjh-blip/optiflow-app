@@ -11,8 +11,8 @@
 
 | 仓 | 真身路径 | 光枢入口（junction） | 分支 | 最新提交 |
 |---|---|---|---|---|
-| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `86cbde8`（`v0.12.0` 已合 `main`、push 并发 Release） |
-| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `d0d9fe1`（`v0.12.0` 已合 `main`、push 并发 Release，随本档案更新补 `[docs]`） |
+| 平台 | `D:\dev\OptiFlow` | 平台仓_OptiFlow_打包真相源 | `feat/v0.7-line-compose` / `main` | `v0.13.0` 待收口（基于 `ff6e093`，`830 passed, 10 skipped`） |
+| 壳 | `D:\homework\optiflow-app` | 主仓_optiflow-app | `feat/webview2-shell` / `main` | `v0.13.0` 待收口（基于 `abebb2c`，`265 passed, 42 skipped`） |
 | DIALux 执行器 | `D:\dev\dialux-compiler` | 解析器_dialux-compiler | `fix/save-prompt-hardening` / `main` | `fb3686f`（`v0.11.0` 已合 `main` 并发 Release，打包代码 `13cfabb`） |
 | 家具目录 | `D:\dev\dialux-furniture-catalog` | 家具目录_dialux-furniture-catalog | `main` | `9ebed42` |
 

@@ -3,6 +3,26 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v0.13.0 — 2026-12-14
+
+场景智能分流、外置家具库自动装填与 Top-K 一键快速选灯落地（旧产物与既有接口向后兼容，旧 run 照读）。
+
+### 新增
+
+- **`.evo` 场景三态分流与家具计数（平台 `evo_container.py`）**：补齐 `FurnitureElement` / `FurniturePrototype` 计数，输出 `scene_routing` 三态（`reuse_evo_with_furniture` / `reuse_evo_empty_furniture` / `build_from_stf`），供壳侧决定是否重建家具。
+- **外置家具库匹配（平台 `furniture_catalog.py`）**：新建家具目录模块，接入 494 条外置家具库 CSV，返回类别与合理高度并留 `catalog_sha256`；缺 CSV 时退回 `geometry_heuristic` 估算。
+- **壳侧场景装填端点（`standalone/app_scene.py`）**：新增 `POST /api/furniture/match` 与 `POST /api/real/setup_scene`；有家具的 `.evo` 直接跳过，否则经 STF 建房后逐件 `place_furniture`，并拆包复核家具件数。
+- **Top-K 快速选灯（平台 `recommend_lamp_plans()`）**：给出 Top-K 多组灯位推荐；壳侧新增 `POST /api/lamps/recommend`、第 2 步 `#evo-probe` 与 `#lamp-recommend-btn`、Top-3 方案卡，采用后写 `lamp_plan.json` 并刷新热力图。
+
+### 改进与修复
+
+- **门禁基线（2026-12-14）**：平台 `pytest` 实测 `830 passed, 10 skipped`；壳侧 `build_ui.py --check` 返回 `ok`，裸环境 `pytest` 实测 `265 passed, 42 skipped, 0 failed`。
+
+### 已知限制
+
+- 真机 `setup_scene` 尚未实跑，逐件装填与拆包复核目前仅经离线回归覆盖；
+- 离线光度仍是未标定的相对排序，用于方案比较与调光趋势，不替代 DIALux 实测。
+
 ## v0.12.0 — 2026-12-14
 
 离线光度看板、在线灯具网关（`lampgate`）、光枢专属图标与 `app.py` 模块化收口（前后端接口与既有产物格式向后兼容，旧 run 照读）。
