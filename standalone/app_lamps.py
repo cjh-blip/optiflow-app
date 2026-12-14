@@ -611,3 +611,99 @@ def _resolve_ceil(b: dict) -> float | None:
         except (TypeError, ValueError):
             return None
     return _ap._sample_ceiling_height(str(b.get("dxf") or ""))
+
+
+def _lamp_recommend(body: dict) -> tuple[int, dict]:
+    """POST /api/lamps/recommend：基于内置灯库与图纸灯位组合毫秒级推荐 Top-K 方案。"""
+    rid = str(body.get("run_id") or "").strip() or None
+    explicit = str(body.get("ir_path") or body.get("ir") or "").strip()
+    ir_path = Path(explicit).expanduser() if explicit else _ap._run_artifact_file(rid, "ir.json")
+    if not ir_path.is_file():
+        return 400, _ap._fail(
+            "no_ir",
+            "还没有解析结果（ir.json）：先在第 1 步解析图纸，再一键快速选灯",
+            how="点第 1 步「解析并核对」跑一次",
+        )
+    try:
+        ir = json.loads(ir_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return 400, _ap._fail("ir_unreadable", f"IR 读不了：{exc}")
+
+    _ap.core._ensure_optiflow_summary()
+    from optiflow.algo.photometry_eval import recommend_lamp_plans
+    from optiflow.eval_plan import _extract_spaces_and_main
+
+    _, main = _extract_spaces_and_main(ir)
+    room_poly = list(main.get("polygon") or [])
+    if len(room_poly) < 3:
+        return 400, _ap._fail("invalid_ir", "IR 中缺少有效主房间轮廓（顶点数 < 3）")
+
+    ceil_h = _num_or_none(body.get("ceil_h"))
+    if ceil_h is None:
+        ceil_h = float(main.get("ceil_h") or main.get("ceiling_height_m") or _ap.core.DEFAULT_CEIL_H)
+
+    # 与 _drawing_groups 严格同源的 group.id 规则，确保「采用」直接对上 /api/lamps/map
+    grouped: dict[tuple[str, str, str], dict] = {}
+    for st in ir.get("storeys") or []:
+        for sp in st.get("spaces") or []:
+            if str(sp.get("name", "")).startswith("家具_"):
+                continue
+            sp_key = str(sp.get("id") or sp.get("name") or "")
+            sp_name = str(sp.get("name") or sp_key)
+            for lum in sp.get("luminaires") or []:
+                sym = _ap.core.lum_symbol_base(lum.get("symbol")) or "（无符号）"
+                kind = str(lum.get("kind") or "").lower()
+                key = (sp_key, sym, kind)
+                g = grouped.get(key)
+                if g is None:
+                    g = {
+                        "id": f"{key[0]}|{sym}|{kind}",
+                        "space": sp_name,
+                        "symbol": sym,
+                        "kind": kind,
+                        "dims": lum.get("dims") or {},
+                        "positions": [],
+                    }
+                    grouped[key] = g
+                g["positions"].append(lum)
+
+    lamp_groups = list(grouped.values())
+    if not lamp_groups:
+        return 400, _ap._fail("no_drawing_luminaires", "这张图的 IR 里没有灯位：布局图/灯具图都没给出灯的位置")
+
+    cat_query = {
+        "ies_only": True,
+        "lib_path": body.get("lib_path"),
+        "cct_k": body.get("cct_k"),
+        "max_power": body.get("max_power"),
+        "min_flux": body.get("min_flux"),
+    }
+    catalog = _ap._lamp_catalog({k: v for k, v in cat_query.items() if v is not None})
+    if not catalog.get("ok"):
+        return 400, catalog
+
+    res = recommend_lamp_plans(
+        room_poly,
+        lamp_groups,
+        ceiling_h_m=float(ceil_h),
+        library_entries=catalog.get("items") or [],
+        target_lx=float(body.get("target_lx") or 300.0),
+        u0_min=float(body.get("u0_min") or 0.60),
+        workplane_m=float(body.get("workplane_m") or 0.75),
+        maintenance_factor=float(body.get("maintenance_factor") or 0.80),
+        spacing=float(body.get("spacing") or 0.50),
+        top_k=int(body.get("top_k") or 3),
+    )
+    if not res.get("ok"):
+        return 400, _ap._fail(
+            str(res.get("code") or "recommend_failed"),
+            str(res.get("error") or "快速选灯推荐失败"),
+            run_id=rid,
+        )
+    return 200, {
+        **res,
+        "run_id": rid,
+        "ir_path": str(ir_path),
+        "ceil_h_m": float(ceil_h),
+        "library_count": len(catalog.get("items") or []),
+    }

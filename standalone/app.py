@@ -333,7 +333,10 @@ if __name__ == "__main__":
 
 # ---- 领域子模块：静态导入并在本模块顶层按原名再导出（PyInstaller 友好）----
 from app_lamps import (
-    _selection_from_ir, _task_from_ir, _sha256_file_cached, _verify_ies_fingerprint, _IdentityError, _num_or_none, _lamp_catalog, _lamp_candidates, _lamp_mapping, _drawing_groups, _sample_meta, _sample_room_type, _sample_ceiling_height, _q, _resolve_ceil,
+    _selection_from_ir, _task_from_ir, _sha256_file_cached, _verify_ies_fingerprint, _IdentityError, _num_or_none, _lamp_catalog, _lamp_candidates, _lamp_mapping, _lamp_recommend, _drawing_groups, _sample_meta, _sample_room_type, _sample_ceiling_height, _q, _resolve_ceil,
+)
+from app_scene import (
+    _scene_routing_from_evo, _furniture_match, _setup_scene, _run_scene_job, _start_scene_job,
 )
 from app_pipeline import (
     _run_parse_config, _fail, _fail_from_exception, _file_stamp, _ir_cache_key, _parse_cached, _ensure_run, _note_action, _parse_check_passed, _parse_details, _run_pipeline_after_parse, _parse_summary, _luminaire_total, _scoreboard, _layout_note, _elapsed_seconds, _run_snapshot, _registry_call, _registry_steps,

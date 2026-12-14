@@ -1334,6 +1334,35 @@ def inspect_evo_fast(
     }
 
 
+def plan_furniture_from_ir(
+    ir_path: str | Path | dict,
+    *,
+    out_json: Path | None = None,
+    catalog_path: str | Path | None = None,
+) -> dict:
+    """结合外置 DIALux 家具库清单（494 条实测包围盒）匹配家具类别与高度。"""
+    if isinstance(ir_path, dict):
+        ir = ir_path
+    else:
+        src = Path(ir_path).expanduser()
+        if not src.is_file():
+            return {"ok": False, "code": "missing_ir", "error": f"找不到 IR 文件：{ir_path}"}
+        try:
+            ir = json.loads(src.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            return {"ok": False, "code": "invalid_ir", "error": f"IR 读不了：{exc}"}
+
+    _ensure_optiflow_summary()
+    from optiflow.furniture_catalog import plan_furniture_from_ir as _plan
+
+    res = _plan(ir, catalog_path=catalog_path)
+    if out_json is not None:
+        out_json.parent.mkdir(parents=True, exist_ok=True)
+        out_json.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+        res = {**res, "path": str(out_json)}
+    return res
+
+
 def build_eval_plan(
     ir_path: str | Path,
     out_json: Path | None = None,

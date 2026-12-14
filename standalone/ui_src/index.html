@@ -82,6 +82,7 @@
         <div class="lamp">
           <div class="lamp-head">
             <b>灯具选择</b><select id="lamp-source" title="灯具来源"><option value="local">本地灯库</option><option value="ieslibrary">在线 ieslibrary</option></select><span class="lamp-count" id="lamp-count">还没读灯库</span>
+            <button class="btn sm" id="lamp-recommend-btn" type="button" title="按图纸灯位与目标照度快速筛选本地灯库，推荐 Top-3 原厂配光方案">一键快速选灯</button>
             <button class="btn sm" id="lamp-refresh" type="button">刷新灯库</button>
           </div>
           <div class="lamp-filters">
@@ -94,11 +95,13 @@
             <input id="lamp-minflux" class="num" type="number" placeholder="光通量下限 lm" title="单灯光通量下限">
           </div>
           <div class="lamp-list" id="lamp-list"></div>
+          <div class="lamp-rec" id="lamp-rec" hidden></div>
           <div class="lamp-plan" id="lamp-plan" hidden></div>
           <p class="hint" id="lamp-hint">灯库清单只读：IES 就绪的条目才能送进 DIALux；缺件条目会标红。</p>
         </div>
         <div class="row"><label class="lbl" for="evo">工程 .evo</label>
           <input id="evo" class="path" spellcheck="false" placeholder="DIALux 工程路径（启动真机 / 换型 / 交付用）"><button class="btn sm pick" data-kind="evo" type="button" title="选择工程 .evo">…</button></div>
+        <div class="evo-probe" id="evo-probe" hidden></div>
         <div class="row adv" hidden><label class="lbl" for="ies">型号 .ies</label>
           <input id="ies" class="path" spellcheck="false" placeholder="单型号 .ies 文件路径"><button class="btn sm pick" data-kind="ies" type="button" title="选择型号 .ies">…</button></div>
         <div class="step-acts">

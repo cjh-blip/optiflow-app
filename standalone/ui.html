@@ -467,6 +467,29 @@ html[data-theme="dark"]{
   font-variant-numeric:tabular-nums}
 .photo-weights th{color:var(--fg-dim);font-weight:600}
 .photo-disc{margin:8px 0 0;font-size:11px;color:var(--fg-dim);line-height:1.5}
+
+/* ── v0.13.0 场景分流条 + 一键快速选灯方案卡（全部复用已有 token）─────────── */
+.evo-probe{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-2px 0 6px;
+  padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg-soft);font-size:11.5px}
+.evo-probe[data-kind="ok"]{border-color:var(--ok);background:var(--surface)}
+.evo-probe[data-kind="warn"]{border-color:var(--warn)}
+.evo-probe .ep-msg{flex:1 1 220px;color:var(--fg)}
+.evo-probe .ep-acts{display:flex;gap:6px;flex-wrap:wrap}
+.lamp-rec{margin-top:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:8px 10px}
+.rec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:11.5px}
+.rec-head b{font-size:12px}
+.rec-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media (max-width:980px){.rec-grid{grid-template-columns:1fr}}
+.rec-card{border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg-soft);
+  display:flex;flex-direction:column;gap:5px;font-size:11.5px}
+.rec-card.best{border-color:var(--accent-deep);background:var(--tint)}
+.rec-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.rec-badge{font-size:10.5px;padding:1px 6px;border-radius:6px;border:1px solid var(--line-strong);color:var(--fg-dim)}
+.rec-badge.ok{color:var(--ok);border-color:var(--ok)}
+.rec-badge.warn{color:var(--warn);border-color:var(--warn)}
+.rec-groups{margin:0;padding-left:14px;font-size:11px;color:var(--fg);line-height:1.45}
+.rec-metrics{font-size:11px;color:var(--fg-dim);font-variant-numeric:tabular-nums;line-height:1.45}
+.rec-foot{margin-top:auto;display:flex;justify-content:flex-end}
 </style>
 </head>
 <body>
@@ -544,6 +567,7 @@ html[data-theme="dark"]{
         <div class="lamp">
           <div class="lamp-head">
             <b>灯具选择</b><select id="lamp-source" title="灯具来源"><option value="local">本地灯库</option><option value="ieslibrary">在线 ieslibrary</option></select><span class="lamp-count" id="lamp-count">还没读灯库</span>
+            <button class="btn sm" id="lamp-recommend-btn" type="button" title="按图纸灯位与目标照度快速筛选本地灯库，推荐 Top-3 原厂配光方案">一键快速选灯</button>
             <button class="btn sm" id="lamp-refresh" type="button">刷新灯库</button>
           </div>
           <div class="lamp-filters">
@@ -556,11 +580,13 @@ html[data-theme="dark"]{
             <input id="lamp-minflux" class="num" type="number" placeholder="光通量下限 lm" title="单灯光通量下限">
           </div>
           <div class="lamp-list" id="lamp-list"></div>
+          <div class="lamp-rec" id="lamp-rec" hidden></div>
           <div class="lamp-plan" id="lamp-plan" hidden></div>
           <p class="hint" id="lamp-hint">灯库清单只读：IES 就绪的条目才能送进 DIALux；缺件条目会标红。</p>
         </div>
         <div class="row"><label class="lbl" for="evo">工程 .evo</label>
           <input id="evo" class="path" spellcheck="false" placeholder="DIALux 工程路径（启动真机 / 换型 / 交付用）"><button class="btn sm pick" data-kind="evo" type="button" title="选择工程 .evo">…</button></div>
+        <div class="evo-probe" id="evo-probe" hidden></div>
         <div class="row adv" hidden><label class="lbl" for="ies">型号 .ies</label>
           <input id="ies" class="path" spellcheck="false" placeholder="单型号 .ies 文件路径"><button class="btn sm pick" data-kind="ies" type="button" title="选择型号 .ies">…</button></div>
         <div class="step-acts">
@@ -1833,7 +1859,10 @@ function setActiveStep(step, opts) {
       tab.setAttribute('aria-selected', on ? 'true' : 'false');
     }
   });
-  if (n === 2 && !LAMP.loaded) loadLamps();
+  if (n === 2) {
+    if (!LAMP.loaded) loadLamps();
+    if (typeof probeEvoScene === 'function') probeEvoScene();
+  }
 }
 document.querySelectorAll('.step-tab[data-step]').forEach((tab) => {
   tab.addEventListener('click', () => setActiveStep(Number(tab.dataset.step)));
@@ -1929,6 +1958,7 @@ document.querySelectorAll('.pick').forEach((b) => {
         saveInputs();
         syncProject();
         syncWelcome();
+        if (id === 'evo' && typeof probeEvoScene === 'function') probeEvoScene();
         hint($('act-hint'), '已选：' + r.path);
       } else if (!r.ok) {
         hint($('act-hint'), '选择器没开起来：' + (r.error || r.message || '未知错误'), 'warn');
@@ -2039,6 +2069,7 @@ window.__gsDropFiles = (paths) => {
   hint($('act-hint'), n ? ('已放入 ' + n + ' 个文件（按类型归位）') : '没有认出的文件（要 .dxf / .pdf / .ies / .evo）', n ? '' : 'warn');
   syncProject();
   syncWelcome();
+  if (evo.length >= 1 && typeof probeEvoScene === 'function') probeEvoScene();
 };
 // ── 拖放提示层：壳在 Enter/Leave 时调 __gsDragState ──
 // 浏览器直开（开发态）没有 __GS_TOKEN，也没有壳，才用原生 drag 事件兜底；
@@ -2562,9 +2593,9 @@ function renderPlan(r, assignments) {
   });
 }
 
-async function mapLamps(assignments) {
-  const picked = [...LAMP.sel];
-  if (!picked.length) { $('lamp-hint').textContent = '先勾选型号，再生成落灯方案。'; return; }
+async function mapLamps(assignments, skusOverride) {
+  const picked = (Array.isArray(skusOverride) && skusOverride.length) ? skusOverride : [...LAMP.sel];
+  if (!picked.length) { $('lamp-hint').textContent = '先勾选型号，再生成落灯方案。'; return null; }
   $('lamp-hint').textContent = '配型号中…';
   const payload = { skus: picked };
   const selectedItems = picked.map((sku) => LAMP.items.find((i) => (i.sku || i.item_id) === sku)).filter(Boolean);
@@ -2575,7 +2606,7 @@ async function mapLamps(assignments) {
   if (assignments && Object.keys(assignments).length) payload.assignments = assignments;
   let r;
   try { r = await post('/lamps/map', payload); }
-  catch (e) { $('lamp-hint').textContent = String(e.message || e); return; }
+  catch (e) { $('lamp-hint').textContent = String(e.message || e); return null; }
   if (r && r.status === 'ok') {
     $('lamp-hint').textContent = `方案已生成：${r.total_count} 盏，型号与盏数都来自图纸。`
       + `下一步：在第 1 步菜单点「仅生成 DIALux 输入」更新 STF，再点下方「按型号批量换型」。`;
@@ -2585,6 +2616,7 @@ async function mapLamps(assignments) {
     $('lamp-hint').textContent = (r && (r.message || r.error)) || '配型号没做成';
   }
   renderPlan(r, assignments);
+  return r;
 }
 
 $('lamp-map').onclick = () => mapLamps(null);
@@ -2891,6 +2923,225 @@ if ($('dim-target-lx')) $('dim-target-lx').addEventListener('input', () => { dim
 if ($('target')) $('target').addEventListener('change', () => {
   if (!dimTargetTouched && $('dim-target-lx')) $('dim-target-lx').value = $('target').value;
 });
+
+// ── v0.13.0 场景智能分流（.evo 家具检测 + 自动装填）+ 一键快速选灯 ──────────
+let EVO_PROBE_TIMER = null;
+let REC_PLANS = [];
+
+function renderEvoProbe(state) {
+  const box = $('evo-probe');
+  if (!box) return;
+  if (!state || !state.message) {
+    box.hidden = true;
+    box.innerHTML = '';
+    box.dataset.kind = '';
+    return;
+  }
+  box.hidden = false;
+  box.dataset.kind = state.kind || '';
+  const acts = state.skipFurniture
+    ? ''
+    : `<div class="ep-acts">`
+      + `<button class="btn sm" id="btn-furn-preview" type="button">预演家具匹配</button>`
+      + `<button class="btn sm" id="btn-setup-scene" type="button">${state.hasRoom ? '自动装填家具' : '一键建房装家具'}</button>`
+      + `</div>`;
+  const preview = state.previewHtml ? `<div class="ep-msg" style="flex-basis:100%">${state.previewHtml}</div>` : '';
+  box.innerHTML = `<span class="ep-msg">${esc(state.message)}</span>${acts}${preview}`;
+  if ($('btn-furn-preview')) $('btn-furn-preview').onclick = () => previewFurnitureMatch();
+  if ($('btn-setup-scene')) $('btn-setup-scene').onclick = () => runSetupScene();
+}
+
+async function probeEvoScene() {
+  const evo = ($('evo')?.value || '').trim();
+  const rid = LAST_RUN || RUN.job;
+  if (!evo) {
+    const furnN = Number(SUM?.furniture?.count || 0);
+    if ((rid || LAST_IR) && furnN > 0) {
+      renderEvoProbe({
+        kind: 'warn',
+        hasRoom: false,
+        skipFurniture: false,
+        message: `未填含家具 .evo（图纸识别到 ${furnN} 件家具），可一键 STF 建房并按家具库自动装填`,
+      });
+    } else {
+      renderEvoProbe(null);
+    }
+    return;
+  }
+  let r;
+  try {
+    r = await post('/evo/inspect', { evo, ...(rid ? { run_id: rid } : {}) });
+  } catch {
+    return;
+  }
+  if (!r || !r.ok) {
+    renderEvoProbe({
+      kind: 'warn',
+      hasRoom: false,
+      skipFurniture: false,
+      message: (r && (r.error || r.message)) || '无法快检该 .evo 工程（启动后将按图纸建房）',
+    });
+    return;
+  }
+  const sr = r.scene_routing || {};
+  renderEvoProbe({
+    kind: sr.skip_furniture ? 'ok' : 'warn',
+    hasRoom: Boolean(sr.has_room),
+    skipFurniture: Boolean(sr.skip_furniture),
+    message: sr.message || (sr.skip_furniture
+      ? `已检测到 ${r.furniture_count || 0} 件家具，跳过家具生成`
+      : '未检测到家具，可根据图纸自动装填'),
+  });
+}
+
+async function previewFurnitureMatch() {
+  const rid = LAST_RUN || RUN.job;
+  if (!rid && !LAST_IR) {
+    return hint($('act-hint'), '先在第 1 步解析图纸，才能匹配家具库', 'warn');
+  }
+  let r;
+  try {
+    r = await post('/furniture/match', { ...(rid ? { run_id: rid } : {}), ...(LAST_IR ? { ir_path: LAST_IR } : {}) });
+  } catch (e) {
+    return hint($('act-hint'), String(e.message || e), 'warn');
+  }
+  if (!r || !r.ok) return hint($('act-hint'), why(r), 'warn');
+  const cats = Object.entries(r.by_category || {}).map(([k, v]) => `${k}:${v}`).join(' · ') || '无';
+  const srcLabel = r.catalog_found ? `494 条实测库 (${String(r.catalog_sha256 || '').slice(0, 8)})` : '几何启发式兜底';
+  const box = $('evo-probe');
+  if (box && !box.hidden) {
+    const sample = (r.items || []).slice(0, 4).map((it) => `${it.category}(${it.height_m}m)`).join('、');
+    const prev = box.querySelector('.ep-preview');
+    const txt = `已匹配 ${r.count} 件（${cats} · 来源：${srcLabel}${sample ? ' · 示例：' + sample : ''}）`;
+    if (prev) prev.textContent = txt;
+    else {
+      const div = document.createElement('div');
+      div.className = 'ep-msg ep-preview';
+      div.style.flexBasis = '100%';
+      div.textContent = txt;
+      box.appendChild(div);
+    }
+  }
+  hint($('act-hint'), `家具匹配完成：共 ${r.count} 件（${cats}）`, 'ok');
+}
+
+async function runSetupScene() {
+  const rid = LAST_RUN || RUN.job;
+  const evo = ($('evo')?.value || '').trim();
+  if (!rid && !LAST_IR && !evo) {
+    return hint($('act-hint'), '先解析图纸或填入 .evo 工程路径', 'warn');
+  }
+  const ok = await askConfirm(
+    '自动建房并装填家具',
+    '若 .evo 内已有家具将自动跳过；否则将通过 STF 建房并按家具库匹配的高度逐件写入 DIALux。确认 DIALux 已准备就绪。',
+    '开始装填',
+  );
+  if (!ok) return;
+  const payload = {};
+  if (rid) payload.run_id = rid;
+  if (LAST_IR) payload.ir_path = LAST_IR;
+  if (evo) payload.evo = evo;
+  await startJob('/real/setup_scene', payload, '正在按场景分流建房并装填家具…');
+}
+
+function renderRecommendCards(r) {
+  const box = $('lamp-rec');
+  if (!box) return;
+  const plans = (r && r.plans) || [];
+  if (!plans.length) {
+    box.hidden = true;
+    box.innerHTML = '';
+    REC_PLANS = [];
+    return;
+  }
+  REC_PLANS = plans;
+  box.hidden = false;
+  const cards = plans.map((p, idx) => {
+    const badgeCls = p.predicted_meets_target ? 'ok' : 'warn';
+    const badgeTxt = p.predicted_meets_target ? '预估达标' : '低于目标';
+    const grpHtml = (p.groups || []).map((g) =>
+      `<li>${esc(g.symbol || g.kind)} ×${g.count} → <b>${esc(g.model || g.sku)}</b>（${rnum(g.power_w, 0) || '?'}W）</li>`
+    ).join('');
+    return `<div class="rec-card${idx === 0 ? ' best' : ''}">`
+      + `<div class="rec-top"><b>#${p.rank} ${esc(p.label || '推荐方案')}</b><span class="rec-badge ${badgeCls}">${badgeTxt}</span></div>`
+      + `<ul class="rec-groups">${grpHtml}</ul>`
+      + `<div class="rec-metrics">预估 Ē=${rnum(p.predicted_avg_lx, 1)} lx · U₀=${rnum(p.predicted_u0, 2)} · ${rnum(p.predicted_installed_power_w, 0)} W · LPD ${rnum(p.predicted_lpd_w_m2, 2)} W/m²</div>`
+      + `<div class="rec-foot"><button class="btn sm rec-adopt" type="button" data-rec-idx="${idx}">采用</button></div>`
+      + `</div>`;
+  }).join('');
+  box.innerHTML = `<div class="rec-head"><b>快速选灯 Top-${plans.length}（目标 ${r.target_lx} lx · ${r.elapsed_ms} ms）</b>`
+    + `<span class="hint">${esc(r.disclaimer || '')}</span></div>`
+    + `<div class="rec-grid">${cards}</div>`;
+  box.querySelectorAll('.rec-adopt').forEach((btn) => {
+    btn.onclick = () => adoptRecommendPlan(Number(btn.dataset.recIdx));
+  });
+}
+
+async function recommendLamps() {
+  const rid = LAST_RUN || RUN.job;
+  if (!rid && !LAST_IR) {
+    $('lamp-hint').textContent = '先在第 1 步解析图纸，才能一键快速选灯。';
+    return;
+  }
+  const btn = $('lamp-recommend-btn');
+  if (btn) btn.disabled = true;
+  $('lamp-hint').textContent = '正在扫描本地灯库并计算多组灯位推荐方案…';
+  const payload = {
+    ...(rid ? { run_id: rid } : {}),
+    ...(LAST_IR ? { ir_path: LAST_IR } : {}),
+    target_lx: Number($('dim-target-lx')?.value) || Number($('target')?.value) || 300,
+    u0_min: Number($('dim-target-u0')?.value) || 0.60,
+    top_k: 3,
+  };
+  const cct = $('lamp-cct')?.value.trim();
+  const maxW = $('lamp-maxw')?.value.trim();
+  if (cct) payload.cct_k = Number(cct);
+  if (maxW) payload.max_power = Number(maxW);
+  let r;
+  try {
+    r = await post('/lamps/recommend', payload);
+  } catch (e) {
+    $('lamp-hint').textContent = String(e.message || e);
+    if (btn) btn.disabled = false;
+    return;
+  }
+  if (btn) btn.disabled = false;
+  if (!r || !r.ok) {
+    $('lamp-hint').textContent = (r && (r.message || r.error)) || '快速选灯没算出方案';
+    renderRecommendCards(null);
+    return;
+  }
+  renderRecommendCards(r);
+  $('lamp-hint').textContent = `已给出 ${r.plans.length} 套原厂配光方案（评估 ${r.evaluated_combinations} 种组合 · ${r.elapsed_ms} ms），点「采用」一键落盘并出热力图。`;
+}
+
+async function adoptRecommendPlan(idx) {
+  const plan = REC_PLANS[idx];
+  if (!plan) return;
+  if ($('lamp-source') && $('lamp-source').value !== 'local') {
+    $('lamp-source').value = 'local';
+    await loadLamps();
+  }
+  LAMP.sel.clear();
+  (plan.skus || []).forEach((s) => LAMP.sel.add(s));
+  document.querySelectorAll('#lamp-list input[type="checkbox"][data-sku]').forEach((cb) => {
+    cb.checked = LAMP.sel.has(cb.dataset.sku);
+  });
+  const mapRes = await mapLamps(plan.assignments || {}, plan.skus || []);
+  if (mapRes && mapRes.status === 'ok') {
+    await runPhotometryEval('isolux');
+    $('lamp-hint').textContent = `已采用「${plan.label || '推荐方案'}」并落盘 lamp_plan.json，已刷新热力图与 C0 朝向预览。`;
+  }
+}
+
+if ($('lamp-recommend-btn')) $('lamp-recommend-btn').onclick = () => recommendLamps();
+if ($('evo')) {
+  $('evo').addEventListener('change', () => probeEvoScene());
+  $('evo').addEventListener('input', () => {
+    clearTimeout(EVO_PROBE_TIMER);
+    EVO_PROBE_TIMER = setTimeout(probeEvoScene, 350);
+  });
+}
 </script>
 </body>
 </html>

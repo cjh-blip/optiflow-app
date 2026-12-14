@@ -394,6 +394,14 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/lamps/select":             # 多选 → 候选清单（不是选灯快照）
                 return self._json(_ap._lamp_candidates(b))
 
+            if self.path == "/api/lamps/recommend":          # v0.13.0 一键快速选灯（多组灯位组合推荐 Top-3）
+                code, payload = _ap._lamp_recommend(b)
+                return self._json(payload, code)
+
+            if self.path == "/api/furniture/match":          # v0.13.0 结合家具库 494 条实测包围盒匹配类别与高度
+                code, payload = _ap._furniture_match(b)
+                return self._json(payload, code)
+
             if self.path == "/api/report":
                 if not b.get("pdf"):
                     return self._json(_ap._fail("missing_pdf", "缺少 pdf 路径"), 400)
@@ -471,6 +479,8 @@ class Handler(BaseHTTPRequestHandler):
                     expected_stf_path=exp_stf,
                     require_real_products=bool(b.get("require_real_products", False)),
                 )
+                if res.get("ok"):
+                    res["scene_routing"] = _ap._scene_routing_from_evo(res)
                 return self._json(res, 200 if res.get("ok") else 400)
 
             if self.path == "/api/eval_plan":                 # Task 2.1：评估口径三态路由 + UGR 坐席点 + 全室网格
@@ -600,6 +610,16 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(_ap._fail("busy", str(e)), 409)
                 except ValueError as e:
                     return self._json(_ap._fail("missing_plan", str(e)), 400)
+                return self._json({"ok": True, "run_id": run_id, "job_id": run_id,
+                                   "status": "running"})
+
+            if self.path == "/api/real/setup_scene":         # v0.13.0 场景分流：有家具跳过，无则 STF 建房+自动装填家具
+                try:
+                    run_id = _ap._start_scene_job(b)
+                except RuntimeError as e:
+                    return self._json(_ap._fail("busy", str(e)), 409)
+                except ValueError as e:
+                    return self._json(_ap._fail("missing_param", str(e)), 400)
                 return self._json({"ok": True, "run_id": run_id, "job_id": run_id,
                                    "status": "running"})
 
