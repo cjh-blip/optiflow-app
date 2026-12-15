@@ -229,10 +229,21 @@ def _cmd_place_furniture(*, furniture: Any, save: bool = True) -> Dict[str, Any]
         "save": bool(save),
     })
     d = rec.get("data") or {}
+    req_tier = str(d.get("requested_tier") or furniture.get("tier") or "Cuboid")
+    hit_tier = str(d.get("hit_tier") or req_tier)
+    tier_trace = d.get("tier_trace")
+    if not isinstance(tier_trace, list):
+        tier_trace = [hit_tier]
     return {"steps": d.get("steps"),
             "save": d.get("save"),
-            "state": {"steps": d.get("steps"), "save": d.get("save")},
-            "evidence": {"inputs": {"furniture_id": furniture.get("id"), "save": bool(save)}}}
+            "requested_tier": req_tier,
+            "hit_tier": hit_tier,
+            "tier_trace": tier_trace,
+            "state": {"steps": d.get("steps"), "save": d.get("save"),
+                      "requested_tier": req_tier, "hit_tier": hit_tier},
+            "evidence": {"inputs": {"furniture_id": furniture.get("id"),
+                                    "requested_tier": req_tier,
+                                    "save": bool(save)}}}
 
 
 def _cmd_ugr(*, point: Any = None, step_deg: Optional[float] = None,

@@ -2,7 +2,12 @@
 :root{--fg:#2d2d2d;--fg-dim:#666666;--bg:#f9f9f9;--bg-soft:#f0ede7;--line:#e8e4de;--line-strong:#cfc8be;--surface:#fff;--accent:#e8923c;--accent-deep:#c9741f;--tint:#fff5eb;--ok:#2f7a4f;--warn:#b4552d;--error:#b4453a;
       /* 旧变量名 → 指回上表同一套琥珀 token（别名，不新增颜色）。运行区用的是这套名字。 */
       --primary:var(--accent);--text:var(--fg);--muted:var(--fg-dim);--btn2:var(--bg-soft);--border:var(--line);--border-strong:var(--line-strong);
-      --ink:#2d2d2d;
+      --ink:#2d2d2d;--on-accent:#2d2d2d;--badge-fg:#ffffff;
+      --nav-active-bg:#e8923c;--nav-active-fg:#2d2d2d;
+      --badge-b-bg:#1e6b43;--badge-b-fg:#ffffff;
+      --badge-a-bg:#1d5b8c;--badge-a-fg:#ffffff;
+      --badge-cuboid-bg:#5c554c;--badge-cuboid-fg:#ffffff;
+      --sidebar-bg:#f3f0ea;--sidebar-fg:#2d2d2d;--sidebar-muted:#595959;--sidebar-hover:#e7e2d8;--switch-off:#bfb8ad;
       --hover:#e5dfd6;--hover-accent:#e08a30;
       --mask:rgba(28,25,20,.45);--mask-soft:rgba(249,249,249,.76);--shadow:rgba(0,0,0,.18)}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -379,6 +384,12 @@ html[data-theme="dark"]{
   --fg:#e8e6e3;--fg-dim:#a1a1aa;--bg:#18181b;--surface:#232327;--bg-soft:#2a2a30;
   --line:#33333a;--line-strong:#4a4a54;--tint:#3a2a1c;
   --accent:#e8923c;--accent-deep:#f0a052;
+  --ink:#2d2d2d;--on-accent:#2d2d2d;--badge-fg:#ffffff;
+  --nav-active-bg:#e8923c;--nav-active-fg:#2d2d2d;
+  --badge-b-bg:#267d50;--badge-b-fg:#ffffff;
+  --badge-a-bg:#256ba3;--badge-a-fg:#ffffff;
+  --badge-cuboid-bg:#4b4b55;--badge-cuboid-fg:#f4f4f6;
+  --sidebar-bg:#1e1e23;--sidebar-fg:#e8e6e3;--sidebar-muted:#a8a8b3;--sidebar-hover:#2d2d35;--switch-off:#52525c;
   --ok:#4caf7d;--warn:#e08a5c;--error:#e2776b;
   --hover:#3a3a41;--hover-accent:#f0a052;
   --mask:rgba(0,0,0,.58);--mask-soft:rgba(24,24,27,.82);--shadow:rgba(0,0,0,.5)
@@ -563,3 +574,122 @@ html[data-theme="dark"]{
 #iso3d-canvas.grabbing{cursor:grabbing}
 .iso3d-tools{position:absolute;top:8px;right:8px;z-index:3;display:flex;gap:5px;
   flex-wrap:wrap;justify-content:flex-end;pointer-events:auto}
+
+/* ── v1.12.0 家具三级命中徽章 & 运行区技术日志折叠（双主题 >= 4.5:1 对比度）── */
+.tier-summary{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.tier-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;
+  font-size:11px;font-weight:600;line-height:1.35;letter-spacing:.01em;white-space:nowrap}
+.tier-badge.tier-b{background:var(--badge-b-bg);color:var(--badge-b-fg)}
+.tier-badge.tier-a{background:var(--badge-a-bg);color:var(--badge-a-fg)}
+.tier-badge.tier-cuboid{background:var(--badge-cuboid-bg);color:var(--badge-cuboid-fg)}
+.furn-tier-list{display:flex;flex-direction:column;gap:5px;max-height:220px;overflow:auto}
+.furn-tier-row{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:8px;
+  border:1px solid var(--line);background:var(--bg-soft);font-size:11.5px;min-width:0}
+.furn-tier-name{font-weight:600;color:var(--fg);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.furn-tier-meta{margin-left:auto;color:var(--fg-dim);font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.run-tech-details{margin-top:6px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft);padding:4px 8px;font-size:11px}
+.run-tech-details summary{cursor:pointer;color:var(--fg-dim);font-weight:500;user-select:none}
+.run-tech-log{margin:6px 0 2px;padding:6px 8px;border-radius:6px;background:var(--surface);border:1px solid var(--line);
+  font:11px/1.45 Consolas,"Courier New",monospace;color:var(--fg);white-space:pre-wrap;word-break:break-all;max-height:150px;overflow:auto}
+.fl-raw{margin-top:3px;font-size:10.5px;color:var(--fg-dim)}
+.fl-raw summary{cursor:pointer;user-select:none}
+.fl-raw code{display:block;margin-top:3px;padding:4px 6px;border-radius:5px;background:var(--bg-soft);
+  color:var(--fg);white-space:pre-wrap;word-break:break-all;font-family:Consolas,"Courier New",monospace}
+
+/* ── v1.12.0 Magpie/BetterGI 风格固定左栏 + 4 页卡片布局（data-layout="sidebar"）── */
+.gs-sidebar,.gs-start-page,.furn-tier-card{display:none}
+html[data-layout="sidebar"] body{padding:14px 20px 14px 236px;display:block;overflow-x:hidden}
+html[data-layout="sidebar"] .wrap{max-width:1280px;margin:0 auto;gap:12px}
+html[data-layout="sidebar"] .gs-sidebar{
+  position:fixed;left:0;top:0;bottom:26px;width:216px;z-index:35;
+  display:flex;flex-direction:column;gap:8px;padding:14px 12px 12px;
+  background:var(--sidebar-bg);border-right:1px solid var(--line-strong);color:var(--sidebar-fg)
+}
+html[data-layout="sidebar"] .gs-brand{display:flex;align-items:center;gap:10px;padding:4px 6px 10px;border-bottom:1px solid var(--line)}
+html[data-layout="sidebar"] .gs-brand .mark{width:30px;height:30px;border-radius:8px;flex:none}
+html[data-layout="sidebar"] .gs-brand-txt{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+html[data-layout="sidebar"] .gs-brand-txt b{font-size:15px;font-weight:700;color:var(--sidebar-fg)}
+html[data-layout="sidebar"] .gs-nav-ver{font-size:11px;color:var(--sidebar-muted);font-variant-numeric:tabular-nums}
+html[data-layout="sidebar"] .gs-nav{display:flex;flex-direction:column;gap:4px;margin-top:4px}
+html[data-layout="sidebar"] .gs-nav-item{
+  display:flex;align-items:center;gap:9px;width:100%;padding:9px 11px;border-radius:9px;border:1px solid transparent;
+  background:transparent;color:var(--sidebar-fg);font:inherit;font-size:13px;font-weight:500;text-align:left;cursor:pointer
+}
+html[data-layout="sidebar"] .gs-nav-item:hover{background:var(--sidebar-hover)}
+html[data-layout="sidebar"] .gs-nav-item.active{
+  background:var(--nav-active-bg);color:var(--nav-active-fg);border-color:var(--accent-deep);font-weight:650
+}
+html[data-layout="sidebar"] .gs-nav-item:focus{outline:2px solid var(--accent-deep);outline-offset:1px}
+html[data-layout="sidebar"] .gs-nav-ico{width:18px;text-align:center;flex:none;font-size:13px}
+html[data-layout="sidebar"] .gs-nav-foot{
+  margin-top:auto;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px
+}
+html[data-layout="sidebar"] .gs-nav-status{
+  display:flex;align-items:center;gap:7px;padding:6px 10px;border-radius:8px;
+  background:var(--surface);border:1px solid var(--line);font-size:11.5px;color:var(--sidebar-muted)
+}
+html[data-layout="sidebar"] .gs-nav-status .dot{width:8px;height:8px;border-radius:4px;flex:none;background:var(--line-strong);display:inline-block}
+html[data-layout="sidebar"] .gs-nav-status .dot.on{background:var(--ok)}
+html[data-layout="sidebar"] .gs-nav-status span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 隐藏旧顶部 5 步条与旧 3 步 Tab（DOM 仍作为兼容锚点保留） */
+html[data-layout="sidebar"] .head,
+html[data-layout="sidebar"] .stepper,
+html[data-layout="sidebar"] #inputbar{display:none!important}
+html[data-layout="sidebar"] .top.collapsed .step-pane{display:block}
+html[data-layout="sidebar"] .top.collapsed .step-pane[hidden]{display:none!important}
+
+/* Start 页：Magpie/BetterGI 风格横向操作行卡片 */
+html[data-layout="sidebar"][data-page="start"] .gs-start-page{display:flex;flex-direction:column;gap:12px}
+html[data-layout="sidebar"][data-page="start"] .top,
+html[data-layout="sidebar"][data-page="start"] .main{display:none!important}
+.gs-page-head h2{margin:0;font-size:20px;font-weight:650;color:var(--fg)}
+.gs-page-sub{margin:3px 0 0;font-size:12.5px;color:var(--fg-dim)}
+.gs-start-card{display:flex;flex-direction:column;gap:0;padding:12px 16px}
+.gs-card-title{font-size:12px;font-weight:650;color:var(--fg-dim);margin-bottom:6px;letter-spacing:.02em}
+.gs-action-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px solid var(--line)}
+.gs-action-row:first-of-type{border-top:0}
+.gs-row-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.gs-row-info b{font-size:13px;font-weight:600;color:var(--fg)}
+.gs-row-desc{font-size:11.5px;color:var(--fg-dim);line-height:1.45}
+.gs-row-btn{flex:none;white-space:nowrap}
+.gs-switch{position:relative;display:inline-flex;align-items:center;width:40px;height:22px;flex:none;cursor:pointer}
+.gs-switch input{opacity:0;width:0;height:0;position:absolute}
+.gs-slider{position:absolute;inset:0;border-radius:11px;background:var(--switch-off);transition:background .15s}
+.gs-slider::before{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:8px;background:var(--surface);transition:transform .15s}
+.gs-switch input:checked + .gs-slider{background:var(--accent)}
+.gs-switch input:checked + .gs-slider::before{transform:translateX(18px)}
+.gs-switch input:focus + .gs-slider{outline:2px solid var(--accent-deep);outline-offset:2px}
+
+/* 图纸与家具页 */
+html[data-layout="sidebar"][data-page="drawing"] .top{grid-template-columns:minmax(0,1fr)}
+html[data-layout="sidebar"][data-page="drawing"] #card-run{display:none!important}
+html[data-layout="sidebar"][data-page="drawing"] .furn-tier-card{display:block}
+html[data-layout="sidebar"][data-page="drawing"] .main{grid-template-columns:minmax(280px,360px) minmax(0,1fr);min-height:420px}
+
+/* 选灯与预估页：灯库 + 预估热力图/2.5D/多方案对比聚合 */
+html[data-layout="sidebar"][data-page="lighting"] .top{grid-template-columns:minmax(0,1fr)}
+html[data-layout="sidebar"][data-page="lighting"] #card-run{display:none!important}
+html[data-layout="sidebar"][data-page="lighting"] #pane-step3 > .row,
+html[data-layout="sidebar"][data-page="lighting"] #pane-step3 > .step-acts,
+html[data-layout="sidebar"][data-page="lighting"] #panel-entry,
+html[data-layout="sidebar"][data-page="lighting"] #panel-crit,
+html[data-layout="sidebar"][data-page="lighting"] #panel-handoff,
+html[data-layout="sidebar"][data-page="lighting"] #deliver-assets{display:none!important}
+html[data-layout="sidebar"][data-page="lighting"] .main{grid-template-columns:minmax(0,1fr);min-height:440px}
+html[data-layout="sidebar"][data-page="lighting"] .col{display:none!important}
+
+/* 真机执行与交付页：运行卡置顶 + 交付/读数/交接包 */
+html[data-layout="sidebar"][data-page="delivery"] .top{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+html[data-layout="sidebar"][data-page="delivery"] #card-run{order:-1}
+html[data-layout="sidebar"][data-page="delivery"] .main{grid-template-columns:minmax(0,1fr)}
+html[data-layout="sidebar"][data-page="delivery"] .col,
+html[data-layout="sidebar"][data-page="delivery"] .plan .fig,
+html[data-layout="sidebar"][data-page="delivery"] .plan .ov-legend{display:none!important}
+
+@media (max-width:1100px){
+  html[data-layout="sidebar"] body{padding:12px 14px 14px 206px}
+  html[data-layout="sidebar"] .gs-sidebar{width:192px;padding:12px 9px}
+  html[data-layout="sidebar"][data-page="drawing"] .main{grid-template-columns:minmax(0,1fr)}
+  html[data-layout="sidebar"][data-page="delivery"] .top{grid-template-columns:minmax(0,1fr)}
+}

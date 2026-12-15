@@ -1,0 +1,432 @@
+// ── v1.0.0 多项目工作区抽屉 + AI 助手（受控人审 · 无模型 100% 离线自足）──────────
+let WB_FILTER = 'active';
+
+async function loadWorkspaceProjects() {
+  const box = $('wb-list');
+  if (!box) return;
+  box.innerHTML = '<p class="hint">刷新项目运行中…</p>';
+  let r;
+  try { r = await (await fetch('/api/workspace/projects')).json(); }
+  catch (e) { box.textContent = '读取工作区失败：' + e.message; return; }
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const rows = (r.projects || []).filter((p) => (WB_FILTER === 'archived' ? p.archived : !p.archived));
+  if (!rows.length) {
+    box.innerHTML = `<p class="hint">暂无${WB_FILTER === 'archived' ? '已归档' : '进行中'}项目记录。</p>`;
+    return;
+  }
+  box.innerHTML = rows.slice(0, 30).map((p) => `
+    <div class="wb-item ${p.run_id === LAST_RUN ? 'cur' : ''}">
+      <div class="wb-top"><b>${esc(p.title || p.run_id)}</b><span class="badge">${esc(p.stage || 'queued')}</span></div>
+      <div class="hint">${esc(p.run_id)} · ${esc((p.updated_at || '').slice(0, 19))}</div>
+      <div class="wb-acts">
+        <button class="btn sm wb-open" data-rid="${esc(p.run_id)}" type="button">切换到此项目</button>
+        <button class="btn sm wb-arch" data-rid="${esc(p.run_id)}" data-arch="${p.archived ? '0' : '1'}" type="button">${p.archived ? '恢复进行中' : '归档'}</button>
+      </div>
+    </div>`).join('');
+  box.querySelectorAll('.wb-open').forEach((btn) => {
+    btn.onclick = async () => {
+      LAST_RUN = btn.dataset.rid;
+      hint($('act-hint'), `已切换当前工作运行：${LAST_RUN}`, 'ok');
+      await checkResumePlan(true);
+      loadWorkspaceProjects();
+    };
+  });
+  box.querySelectorAll('.wb-arch').forEach((btn) => {
+    btn.onclick = async () => {
+      await post('/workspace/archive', { run_id: btn.dataset.rid, archived: btn.dataset.arch === '1' });
+      loadWorkspaceProjects();
+    };
+  });
+}
+
+if ($('btn-workspace')) $('btn-workspace').onclick = () => {
+  const d = $('wb-drawer');
+  if (!d) return;
+  d.hidden = !d.hidden;
+  if (!d.hidden) loadWorkspaceProjects();
+};
+if ($('wb-close')) $('wb-close').onclick = () => { if ($('wb-drawer')) $('wb-drawer').hidden = true; };
+if ($('wb-refresh')) $('wb-refresh').onclick = () => loadWorkspaceProjects();
+if ($('wb-filter-active')) $('wb-filter-active').onclick = () => {
+  WB_FILTER = 'active';
+  $('wb-filter-active').classList.add('on');
+  $('wb-filter-archived')?.classList.remove('on');
+  loadWorkspaceProjects();
+};
+if ($('wb-filter-archived')) $('wb-filter-archived').onclick = () => {
+  WB_FILTER = 'archived';
+  $('wb-filter-archived').classList.add('on');
+  $('wb-filter-active')?.classList.remove('on');
+  loadWorkspaceProjects();
+};
+
+function switchAiTab(pane) {
+  document.querySelectorAll('#ai-drawer .drawer-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.pane === pane));
+  ['intent', 'purpose', 'gb', 'cfg'].forEach((p) => {
+    const el = $('ai-pane-' + p);
+    if (el) el.hidden = p !== pane;
+  });
+}
+document.querySelectorAll('#ai-drawer .drawer-tabs button').forEach((b) => {
+  b.addEventListener('click', () => switchAiTab(b.dataset.pane));
+});
+
+async function refreshAiConfigUi() {
+  try {
+    const r = await (await fetch('/api/ai/config')).json();
+    if (!r || !r.ok) return;
+    if ($('ai-cfg-url')) $('ai-cfg-url').value = r.base_url || '';
+    if ($('ai-cfg-model')) $('ai-cfg-model').value = r.model || 'group/deepseek';
+    if ($('ai-cfg-enabled')) $('ai-cfg-enabled').checked = Boolean(r.enabled);
+    if ($('ai-cfg-status')) $('ai-cfg-status').textContent = r.configured ? `已启用大模型：${r.model}（${r.base_url}）` : '当前：100% 离线确定性模式（未启用外部模型）';
+    if ($('btn-ai-open')) $('btn-ai-open').textContent = r.configured ? 'AI 助手 · 已连模型' : 'AI 助手 · 离线';
+  } catch { /* 静默保留离线态 */ }
+}
+
+let LAST_INTENT_ACTIONS = [];
+
+async function applyControlledActions(actions) {
+  if (!actions.length) return;
+  let critPatch = null;
+  let lampFilt = false;
+  for (const a of actions) {
+    const p = a.params || {};
+    if (a.action === 'set_target_lux' && $('target')) {
+      $('target').value = p.value;
+      if ($('dim-target-lx')) $('dim-target-lx').value = p.value;
+      $('target').dispatchEvent(new Event('change'));
+    } else if (a.action === 'set_ceil_h' && $('ceil')) {
+      $('ceil').value = p.value;
+      $('ceil').dispatchEvent(new Event('change'));
+    } else if (a.action === 'set_flux' && $('flux')) {
+      $('flux').value = p.value;
+      $('flux').dispatchEvent(new Event('change'));
+    } else if (a.action === 'filter_lamps') {
+      if (p.kind !== undefined && $('lamp-kind')) $('lamp-kind').value = p.kind;
+      if (p.cct_k !== undefined && $('lamp-cct')) $('lamp-cct').value = p.cct_k;
+      if (p.max_power !== undefined && $('lamp-maxw')) $('lamp-maxw').value = p.max_power;
+      if (p.min_flux !== undefined && $('lamp-minflux')) $('lamp-minflux').value = p.min_flux;
+      if (p.q !== undefined && $('lamp-q')) $('lamp-q').value = p.q;
+      lampFilt = true;
+    } else if (a.action === 'apply_criteria') {
+      critPatch = { ...(critPatch || {}), ...p };
+    }
+  }
+  if (critPatch) await post('/criteria', { values: critPatch });
+  if (lampFilt) { setActiveStep(2); await loadLamps(); }
+  hint($('act-hint'), `已按人工确认应用 ${actions.length} 条参数/判据变更`, 'ok');
+}
+
+async function runAiIntent() {
+  const text = ($('ai-intent-input')?.value || '').trim();
+  const box = $('ai-intent-preview');
+  if (!text || !box) return;
+  const r = await post('/ai/intent', {
+    text,
+    current_state: { target_lux: Number($('target')?.value || 300), ceil_h: Number($('ceil')?.value || 4.0), flux: Number($('flux')?.value || 3000) },
+  });
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  LAST_INTENT_ACTIONS = r.actions || [];
+  const rows = (r.diff || []).map((d) => `<tr><td>${esc(d.label)}</td><td>${esc(String(d.before ?? '—'))}</td><td><b>${esc(String(d.after))}</b></td></tr>`).join('');
+  if (!rows) {
+    box.innerHTML = `<p class="hint">未识别到白名单内可调参数，请尝试给出具体数值或灯具类型。</p>`;
+    return;
+  }
+  box.innerHTML = `<div class="hint">来源：${esc(r.source)}（${r.dry_run ? '仅预览，未改文件' : ''}）</div>
+    <table class="ai-diff-tbl"><thead><tr><th>参数</th><th>原值</th><th>建议值</th></tr></thead><tbody>${rows}</tbody></table>
+    <button class="btn sm primary" id="ai-intent-apply" type="button">确认应用以上变更</button>`;
+  if ($('ai-intent-apply')) $('ai-intent-apply').onclick = () => applyControlledActions(LAST_INTENT_ACTIONS);
+}
+
+async function runAiPurpose() {
+  const box = $('ai-purpose-out');
+  if (!box) return;
+  if (!LAST_RUN && !LAST_IR) { box.innerHTML = '<p class="hint">先在第 1 步解析图纸，才能分析房间与家具语义。</p>'; return; }
+  const r = await post('/ai/infer_purpose', {
+    ...(LAST_RUN ? { run_id: LAST_RUN } : {}),
+    ...(LAST_IR ? { ir_path: LAST_IR } : {}),
+    user_hint: ($('ai-purpose-hint')?.value || '').trim(),
+  });
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const rc = r.room_candidate || {};
+  const fcHtml = (r.furniture_candidates || []).map((f) =>
+    `<div class="gb-hit"><b>${esc(f.name)}（${rnum(f.area_m2, 2)} m²）</b>
+      <span>建议用途：${esc(f.suggested_purpose)} · 模式：<b>${esc(f.suggested_mode)}</b>（置信度 ${rnum(f.confidence, 2)}）</span>
+      <span class="hint">${esc(f.basis)}</span></div>`).join('') || '<p class="hint">无待人工裁决的模糊尺度家具。</p>';
+  box.innerHTML = `<div class="gb-hit">
+      <div class="gb-head"><b>推荐场所：${esc(rc.room_type)}（${rnum(rc.target_lux, 0)} lx）</b><span>置信度 ${rnum(rc.confidence, 2)}</span></div>
+      <p class="gb-quote">${esc(rc.basis || '')}（${esc(rc.citation || '')}）</p>
+      <button class="btn sm primary" id="ai-purpose-adopt" type="button">采纳此目标照度 (${rnum(rc.target_lux, 0)} lx)</button>
+    </div>${fcHtml}`;
+  if ($('ai-purpose-adopt')) $('ai-purpose-adopt').onclick = () => applyControlledActions([
+    { action: 'set_target_lux', params: { value: Number(rc.target_lux || 300) } },
+    { action: 'apply_criteria', params: { illuminance_avg: Number(rc.target_lux || 300), ugr: Number(rc.ugr_max || 19), uniformity_u0: Number(rc.u0_min || 0.6) } },
+  ]);
+}
+
+async function runAiGbSearch() {
+  const box = $('ai-gb-out');
+  if (!box) return;
+  const r = await post('/ai/gb_search', { query: ($('ai-gb-input')?.value || '').trim(), top_k: 5 });
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const hits = r.hits || [];
+  if (!hits.length) { box.innerHTML = '<p class="hint">未检索到匹配条文，请换关键词（如：会议室 / 维护系数 / LPD）。</p>'; return; }
+  box.innerHTML = hits.map((h, i) => {
+    const hasVals = h.criteria_values && Object.keys(h.criteria_values).length > 0;
+    return `<div class="gb-hit">
+      <div class="gb-head"><b>${esc(h.standard)} · ${esc(h.clause_no)}</b><span>PDF p.${esc(h.pdf_page)}（印 ${esc(h.print_page)}）</span></div>
+      <div class="hint">${esc(h.place)}</div>
+      <p class="gb-quote">${esc(h.quote)}</p>
+      ${hasVals ? `<button class="btn sm gb-apply" data-i="${i}" type="button">一键套用此条判据</button>` : ''}
+    </div>`;
+  }).join('');
+  box.querySelectorAll('.gb-apply').forEach((btn) => {
+    btn.onclick = async () => {
+      const vals = hits[Number(btn.dataset.i)]?.criteria_values;
+      if (!vals) return;
+      await applyControlledActions([
+        ...(vals.illuminance_avg ? [{ action: 'set_target_lux', params: { value: vals.illuminance_avg } }] : []),
+        { action: 'apply_criteria', params: vals },
+      ]);
+    };
+  });
+}
+
+async function runAiDeepOptimize() {
+  if (!LAST_RUN && !LAST_IR) {
+    hint($('act-hint'), '先在第 1 步完成「解析并核对」，再执行 AI 深度优化', 'warn');
+    setActiveStep(1);
+    return;
+  }
+  const box = $('lamp-ai-diff');
+  if (!box) return;
+  hint($('act-hint'), 'AI 深度优化计算中（生成方案 diff 预览）…', 'busy');
+  const r = await post('/ai/deep_optimize', {
+    ...(LAST_RUN ? { run_id: LAST_RUN } : {}),
+    ...(LAST_IR ? { ir_path: LAST_IR } : {}),
+    target_lx: Number($('target')?.value || 300),
+    target_u0: Number($('dim-target-u0')?.value || 0.60),
+    ceil_h: Number($('ceil')?.value || 0) || undefined,
+  });
+  if (!r || !r.ok) return hint($('act-hint'), 'AI 深度优化失败：' + why(r), 'warn');
+  const rows = (r.diff || []).map((d) => `<tr><td>${esc(d.label)}</td><td>${esc(String(d.before ?? '—'))}</td><td><b>${esc(String(d.after))}</b></td></tr>`).join('');
+  box.innerHTML = `<div><b>AI 深度优化建议（${r.mode === 'llm' ? '大模型+光度联合' : '离线确定性自足模式'}）</b></div>
+    <p class="hint" style="margin:4px 0">${esc(r.rationale || '')}</p>
+    <table class="ai-diff-tbl"><thead><tr><th>变更项</th><th>当前</th><th>建议方案</th></tr></thead><tbody>${rows}</tbody></table>
+    <button class="btn sm primary" id="lamp-ai-apply" type="button">确认采用优化方案并刷新热力图</button>`;
+  box.hidden = false;
+  if ($('lamp-ai-apply')) $('lamp-ai-apply').onclick = async () => {
+    const plan = r.recommended_plan || {};
+    const mapRes = await mapLamps(plan.assignments || {}, plan.skus || []);
+    if (mapRes && mapRes.status === 'ok') await runPhotometryEval('isolux');
+  };
+  hint($('act-hint'), '已生成 AI 深度优化 diff 预览，确认后才写入方案', 'ok');
+}
+
+if ($('btn-ai-open')) $('btn-ai-open').onclick = () => {
+  const d = $('ai-drawer');
+  if (!d) return;
+  d.hidden = !d.hidden;
+  if (!d.hidden) refreshAiConfigUi();
+};
+if ($('ai-close')) $('ai-close').onclick = () => { if ($('ai-drawer')) $('ai-drawer').hidden = true; };
+if ($('ai-intent-run')) $('ai-intent-run').onclick = () => runAiIntent();
+if ($('ai-purpose-run')) $('ai-purpose-run').onclick = () => runAiPurpose();
+if ($('ai-gb-run')) $('ai-gb-run').onclick = () => runAiGbSearch();
+if ($('lamp-ai-opt-btn')) $('lamp-ai-opt-btn').onclick = () => runAiDeepOptimize();
+if ($('ai-cfg-save')) $('ai-cfg-save').onclick = async () => {
+  await post('/ai/config', {
+    action: 'save',
+    base_url: ($('ai-cfg-url')?.value || '').trim(),
+    model: ($('ai-cfg-model')?.value || '').trim(),
+    enabled: Boolean($('ai-cfg-enabled')?.checked),
+    ...(($('ai-cfg-key')?.value || '').trim() ? { api_key: $('ai-cfg-key').value.trim() } : {}),
+  });
+  await refreshAiConfigUi();
+};
+if ($('ai-cfg-test')) $('ai-cfg-test').onclick = async () => {
+  const r = await post('/ai/config', {
+    action: 'test',
+    base_url: ($('ai-cfg-url')?.value || '').trim(),
+    model: ($('ai-cfg-model')?.value || '').trim(),
+    enabled: true,
+    ...(($('ai-cfg-key')?.value || '').trim() ? { api_key: $('ai-cfg-key').value.trim() } : {}),
+  });
+  if ($('ai-cfg-status')) $('ai-cfg-status').textContent = r.ok ? `连通成功（发现 ${r.models_count} 个模型）` : `连通失败：${r.error || '不可达'}`;
+};
+refreshAiConfigUi();
+
+// ── v1.6.0 元认知三大黄金决策门与跨项目经验账本 ──────────────────────────────
+function switchMetaTab(pane) {
+  document.querySelectorAll('#meta-drawer .drawer-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.pane === pane));
+  ['g1', 'g2', 'g3', 'mem'].forEach((p) => {
+    const el = $('meta-pane-' + p);
+    if (el) el.hidden = p !== pane;
+  });
+}
+function openMetaDrawer(pane = 'g1') {
+  const d = $('meta-drawer');
+  if (!d) return;
+  if ($('ai-drawer')) $('ai-drawer').hidden = true;
+  d.hidden = false;
+  switchMetaTab(pane);
+  if (pane === 'mem') loadMetaLessons();
+}
+document.querySelectorAll('#meta-drawer .drawer-tabs button').forEach((b) => {
+  b.addEventListener('click', () => {
+    switchMetaTab(b.dataset.pane);
+    if (b.dataset.pane === 'mem') loadMetaLessons();
+  });
+});
+
+async function loadMetaAssumptions() {
+  const box = $('meta-g1-assumptions');
+  if (!box) return;
+  if (!LAST_RUN) { box.innerHTML = '<p class="hint">请先在第 1 步解析图纸生成运行 ID。</p>'; return; }
+  const r = await (await fetch(`/api/meta/assumptions?run_id=${encodeURIComponent(LAST_RUN)}&refresh=1`)).json();
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const rows = (r.items || []).map((it) => {
+    const cls = it.status === 'known_from_source' ? 'ok' : (it.status === 'must_ask' ? 'warn' : 'info');
+    return `<div class="gb-hit">
+      <div class="gb-head"><b>${esc(it.label)}</b><span class="meta-pill ${cls}">${esc(it.status)}</span></div>
+      <div class="hint">${esc(it.rationale)}（<code>${esc(JSON.stringify(it.value))}</code>）</div>
+    </div>`;
+  }).join('');
+  box.innerHTML = `<div class="hint">可自动优化=${r.can_proceed_auto_optimize ? '放行' : '拦截（含 must_ask）'} · ${esc(r.calibration_status)}</div>${rows}`;
+}
+
+async function runMetaStrategy() {
+  const box = $('meta-g1-strategy-out');
+  if (!box) return;
+  if (!LAST_RUN && !LAST_IR) { box.innerHTML = '<p class="hint">请先解析图纸。</p>'; return; }
+  const sid = $('meta-strategy-id')?.value || 'general_office';
+  const r = await post('/meta/strategy', {
+    ...(LAST_RUN ? { run_id: LAST_RUN } : {}),
+    ...(LAST_IR ? { ir_path: LAST_IR } : {}),
+    strategy_id: sid,
+    target_lx: Number($('target')?.value || 300),
+  });
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const rows = (r.tier1_pareto || []).map((c) => `<tr>
+    <td>${esc(c.label)}${c.id === r.recommended_candidate_id ? ' ★' : ''}</td>
+    <td>${rnum(c.predicted_avg_lx, 1)}</td><td>${rnum(c.predicted_u0, 3)}</td><td>${rnum(c.predicted_lpd_w_m2, 2)}</td><td>${rnum(c.strategy_score, 1)}</td>
+  </tr>`).join('');
+  box.innerHTML = `<div class="hint">策略：${esc(r.profile?.name)} · Tier0 ${r.timings_ms?.tier0_ms} ms / Tier1 ${r.timings_ms?.tier1_ms} ms</div>
+    <table class="ai-diff-tbl"><thead><tr><th>方案</th><th>预估Ē</th><th>U₀</th><th>LPD</th><th>得分</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+async function runMetaDiagnose() {
+  const box = $('meta-g2-out');
+  if (!box) return;
+  if (!LAST_RUN && !LAST_IR) { box.innerHTML = '<p class="hint">请先解析图纸。</p>'; return; }
+  const r = await post('/meta/diagnose', {
+    ...(LAST_RUN ? { run_id: LAST_RUN } : {}),
+    ...(LAST_IR ? { ir_path: LAST_IR } : {}),
+    target_lx: Number($('target')?.value || 300),
+  });
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const fHtml = (r.findings || []).map((f) => `<div class="gb-hit"><b>${esc(f.fault_code)}</b><div class="hint">${esc(f.summary)}</div></div>`).join('')
+    || '<p class="hint">未发现物理故障（predicted 达标）。</p>';
+  box.innerHTML = `<div class="hint">故障数：${r.fault_count} · 预估 Ē=${rnum(r.metrics?.predicted_avg_lx, 1)} lx / U₀=${rnum(r.metrics?.predicted_u0, 3)}</div>${fHtml}`;
+}
+
+async function runMetaSelfCorrect() {
+  const box = $('meta-g2-out');
+  if (!box) return;
+  if (!LAST_RUN && !LAST_IR) { box.innerHTML = '<p class="hint">请先解析图纸。</p>'; return; }
+  const r = await post('/meta/self_correct', {
+    ...(LAST_RUN ? { run_id: LAST_RUN } : {}),
+    ...(LAST_IR ? { ir_path: LAST_IR } : {}),
+    strategy_id: $('meta-strategy-id')?.value || 'general_office',
+    target_lx: Number($('target')?.value || 300),
+  });
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const tr = (r.trace || []).map((t) => `<li>第${t.round}轮 ${esc(t.action_taken)}（改善 ${rnum(t.improvement_pct, 1)}%）</li>`).join('');
+  const l2 = (r.l2_proposals || []).map((p) => `<div class="gb-hit"><b>${esc(p.title)}</b><div class="hint">${esc(p.rationale)}</div></div>`).join('');
+  box.innerHTML = `<div class="hint">状态：${esc(r.status)} · 轮次 ${r.rounds_executed}/${r.max_rounds} · 须确认=${r.requires_confirmation}</div>
+    <ul style="margin:4px 0;padding-left:18px">${tr}</ul>${l2}`;
+}
+
+async function runMetaWhatIf() {
+  const box = $('meta-g3-out');
+  if (!box) return;
+  if (!LAST_RUN && !LAST_IR) { box.innerHTML = '<p class="hint">请先解析图纸。</p>'; return; }
+  const r = await post('/meta/what_if', {
+    ...(LAST_RUN ? { run_id: LAST_RUN } : {}),
+    ...(LAST_IR ? { ir_path: LAST_IR } : {}),
+    target_lx: Number($('target')?.value || 300),
+  });
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  const rows = [];
+  (r.dimensions || []).forEach((d) => (d.cases || []).forEach((c) => {
+    rows.push(`<tr><td>${esc(d.name)}</td><td>${esc(c.scenario || 'DALI 节能')}</td><td>${esc(String(c.predicted_avg_lx ?? c.predicted_dimmed_avg_lx ?? '—'))} lx</td></tr>`);
+  }));
+  box.innerHTML = `<div class="hint">4维扫描完成（${r.elapsed_ms} ms · ${esc(r.calibration_status)}）</div>
+    <table class="ai-diff-tbl"><thead><tr><th>维度</th><th>情景</th><th>预估Ē</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+}
+
+async function loadMetaExplain() {
+  const box = $('meta-g3-out');
+  if (!box || !LAST_RUN) return;
+  const r = await (await fetch(`/api/meta/explain?run_id=${encodeURIComponent(LAST_RUN)}`)).json();
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  box.innerHTML = `<div class="gb-hit"><b>可解释设计说明（${esc(r.mode)}）</b><p class="gb-quote">${esc(r.text)}</p></div>`;
+}
+
+async function decideMetaGate(gate, decision) {
+  if (!LAST_RUN) return hint($('act-hint'), '先解析图纸生成 run_id', 'warn');
+  const r = await post('/meta/gate_decide', { run_id: LAST_RUN, gate, decision });
+  if (!r || !r.ok) return hint($('act-hint'), `${gate} 拦截：${why(r)}`, 'warn');
+  hint($('act-hint'), `${gate} 已记录决策：${decision}`, 'ok');
+}
+
+async function loadMetaLessons() {
+  const box = $('meta-mem-list');
+  if (!box) return;
+  const r = await (await fetch('/api/meta/lessons')).json();
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  box.innerHTML = (r.entries || []).map((e) => `<div class="gb-hit">
+    <div class="gb-head"><b>${e.pinned ? '📌 ' : ''}${esc(e.title)}</b><span class="meta-pill info">${esc(e.category)}</span></div>
+    <p class="gb-quote">${esc(e.content)}</p>
+    <div class="wb-acts">
+      <span class="hint">${esc(e.source_badge || '')}</span>
+      <button class="btn sm mem-pin" data-lid="${esc(e.id)}" type="button">置顶</button>
+      <button class="btn sm mem-del" data-lid="${esc(e.id)}" type="button">删除</button>
+    </div>
+  </div>`).join('') || '<p class="hint">暂无跨项目经验条目。</p>';
+  box.querySelectorAll('.mem-pin').forEach((b) => { b.onclick = async () => { await post('/meta/lessons', { action: 'pin', id: b.dataset.lid }); loadMetaLessons(); }; });
+  box.querySelectorAll('.mem-del').forEach((b) => { b.onclick = async () => { await post('/meta/lessons', { action: 'delete', id: b.dataset.lid }); loadMetaLessons(); }; });
+}
+
+if ($('btn-meta-open')) $('btn-meta-open').onclick = () => {
+  const d = $('meta-drawer');
+  if (!d) return;
+  if (d.hidden) openMetaDrawer('g1'); else d.hidden = true;
+};
+if ($('meta-close')) $('meta-close').onclick = () => { if ($('meta-drawer')) $('meta-drawer').hidden = true; };
+if ($('meta-open-g1')) $('meta-open-g1').onclick = () => openMetaDrawer('g1');
+if ($('meta-open-g2')) $('meta-open-g2').onclick = () => openMetaDrawer('g2');
+if ($('meta-open-g3')) $('meta-open-g3').onclick = () => openMetaDrawer('g3');
+if ($('meta-g1-load')) $('meta-g1-load').onclick = () => loadMetaAssumptions();
+if ($('meta-g1-strategy')) $('meta-g1-strategy').onclick = () => runMetaStrategy();
+if ($('meta-g1-confirm')) $('meta-g1-confirm').onclick = () => decideMetaGate('gate1', 'confirmed');
+if ($('meta-g2-diagnose')) $('meta-g2-diagnose').onclick = () => runMetaDiagnose();
+if ($('meta-g2-correct')) $('meta-g2-correct').onclick = () => runMetaSelfCorrect();
+if ($('meta-g2-confirm')) $('meta-g2-confirm').onclick = () => decideMetaGate('gate2', 'confirmed');
+if ($('meta-g3-whatif')) $('meta-g3-whatif').onclick = () => runMetaWhatIf();
+if ($('meta-g3-explain')) $('meta-g3-explain').onclick = () => loadMetaExplain();
+if ($('meta-g3-draft')) $('meta-g3-draft').onclick = () => decideMetaGate('gate3', 'draft_unverified_only');
+if ($('meta-g3-verify')) $('meta-g3-verify').onclick = () => decideMetaGate('gate3', 'compliance_verified');
+if ($('meta-mem-add')) $('meta-mem-add').onclick = async () => {
+  await post('/meta/lessons', {
+    action: 'add',
+    category: $('meta-mem-cat')?.value || 'user_preference',
+    title: ($('meta-mem-title')?.value || '').trim(),
+    content: ($('meta-mem-content')?.value || '').trim(),
+    run_id: LAST_RUN || '',
+  });
+  if ($('meta-mem-title')) $('meta-mem-title').value = '';
+  if ($('meta-mem-content')) $('meta-mem-content').value = '';
+  loadMetaLessons();
+};
+

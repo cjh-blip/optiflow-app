@@ -87,6 +87,30 @@ SAMPLE_PRESETS = (
     ("meeting_208_real_regression", "208_真实工程回归"),
 )
 
+_FURNITURE_PRESET_IDS = frozenset({
+    "demo_small_meeting",
+    "meeting_208_real_regression",
+    "case_c_circle_furniture",
+})
+
+SINGLE_FILE_SAMPLES = (
+    {
+        "id": "case_c_circle_furniture",
+        "filename": "用例C_圆形含家具.dxf",
+        "name": "用例 C · 圆形含家具（5m 圆房）",
+        "target_lux": 300.0,
+        "flux": 3000.0,
+        "room_type": "会议室",
+        "ceiling_height": 3.0,
+        "ceiling_height_verified": False,
+        "ceiling_height_source": "合成示例：直径 5 m 圆形房间含 CHAIR×2、TABLE×1，3.0 m 为假设层高",
+        "ceiling_height_note": "含家具异形（圆形）示例，适合演示 3D 家具装填与建房",
+        "expect": "1 间 5m 圆形房间 + 3 件家具（CHAIR×2、TABLE×1），用于演示含家具建房与 3D 匹配",
+        "note": "单图 DXF 示例（含 3 件家具块）",
+        "has_furniture": True,
+    },
+)
+
 
 def _one_sample(preset_id: str, dirname: str) -> dict | None:
     base = SAMPLES / dirname
@@ -99,8 +123,9 @@ def _one_sample(preset_id: str, dirname: str) -> dict | None:
     lum = base / str(meta.get("dxf_lum") or "灯具图.dxf")
     if not dxf.exists():
         return None
+    sid = str(meta.get("id") or preset_id)
     return {
-        "id": str(meta.get("id") or preset_id),
+        "id": sid,
         "name": str(meta.get("name") or dirname),
         "dxf": str(dxf),
         "dxf_lum": str(lum) if lum.exists() else None,
@@ -113,12 +138,36 @@ def _one_sample(preset_id: str, dirname: str) -> dict | None:
         "ceiling_height_note": str(meta.get("ceiling_height_note") or ""),
         "expect": str(meta.get("expect") or ""),
         "note": str(meta.get("note") or ""),
+        "has_furniture": bool(meta.get("has_furniture", sid in _FURNITURE_PRESET_IDS)),
+    }
+
+
+def _one_single_file_sample(spec: dict) -> dict | None:
+    dxf = SAMPLES / str(spec["filename"])
+    if not dxf.is_file():
+        return None
+    return {
+        "id": str(spec["id"]),
+        "name": str(spec["name"]),
+        "dxf": str(dxf),
+        "dxf_lum": None,
+        "target_lux": float(spec.get("target_lux") or 300.0),
+        "flux": float(spec.get("flux") or 3000.0),
+        "room_type": str(spec.get("room_type") or "会议室"),
+        "ceiling_height": float(spec.get("ceiling_height") or 0.0) or None,
+        "ceiling_height_verified": bool(spec.get("ceiling_height_verified", False)),
+        "ceiling_height_source": str(spec.get("ceiling_height_source") or ""),
+        "ceiling_height_note": str(spec.get("ceiling_height_note") or ""),
+        "expect": str(spec.get("expect") or ""),
+        "note": str(spec.get("note") or ""),
+        "has_furniture": bool(spec.get("has_furniture", True)),
     }
 
 
 def sample_paths() -> dict:
     """示例图纸路径：随包的优先；开发态若没有，退到本机解析器仓库里那两张。"""
     samples = [s for s in (_one_sample(i, d) for i, d in SAMPLE_PRESETS) if s]
+    samples.extend(s for s in (_one_single_file_sample(spec) for spec in SINGLE_FILE_SAMPLES) if s)
     if samples:
         default = samples[0]
         return {
@@ -134,6 +183,7 @@ def sample_paths() -> dict:
             "ceiling_height_verified": default["ceiling_height_verified"],
             "ceiling_height_source": default["ceiling_height_source"],
             "ceiling_height_note": default["ceiling_height_note"],
+            "has_furniture": default["has_furniture"],
             "samples": samples,
         }
     a, b = SAMPLES / "布局图.dxf", SAMPLES / "灯具图.dxf"
@@ -389,6 +439,18 @@ def child_env() -> dict:
         env["PYTHONIOENCODING"] = "utf-8"
         env["PYTHONUTF8"] = "1"
         if FROZEN:
+            # 保留真实 Windows 用户目录供 DIALux 日志发现（WMI 启动的 DIALux 仍写到真实 UserProfile）
+            real_profile = (
+                os.environ.get("GUANGSHU_REAL_USERPROFILE")
+                or os.environ.get("USERPROFILE")
+                or (os.environ.get("HOMEDRIVE", "") + os.environ.get("HOMEPATH", ""))
+            ).strip()
+            if real_profile:
+                env["GUANGSHU_REAL_USERPROFILE"] = real_profile
+                drive, tail = os.path.splitdrive(real_profile)
+                if drive and tail:
+                    env.setdefault("HOMEDRIVE", drive)
+                    env.setdefault("HOMEPATH", tail)
             env["USERPROFILE"] = str(BASE)
             env["HOME"] = str(BASE)
             try:
@@ -557,6 +619,108 @@ def run_real(action: str, params=None, on_step=None, timeout: int = 600, proc_cb
     if receipt.get("ok"):
         return {"ok": True, "receipt": receipt}
     return {"ok": False, "err": receipt.get("err") or "真机动作失败（runner 未给原因）"}
+
+
+FURNITURE_PASSTHROUGH_KEYS = (
+    "category",
+    "subcategory",
+    "tier",
+    "placement_mode",
+    "fallback_chain",
+    "catalog_entry",
+    "model_3ds_path",
+    "center_m",
+    "rotation_z_deg",
+    "target_dims_m",
+    "tier_reason",
+    "matched_name",
+    "matched_file",
+)
+
+_TIER_CANON = {"b": "B", "a": "A", "cuboid": "Cuboid"}
+_TIER_MODE = {"B": "catalog", "A": "import_3ds", "Cuboid": "cuboid"}
+_TIER_REASON = {"B": "内置库命中", "A": ".3ds 模型导入", "Cuboid": "Cuboid 几何兜底"}
+
+
+def normalize_furniture_tier(val: object, default: str = "Cuboid") -> str:
+    """将家具命中档位规范化为 B / A / Cuboid。"""
+    key = str(val or "").strip().lower()
+    return _TIER_CANON.get(key, default)
+
+
+def normalize_furniture_plan(plan: dict) -> dict:
+    """将 OF 家具方案统一为 3tier-v1 口径（兼容旧版 optiflow_repo 与新版 3tier-v1）。"""
+    if not isinstance(plan, dict) or not plan.get("ok"):
+        return plan
+    by_tier = {"B": 0, "A": 0, "Cuboid": 0}
+    norm_items: list[dict] = []
+    for raw in plan.get("items") or []:
+        if not isinstance(raw, dict):
+            continue
+        it = dict(raw)
+        if it.get("tier"):
+            tier = normalize_furniture_tier(it["tier"])
+        else:
+            score = it.get("match_score")
+            has_cat = (
+                bool(it.get("matched_name"))
+                and str(it.get("match_source") or "") in ("csv", "builtin")
+                and str(it.get("category") or "") != "whiteboard"
+                and (score is None or float(score) <= 0.85)
+            )
+            if has_cat:
+                tier = "B"
+            elif it.get("model_3ds_path"):
+                tier = "A"
+            else:
+                tier = "Cuboid"
+        it["tier"] = tier
+        it.setdefault("placement_mode", _TIER_MODE[tier])
+        if not isinstance(it.get("fallback_chain"), list) or not it["fallback_chain"]:
+            chain = [tier]
+            if tier == "B" and it.get("model_3ds_path"):
+                chain.append("A")
+            if "Cuboid" not in chain:
+                chain.append("Cuboid")
+            it["fallback_chain"] = chain
+        it.setdefault("model_3ds_path", None)
+        if it.get("catalog_entry") is None and tier == "B" and it.get("matched_name"):
+            it["catalog_entry"] = {
+                "ui_category": str(it.get("subcategory") or it.get("category") or ""),
+                "ui_name": str(it["matched_name"]),
+                "search_query": str(it["matched_name"]),
+                "file": str(it.get("matched_file") or ""),
+                "dims_m": it.get("catalog_dims_m"),
+            }
+        else:
+            it.setdefault("catalog_entry", None)
+        bbox = it.get("bbox")
+        if it.get("center_m") is None and isinstance(bbox, (list, tuple)) and len(bbox) == 4:
+            it["center_m"] = [
+                round((float(bbox[0]) + float(bbox[2])) / 2.0, 4),
+                round((float(bbox[1]) + float(bbox[3])) / 2.0, 4),
+                0.0,
+            ]
+        it.setdefault("rotation_z_deg", 0.0)
+        if it.get("target_dims_m") is None:
+            w = float(it.get("width_m") or (abs(float(bbox[2]) - float(bbox[0])) if isinstance(bbox, (list, tuple)) and len(bbox) == 4 else 0.5))
+            l = float(it.get("length_m") or (abs(float(bbox[3]) - float(bbox[1])) if isinstance(bbox, (list, tuple)) and len(bbox) == 4 else 0.5))
+            h = float(it.get("height_m") or 0.75)
+            it["target_dims_m"] = [round(w, 3), round(l, 3), round(h, 3)]
+        it.setdefault("tier_reason", _TIER_REASON[tier])
+        by_tier[tier] += 1
+        norm_items.append(it)
+    raw_bt = plan.get("by_tier")
+    if isinstance(raw_bt, dict):
+        for k in ("B", "A", "Cuboid"):
+            if k in raw_bt and raw_bt[k] is not None and not norm_items:
+                by_tier[k] = int(raw_bt[k])
+    return {
+        **plan,
+        "schema_version": str(plan.get("schema_version") or "3tier-v1"),
+        "by_tier": by_tier,
+        "items": norm_items,
+    }
 
 
 # ── 各领域薄壳导出（保持历史 import core.X 100% 兼容） ────────────────

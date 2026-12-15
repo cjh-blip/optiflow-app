@@ -337,7 +337,7 @@ from app_lamps import (
 )
 from app_scene import (
     _scene_routing_from_evo, _furniture_match, _setup_scene, _run_scene_job, _start_scene_job,
-    _replace_in_evo, _run_evo_replace_job, _start_evo_replace_job,
+    _replace_in_evo, _run_evo_replace_job, _start_evo_replace_job, _meta_scene3d_get,
 )
 from app_pipeline import (
     _run_parse_config, _fail, _fail_from_exception, _file_stamp, _ir_cache_key, _parse_cached, _ensure_run, _note_action, _parse_check_passed, _parse_details, _run_pipeline_after_parse, _parse_summary, _luminaire_total, _scoreboard, _layout_note, _elapsed_seconds, _run_snapshot, _registry_call, _registry_steps,

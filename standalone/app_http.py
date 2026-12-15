@@ -120,6 +120,9 @@ class Handler(BaseHTTPRequestHandler):
                 "actions": [{"id": a.id, "label": a.label, "need": list(a.need),
                              "produces": a.produces, "hint": a.hint} for a in G.ACTIONS],
             })
+        if self.path.split("?", 1)[0] == "/api/meta/scene3d":
+            code, payload = _ap._meta_scene3d_get(self.path)
+            return self._json(payload, code)
         if app_routes_ext.dispatch_get(self):
             return
         if self.path == "/api/criteria":                   # 当前生效国标判据（内置复核表＋本机覆盖）

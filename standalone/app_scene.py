@@ -86,20 +86,29 @@ def _furniture_match(b: dict) -> tuple[int, dict]:
     if not res.get("ok"):
         return 400, _ap._fail(str(res.get("code") or "furniture_match_failed"),
                                str(res.get("error") or "家具匹配失败"), run_id=run_id)
+    res = _ap.core.normalize_furniture_plan(res)
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    out_json.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+    bt = res.get("by_tier") or {"B": 0, "A": 0, "Cuboid": 0}
 
     _ap._note_action(
         run_id,
         artifacts=[{"key": "furniture_plan", "path": str(out_json), "source": "input", "step": "furniture_match"}],
         details={"furniture_match": {
+            "schema_version": res.get("schema_version"),
             "count": res.get("count", 0),
             "by_category": res.get("by_category") or {},
+            "by_tier": bt,
             "catalog_source": res.get("catalog_source"),
             "catalog_sha256": res.get("catalog_sha256"),
         }},
         receipt={
             "action": "furniture_match",
             "ok": True,
-            "detail": f"匹配 {res.get('count', 0)} 件家具（来源 {res.get('catalog_source')}）",
+            "detail": (
+                f"匹配 {res.get('count', 0)} 件家具（B:{bt.get('B', 0)}/A:{bt.get('A', 0)}/"
+                f"Cuboid:{bt.get('Cuboid', 0)} · 来源 {res.get('catalog_source')}）"
+            ),
         },
     )
     return 200, {**res, "run_id": run_id, "plan_path": str(out_json)}
@@ -133,71 +142,70 @@ def _place_furniture_batch(
     plan = _ap.core.plan_furniture_from_ir(ir_p, out_json=plan_path, catalog_path=catalog_path)
     if not plan.get("ok"):
         raise ValueError(plan.get("error") or "家具库匹配失败")
+    plan = _ap.core.normalize_furniture_plan(plan)
+    plan_path.parent.mkdir(parents=True, exist_ok=True)
+    plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+    by_tier = dict(plan.get("by_tier") or {"B": 0, "A": 0, "Cuboid": 0})
+    hit_tiers = {"B": 0, "A": 0, "Cuboid": 0}
+    furniture_tiers: list[dict] = []
 
     items = list(plan.get("items") or [])
     if not items:
-        evo_after = (
-            _ap.core.inspect_evo_fast(evo)
-            if evo and Path(evo).expanduser().is_file()
-            else None
-        )
+        evo_after = _ap.core.inspect_evo_fast(evo) if evo and Path(evo).expanduser().is_file() else None
         evo_furn = evo_after.get("furniture_count") if isinstance(evo_after, dict) and evo_after.get("ok") else None
         return {
-            "ok": True,
-            "furniture_plan_path": str(plan_path),
-            "catalog_source": plan.get("catalog_source"),
-            "furniture_planned": 0,
-            "furniture_placed": 0,
-            "furniture_failed": 0,
-            "errors": [],
-            "evo": evo,
-            "evo_furniture_count": evo_furn,
+            "ok": True, "furniture_plan_path": str(plan_path), "catalog_source": plan.get("catalog_source"),
+            "furniture_planned": 0, "furniture_placed": 0, "furniture_failed": 0,
+            "by_tier": by_tier, "hit_tiers": hit_tiers, "furniture_tiers": furniture_tiers,
+            "errors": [], "evo": evo, "evo_furniture_count": evo_furn,
         }
 
-    placed = 0
-    failed = 0
-    errors: list[str] = []
+    placed, failed, errors = 0, 0, []
     job = _ap._REAL_JOBS.get(run_id or "") if run_id else None
     total = len(items)
 
     for idx, rec in enumerate(items, start=1):
         if job and job.get("cancel_requested"):
             raise RuntimeError(f"用户中止：已完成 {placed}/{total} 件家具")
-        payload = {
-            "id": rec["id"],
-            "room_id": rec["room_id"],
-            "bbox": rec["bbox"],
-            "height_m": rec["height_m"],
-        }
+        payload = {"id": rec["id"], "room_id": rec["room_id"], "bbox": rec["bbox"], "height_m": rec["height_m"]}
+        for k in _ap.core.FURNITURE_PASSTHROUGH_KEYS:
+            if rec.get(k) is not None:
+                payload[k] = rec[k]
+        cat_name = ((rec.get("catalog_entry") or {}).get("ui_name") if isinstance(rec.get("catalog_entry"), dict) else None) or rec.get("matched_name")
         try:
-            _ap._registry_call(
-                "dialux.real.place_furniture",
-                {"furniture": payload, "save": idx == total},
-            )
+            call_res = _ap._registry_call("dialux.real.place_furniture", {"furniture": payload, "save": idx == total})
+            cdict = call_res if isinstance(call_res, dict) else {}
+            req_t = _ap.core.normalize_furniture_tier(cdict.get("requested_tier") or rec.get("tier"))
+            hit_t = _ap.core.normalize_furniture_tier(cdict.get("hit_tier") or req_t)
+            trace = cdict.get("tier_trace") if isinstance(cdict.get("tier_trace"), list) else [hit_t]
+            hit_tiers[hit_t] = hit_tiers.get(hit_t, 0) + 1
+            furniture_tiers.append({
+                "id": rec["id"], "category": rec.get("category"), "requested_tier": req_t,
+                "hit_tier": hit_t, "tier_trace": trace, "ok": True,
+                "catalog_name": cat_name, "tier_reason": rec.get("tier_reason"),
+            })
             placed += 1
         except Exception as exc:  # noqa: BLE001 - 单件失败记录后继续其余家具，最终统计给用户
             failed += 1
-            errors.append(f"[{idx}/{total}] {rec['id']}: {str(exc)[-120:]}")
+            err_msg = str(exc)[-120:]
+            errors.append(f"[{idx}/{total}] {rec['id']}: {err_msg}")
+            furniture_tiers.append({
+                "id": rec["id"], "category": rec.get("category"),
+                "requested_tier": _ap.core.normalize_furniture_tier(rec.get("tier")),
+                "hit_tier": None, "tier_trace": [], "ok": False,
+                "catalog_name": cat_name, "tier_reason": rec.get("tier_reason"), "error": err_msg,
+            })
 
     if placed == 0:
         raise RuntimeError(f"家具装填全部失败（0/{total}）：{'; '.join(errors[:3])}")
 
-    evo_after = (
-        _ap.core.inspect_evo_fast(evo)
-        if evo and Path(evo).expanduser().is_file()
-        else None
-    )
+    evo_after = _ap.core.inspect_evo_fast(evo) if evo and Path(evo).expanduser().is_file() else None
     evo_furn = evo_after.get("furniture_count") if isinstance(evo_after, dict) and evo_after.get("ok") else None
     return {
-        "ok": True,
-        "furniture_plan_path": str(plan_path),
-        "catalog_source": plan.get("catalog_source"),
-        "furniture_planned": total,
-        "furniture_placed": placed,
-        "furniture_failed": failed,
-        "errors": errors[:5],
-        "evo": evo,
-        "evo_furniture_count": evo_furn,
+        "ok": True, "furniture_plan_path": str(plan_path), "catalog_source": plan.get("catalog_source"),
+        "furniture_planned": total, "furniture_placed": placed, "furniture_failed": failed,
+        "by_tier": by_tier, "hit_tiers": hit_tiers, "furniture_tiers": furniture_tiers,
+        "errors": errors[:5], "evo": evo, "evo_furniture_count": evo_furn,
     }
 
 
@@ -219,17 +227,13 @@ def _setup_scene(
 
     if routing["skip_furniture"] and not force_furniture:
         return {
-            "ok": True,
-            "mode": routing["mode"],
-            "skipped_furniture": True,
-            "imported_stf": False,
-            "auto_launched": False,
+            "ok": True, "mode": routing["mode"], "skipped_furniture": True,
+            "imported_stf": False, "auto_launched": False,
             "furniture_count": routing["furniture_count"],
-            "furniture_planned": 0,
-            "furniture_placed": 0,
-            "furniture_failed": 0,
-            "evo": evo_str,
-            "message": routing["message"],
+            "furniture_planned": 0, "furniture_placed": 0, "furniture_failed": 0,
+            "by_tier": {"B": 0, "A": 0, "Cuboid": 0},
+            "hit_tiers": {"B": 0, "A": 0, "Cuboid": 0},
+            "furniture_tiers": [], "evo": evo_str, "message": routing["message"],
         }
 
     _, ir_p, err = _resolve_ir_file({"run_id": run_id, "ir_path": ir_path})
@@ -254,30 +258,22 @@ def _setup_scene(
         if room_evo.is_file():
             target_evo = str(room_evo)
 
-    batch = _place_furniture_batch(
-        run_id,
-        evo=target_evo,
-        ir_path=str(ir_p),
-        catalog_path=catalog_path,
-    )
+    batch = _place_furniture_batch(run_id, evo=target_evo, ir_path=str(ir_p), catalog_path=catalog_path)
     evo_furn = batch.get("evo_furniture_count")
+    ht = batch.get("hit_tiers") or {"B": 0, "A": 0, "Cuboid": 0}
     return {
-        "ok": True,
-        "mode": routing["mode"],
-        "skipped_furniture": False,
-        "imported_stf": imported_stf,
-        "auto_launched": auto_launched,
-        "furniture_plan_path": batch.get("furniture_plan_path"),
-        "catalog_source": batch.get("catalog_source"),
-        "furniture_planned": batch["furniture_planned"],
-        "furniture_placed": batch["furniture_placed"],
+        "ok": True, "mode": routing["mode"], "skipped_furniture": False,
+        "imported_stf": imported_stf, "auto_launched": auto_launched,
+        "furniture_plan_path": batch.get("furniture_plan_path"), "catalog_source": batch.get("catalog_source"),
+        "furniture_planned": batch["furniture_planned"], "furniture_placed": batch["furniture_placed"],
         "furniture_failed": batch["furniture_failed"],
-        "errors": batch.get("errors") or [],
-        "evo": target_evo,
-        "evo_furniture_count": evo_furn,
+        "by_tier": batch.get("by_tier") or {"B": 0, "A": 0, "Cuboid": 0},
+        "hit_tiers": ht, "furniture_tiers": batch.get("furniture_tiers") or [],
+        "errors": batch.get("errors") or [], "evo": target_evo, "evo_furniture_count": evo_furn,
         "message": (
             f"已完成场景装填（STF={'已建房' if imported_stf else '复用'} · "
             f"家具 {batch['furniture_placed']}/{batch['furniture_planned']} 件"
+            f"（B:{ht.get('B', 0)}/A:{ht.get('A', 0)}/Cuboid:{ht.get('Cuboid', 0)}）"
             + (f" · .evo 实测 {evo_furn} 件" if evo_furn is not None else "")
             + "）"
         ),
@@ -517,6 +513,9 @@ def _append_furniture_to_receipt(
         "furniture_planned": furn["furniture_planned"],
         "furniture_placed": furn["furniture_placed"],
         "furniture_failed": furn["furniture_failed"],
+        "by_tier": furn.get("by_tier") or {"B": 0, "A": 0, "Cuboid": 0},
+        "hit_tiers": furn.get("hit_tiers") or {"B": 0, "A": 0, "Cuboid": 0},
+        "furniture_tiers": furn.get("furniture_tiers") or [],
         "evo_furniture_count": furn["evo_furniture_count"],
     })
 
@@ -602,3 +601,125 @@ def _start_scene_job(body: dict) -> str:
         name=f"scene-{run_id}",
     ).start()
     return run_id
+
+
+def _parse_query_dict(raw_path_or_query: str | dict) -> dict[str, str]:
+    if isinstance(raw_path_or_query, dict):
+        return {str(k): str(v) for k, v in raw_path_or_query.items() if v is not None}
+    from urllib.parse import parse_qs, urlparse
+
+    qs = parse_qs(urlparse(str(raw_path_or_query or "")).query)
+    return {k: (v[0] if v else "") for k, v in qs.items()}
+
+
+def _meta_scene3d_get(raw_path_or_query: str | dict) -> tuple[int, dict]:
+    """GET /api/meta/scene3d?run_id=... — 与 /api/photometry/evaluate 同口径（spacing=0.5, margin=0.5）。"""
+    try:
+        query = _parse_query_dict(raw_path_or_query)
+        _ap.core._ensure_optiflow_summary()
+        from optiflow.algo.photometry_eval import CALIBRATION_STATUS, evaluate_ies_field
+        from optiflow.eval_plan import _extract_spaces_and_main
+
+        rid = str(query.get("run_id") or "").strip()
+        if not rid:
+            return 400, _ap._fail("missing_run_id", "缺少 run_id 参数")
+
+        ir_obj = _ap._read_json_opt(_ap._run_artifact_file(rid, "ir.json"))
+        if ir_obj is None:
+            return 400, _ap._fail("missing_ir", f"运行 {rid} 缺少 ir.json")
+
+        lp_obj = _ap._read_json_opt(_ap._run_artifact_file(rid, "lamp_plan.json"))
+        ctx_obj = _ap._read_json_opt(_ap._run_artifact_file(rid, "interior.json")) or {}
+        fplan_obj = _ap._read_json_opt(_ap._run_artifact_file(rid, "furniture_plan.json")) or {}
+        fplan_by_id = {
+            str(it.get("id") or ""): it
+            for it in (fplan_obj.get("items") or [])
+            if isinstance(it, dict) and it.get("id")
+        }
+
+        _, main = _extract_spaces_and_main(ir_obj)
+        workplane_m = float(query.get("workplane_m") or 0.75)
+        spacing = float(query.get("spacing") or 0.5)
+        margin = float(query.get("margin") or 0.5)
+        maintenance_factor = float(query.get("maintenance_factor") or 0.80)
+        occlusion = str(query.get("occlusion", "true")).strip().lower() not in ("0", "false", "no")
+
+        scene = _ap.core._load_ir_photometry_scene(ir_obj, lp_obj, workplane_m=workplane_m)
+        ceil_h = float(
+            main.get("ceil_h")
+            or main.get("ceiling_height_m")
+            or main.get("height")
+            or ctx_obj.get("ceil_h")
+            or 3.0
+        )
+        ceiling_zones = list(main.get("ceiling_zones") or ctx_obj.get("ceiling_zones") or [])
+        openings = list(main.get("openings") or ctx_obj.get("openings") or [])
+
+        furniture: list[dict] = []
+        for i, item in enumerate(main.get("furniture") or scene.get("desks") or []):
+            if not isinstance(item, dict):
+                continue
+            rec = dict(item)
+            fid = str(rec.get("id") or rec.get("name") or f"furn-{i + 1}")
+            rec.setdefault("id", fid)
+            rec.setdefault("height_m", float(rec.get("height_m") or rec.get("z") or workplane_m))
+            matched = fplan_by_id.get(fid)
+            if matched:
+                for k in ("tier", "placement_mode", "tier_reason", "category", "matched_name", "catalog_entry"):
+                    if matched.get(k) is not None:
+                        rec.setdefault(k, matched[k])
+            furniture.append(rec)
+
+        heatmap = None
+        if scene["fixtures"]:
+            ev = evaluate_ies_field(
+                scene["room_polygon"],
+                scene["fixtures"],
+                area_m2=scene["area_m2"] or None,
+                workplane_m=workplane_m,
+                spacing=spacing,
+                margin=margin,
+                maintenance_factor=maintenance_factor,
+                desks=scene["desks"] or None,
+                occlusion=occlusion,
+                return_grid=True,
+            )
+            grid = ev.get("grid") or {}
+            vals = [float(v) for row in (grid.get("values") or []) for v in row if v is not None]
+            heatmap = {
+                "xs": grid.get("xs") or [],
+                "ys": grid.get("ys") or [],
+                "values": grid.get("values") or [],
+                "vmin": min(vals) if vals else 0.0,
+                "vmax": max(vals) if vals else 1.0,
+                "predicted_avg_lx": ev.get("predicted_avg_lx"),
+                "predicted_min_lx": ev.get("predicted_min_lx"),
+                "predicted_max_lx": ev.get("predicted_max_lx"),
+                "predicted_u0": ev.get("predicted_u0"),
+                "predicted_lpd_w_m2": ev.get("predicted_lpd_w_m2"),
+                "spacing": spacing,
+                "margin": margin,
+                "maintenance_factor": maintenance_factor,
+                "source_track": "predicted",
+                "calibration_status": CALIBRATION_STATUS,
+            }
+
+        return 200, {
+            "ok": True,
+            "run_id": rid,
+            "room_id": scene["room_id"],
+            "room_polygon": scene["room_polygon"],
+            "area_m2": scene["area_m2"],
+            "ceiling_height_m": ceil_h,
+            "workplane_m": workplane_m,
+            "ceiling_zones": ceiling_zones,
+            "openings": openings,
+            "furniture": furniture,
+            "furniture_by_tier": fplan_obj.get("by_tier"),
+            "luminaires": scene["lum_meta"],
+            "heatmap": heatmap,
+            "source_track": "predicted",
+            "calibration_status": CALIBRATION_STATUS,
+        }
+    except Exception as exc:  # noqa: BLE001
+        return 500, _ap._fail("meta_scene3d_failed", f"3D 轴测场景读取失败：{exc}"[-300:])

@@ -8,7 +8,103 @@
 <!--GS_CSS-->
 </head>
 <body>
+<aside class="gs-sidebar" id="gs-sidebar" aria-label="光枢主导航">
+  <div class="gs-brand">
+    <div class="mark"></div>
+    <div class="gs-brand-txt">
+      <b>光枢</b>
+      <span class="gs-nav-ver" id="nav-ver">v—</span>
+    </div>
+  </div>
+  <nav class="gs-nav" role="tablist" aria-label="主页面导航">
+    <button class="gs-nav-item active" id="nav-start" type="button" role="tab" aria-selected="true" data-page="start"><span class="gs-nav-ico">⌂</span><span>开始</span></button>
+    <button class="gs-nav-item" id="nav-drawing" type="button" role="tab" aria-selected="false" data-page="drawing"><span class="gs-nav-ico">◫</span><span>图纸与家具</span></button>
+    <button class="gs-nav-item" id="nav-lighting" type="button" role="tab" aria-selected="false" data-page="lighting"><span class="gs-nav-ico">☀</span><span>选灯与预估</span></button>
+    <button class="gs-nav-item" id="nav-delivery" type="button" role="tab" aria-selected="false" data-page="delivery"><span class="gs-nav-ico">▶</span><span>真机执行与交付</span></button>
+  </nav>
+  <div class="gs-nav-foot">
+    <div class="gs-nav-status" id="nav-dialux-status" title="DIALux 进程实时检测状态">
+      <i class="dot" id="nav-dialux-dot"></i>
+      <span id="nav-dialux-text">DIALux 状态：检测中</span>
+    </div>
+    <button class="gs-nav-item gs-nav-settings" id="nav-settings" type="button"><span class="gs-nav-ico">⚙</span><span>设置</span></button>
+  </div>
+</aside>
+
 <div class="wrap">
+  <section class="gs-start-page" id="gs-start-page" aria-label="开始工作">
+    <div class="gs-page-head">
+      <h2>开始</h2>
+      <p class="gs-page-sub">选择已有工程原地换灯保家具，或从 CAD 图纸建房并自动装填 3D 家具</p>
+    </div>
+
+    <div class="card gs-start-card">
+      <div class="gs-card-title">选择工作路径</div>
+      <div class="gs-action-row">
+        <div class="gs-row-info">
+          <b>已有 .evo 工程 · 换灯保家具</b>
+          <span class="gs-row-desc">跳过 CAD 建房，直接读取原工程灯型清单，原地替换 IES 配光并 100% 保留原有房间与家具</span>
+        </div>
+        <button class="btn primary gs-row-btn" id="start-go-evo" type="button">选 .evo 原地换灯</button>
+      </div>
+      <div class="gs-action-row">
+        <div class="gs-row-info">
+          <b>从 CAD 图纸建房 · 含 3D 家具</b>
+          <span class="gs-row-desc">导入布局图 / 灯具图 .dxf，识别空间、灯位与家具，按 B 内置库 → A .3ds → Cuboid 三级装填 3D 家具</span>
+        </div>
+        <button class="btn gs-row-btn" id="start-go-cad" type="button">选 CAD 建房</button>
+      </div>
+    </div>
+
+    <div class="card gs-start-card">
+      <div class="gs-card-title">执行选项</div>
+      <div class="gs-action-row">
+        <div class="gs-row-info">
+          <b>自动启动 DIALux</b>
+          <span class="gs-row-desc">未检测到 DIALux 运行时自动拉起软件与目标工程，无需手动预先打开</span>
+        </div>
+        <label class="gs-switch" aria-label="自动启动 DIALux">
+          <input type="checkbox" id="chk-auto-launch" checked>
+          <span class="gs-slider"></span>
+        </label>
+      </div>
+      <div class="gs-action-row">
+        <div class="gs-row-info">
+          <b>建房后自动装填 3D 家具</b>
+          <span class="gs-row-desc">从 CAD 新建房间并换灯完成后，按三级命中计划自动摆入 3D 家具</span>
+        </div>
+        <label class="gs-switch" aria-label="建房后自动装填 3D 家具">
+          <input type="checkbox" id="chk-start-furn" checked>
+          <span class="gs-slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="card gs-start-card">
+      <div class="gs-card-title">含家具一键示例</div>
+      <div class="gs-action-row">
+        <div class="gs-row-info">
+          <b>用例C_圆形含家具.dxf</b>
+          <span class="gs-row-desc">5 m 圆形房间含家具 · 验证非矩形墙体与 3D 家具三级匹配</span>
+        </div>
+        <button class="btn sm gs-row-btn" id="start-demo-case-c" type="button">立即试跑</button>
+      </div>
+      <div class="gs-action-row">
+        <div class="gs-row-info">
+          <b>208_真实工程回归</b>
+          <span class="gs-row-desc">真实会议室 28 灯位 + 异形家具回归工程样本</span>
+        </div>
+        <button class="btn sm gs-row-btn" id="start-demo-208" type="button">立即试跑</button>
+      </div>
+      <div class="gs-action-row">
+        <div class="gs-row-info">
+          <b>示例 · 小会议室（8×6 含家具灯位）</b>
+          <span class="gs-row-desc">规则会议室 + 9 件家具 + 12 盏灯位新手示例</span>
+        </div>
+        <button class="btn sm gs-row-btn" id="start-demo-small" type="button">立即试跑</button>
+      </div>
+    </div>
+  </section>
   <div class="head">
     <div class="mark"></div>
     <div class="who"><h1>光枢 · 独立版 <span class="ver" id="ver"></span></h1><p class="sub" id="status" aria-live="polite">选房间布局图，或点「试用内置示例」</p></div>
@@ -42,11 +138,13 @@
 
       <div class="step-pane" id="pane-step1" role="tabpanel" aria-labelledby="tab-step1">
         <div class="welcome-bar" id="welcome-bar">
-          <span class="wb-txt">选房间布局图，或直接试跑内置示例</span>
+          <span class="wb-txt">选布局图，或试跑含家具示例</span>
           <span class="wb-acts">
             <button class="btn sm" id="welcome-pick" type="button">选择图纸</button>
-            <button class="btn sm" id="welcome-demo" type="button">试用内置示例</button>
-            <button class="btn sm" id="welcome-demo-empty" type="button">试用空房示例</button>
+            <button class="btn sm" id="welcome-demo" type="button" title="示例 · 小会议室（8×6 含家具灯位）">小会议室</button>
+            <button class="btn sm" id="welcome-demo-case-c" type="button" title="用例C_圆形含家具.dxf（5m 圆房含家具）">圆形含家具</button>
+            <button class="btn sm" id="welcome-demo-208" type="button" title="208_真实工程回归（真实工程含家具 28 灯位）">208 工程</button>
+            <button class="btn sm" id="welcome-demo-empty" type="button" title="会议室_规则8x6_300lx（空房基线）">空房示例</button>
           </span>
         </div>
         <div class="row"><label class="lbl" for="dxf">房间布局</label>
@@ -67,7 +165,9 @@
               <button id="overlay" class="split-item" type="button" role="menuitem">重绘核对图</button>
               <button id="inputs" class="split-item" type="button" role="menuitem">仅生成 DIALux 输入</button>
               <hr class="split-sep">
-              <button id="demo" class="split-item" type="button" role="menuitem">仅填入示例路径</button>
+              <button id="demo" class="split-item" type="button" role="menuitem">仅填入示例路径（小会议室含家具）</button>
+              <button id="demo-case-c" class="split-item" type="button" role="menuitem">仅填入圆形含家具示例（用例C_圆形含家具.dxf）</button>
+              <button id="demo-208" class="split-item" type="button" role="menuitem">仅填入 208 真实工程回归（208_真实工程回归）</button>
               <button id="demo-empty" class="split-item" type="button" role="menuitem">仅填入空房示例（8×6 无家具）</button>
               <button id="clear-inputs" class="split-item" type="button" role="menuitem">清空全部输入</button>
               <button id="meta-open-g1" class="split-item" type="button" role="menuitem">Gate 1 · 假设审计与策略定调</button>
@@ -232,6 +332,10 @@
       <div class="act-foot">
         <p class="hint" id="act-hint" aria-live="polite"></p>
         <p class="foot" id="out-links" hidden>—</p>
+        <details class="run-tech-details" id="run-tech-details" hidden>
+          <summary id="run-tech-summary">技术详情（原始路径与 FRAME 日志）</summary>
+          <pre class="run-tech-log" id="run-tech-log"></pre>
+        </details>
       </div>
       <div class="resume-bar" id="resume-bar" hidden>
         <span id="resume-msg">检测到中断任务，可按磁盘产物断点续跑</span>
@@ -259,6 +363,21 @@
         </div>
         <p class="note" id="sum-note">解析后显示房间、灯位与家具统计</p>
         <ul class="checks" id="checks"><li class="muted">解析后逐项列出</li></ul>
+      </section>
+
+      <section class="card furn-tier-card" id="furn-tier-card">
+        <div class="card-head">
+          <h2>3D 家具命中分级</h2>
+          <button class="btn sm" id="btn-furn-tier-refresh" type="button">预演家具匹配</button>
+        </div>
+        <div class="tier-summary" id="furn-tier-summary">
+          <span class="tier-badge tier-b" id="tier-count-b">B 内置库 0</span>
+          <span class="tier-badge tier-a" id="tier-count-a">A .3ds 导入 0</span>
+          <span class="tier-badge tier-cuboid" id="tier-count-cuboid">Cuboid 兜底 0</span>
+        </div>
+        <div class="furn-tier-list" id="furn-tier-list">
+          <p class="hint">解析含家具图纸后点击「预演家具匹配」，逐件显示 B 内置库 / A .3ds 导入 / Cuboid 兜底命中结果。</p>
+        </div>
       </section>
     </div>
 
@@ -321,6 +440,7 @@
   <button class="themebtn" id="btn-meta-open" type="button" title="打开元认知三大黄金决策门与经验账本">决策门 · 元认知</button>
   <button class="themebtn" id="btn-ai-open" type="button" title="打开 AI 助手：受控改参 / 用途识别 / 国标检索 / 模型设置">AI 助手 · 离线</button>
   <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 解析并核对</span>
+  <button class="themebtn" id="layout-toggle" type="button" title="切换左栏卡片工作台 / 经典视图">左栏视图</button>
   <button class="themebtn" id="theme-toggle" type="button" title="切换深色 / 浅色">☾</button>
   <span id="sb-ver">v—</span>
 </div>
@@ -488,6 +608,57 @@
         <button class="btn sm primary" id="meta-mem-add" type="button">记录</button>
       </div>
       <div id="meta-mem-list" class="ai-box"></div>
+    </div>
+  </div>
+</aside>
+
+<aside class="drawer drawer-right gs-settings-drawer" id="gs-settings-drawer" aria-label="设置" hidden>
+  <div class="drawer-head">
+    <b>设置</b>
+    <button class="btn sm" id="gs-settings-close" type="button">关闭</button>
+  </div>
+  <div class="drawer-body">
+    <div class="gs-action-row">
+      <div class="gs-row-info">
+        <b>外观主题</b>
+        <span class="gs-row-desc">浅色 / 深色双主题，高对比度语义色自动保底</span>
+      </div>
+      <button class="btn sm" id="settings-theme-btn" type="button">切换深色</button>
+    </div>
+    <div class="gs-action-row">
+      <div class="gs-row-info">
+        <b>界面布局</b>
+        <span class="gs-row-desc">左栏 4 页卡片视图 / 经典工作台视图</span>
+      </div>
+      <button class="btn sm" id="settings-layout-btn" type="button">切回经典</button>
+    </div>
+    <div class="gs-action-row">
+      <div class="gs-row-info">
+        <b>多项目工作区</b>
+        <span class="gs-row-desc">查看进行中与已归档的历史运行项目</span>
+      </div>
+      <button class="btn sm" id="settings-open-wb" type="button">打开工作区</button>
+    </div>
+    <div class="gs-action-row">
+      <div class="gs-row-info">
+        <b>AI 模型与国标检索</b>
+        <span class="gs-row-desc">配置本机 Magpie 网关或离线使用</span>
+      </div>
+      <button class="btn sm" id="settings-open-ai" type="button">AI 设置</button>
+    </div>
+    <div class="gs-action-row">
+      <div class="gs-row-info">
+        <b>决策门与经验账本</b>
+        <span class="gs-row-desc">打开 Gate 1–3 与跨项目经验账本</span>
+      </div>
+      <button class="btn sm" id="settings-open-meta" type="button">决策门</button>
+    </div>
+    <div class="gs-action-row">
+      <div class="gs-row-info">
+        <b>快速使用指引</b>
+        <span class="gs-row-desc">随时查看三步操作速查说明</span>
+      </div>
+      <button class="btn sm" id="settings-open-tour" type="button">查看速查</button>
     </div>
   </div>
 </aside>

@@ -3,6 +3,23 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.12.0 — 2026-12-15
+
+**根治打包态 70% 假超时 + 3D 家具 B 优先/A 兜底/Cuboid 三档装填闭环 + 离线照度与对比口径统一 + 左栏卡片式 4 页界面重构**：
+- **根治打包态 70% 假超时（`standalone/core.py` + `dialux-compiler v0.13.0 @ 02afa03`）**：
+  - `child_env()` 在 `FROZEN=True` 重写 `USERPROFILE`/`HOME` 至 `BASE` 前，将真实 Windows 用户目录保留至 `GUANGSHU_REAL_USERPROFILE` 并按需回填 `HOMEDRIVE`/`HOMEPATH`；
+  - 配合 `dialux-compiler` `clean_launch.py` 按真实用户目录优先定位 WMI 拉起的 `DIALux_Logfile_<pid>.log` 并兼容 UTF-8/UTF-16 BOM 编码。
+- **3D 家具三档（`B` 内置库 → `A` `.3ds` 导入 → `Cuboid` 兜底）全链路闭环（`OptiFlow v1.12.0 @ c4b28b0` + `dialux-compiler v0.13.0 @ 02afa03` + `standalone/{core,app_scene,app_real,real_actions}.py`）**：
+  - `OptiFlow` 内置 494 条实测 DIALux 家具目录与 `3tier-v1` 规划器，打包态零外置 CSV 依赖；
+  - `app_scene.py`、`real_actions.py`、`app_real.py` 完整透传 `3tier-v1` 家具方案至 `dialux.real.place_furniture`（仍仅末件保存）并汇总返回规划 `by_tier`、实测命中 `hit_tiers` 与逐件 `furniture_tiers`；
+  - `GET /api/meta/scene3d` 透出 `furniture_by_tier` 与逐件命中档位供界面渲染徽章。
+- **离线照度口径统一、对比计数同步与含家具示例暴露（`standalone/{core,app_scene,app,app_http}.py`、`standalone/ui_src/**`）**：
+  - `GET /api/meta/scene3d` 与 `POST /api/photometry/evaluate` 统一为同口径网格（`spacing=0.5`、`margin=0.5`、`maintenance_factor=0.80`、`occlusion=True`），预估 `predicted_avg_lx` / `predicted_u0` 完全一致；
+  - `/api/samples` 暴露 `case_c_circle_furniture`（`用例C_圆形含家具.dxf`）与 `meeting_208_real_regression`（`208_真实工程回归`）并附 `has_furniture` 标记；CAD 校验徽标改为「图纸检查」并修复对比栏计数同步。
+- **左栏卡片式 4 页界面与前端模块化拆分（`standalone/tools/build_ui.py`、`standalone/ui_src/**` → `standalone/ui.html`）**：
+  - 将 `app.js` 拆分为入口 + `standalone/ui_src/js/01..07_*.js` 模块并由 `build_ui.py --check` 保证逐字节确定性可复现；
+  - 新增固定左栏 4 页布局模式（`开始` / `图纸与家具` / `选灯与预估` / `真机执行与交付`，左下 `DIALux 状态` 与 `设置`、`B`/`A`/`Cuboid` 档位徽章、通俗中文执行状态与折叠技术日志），亮/暗双主题钉死独立高对比语义 token（实测 `>= 4.5:1`），默认视图保持与既有三视口基线兼容。
+
 ## v1.11.0 — 2026-12-15
 
 **已有 `.evo` 原地换型（不重导 STF、100% 保留家具）+ 从零建房/换灯/自动摆家具一条龙**：
