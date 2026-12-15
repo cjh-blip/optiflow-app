@@ -3,6 +3,13 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.10.2 — 2026-12-15
+
+**修复打包版 `--tool` 文件选择器把启动日志当路径 + 补齐空房示例一键入口**：
+- **彻底隔离 `--tool` 子进程 `stdout`（`standalone/app.py`）**：`__main__` 入口检测 `--tool` 子任务时跳过 `_tee_to` 与 `===== 启动 ...` 横幅打印，并强制 `stdout`/`stderr` 为 UTF-8；失败 traceback 仅写 `stderr` 且不弹 `MessageBoxW`。
+- **文件选择器改单行 UTF-8 JSON 协议（`tools/pick_file.py`、`core.py::run_pick`）**：统一输出 `{"ok": true, "path": "..."}`（取消时 `path=""`），`run_pick` 优先解析含 `path` 的 JSON 行并忽略 `=====` 横幅，根治取消选图时把 `===== ???? ...` 填进路径框的问题及中文路径乱码。
+- **一键试用空房示例（`ui_src/`）**：第 1 步欢迎条新增「试用空房示例」、菜单新增「仅填入空房示例（8×6 无家具）」，一键载入 `meeting_regular_300` 无家具空房间。
+
 ## v1.10.1 — 2026-12-15
 
 **免预建 `.evo` 工程一键换型闭环 & `win32gui` 打包崩溃修复**：

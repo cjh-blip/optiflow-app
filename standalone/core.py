@@ -441,7 +441,21 @@ def run_pick(kind: str, timeout: int = 600) -> dict:
     if r["code"] != 0:
         return {"ok": False, "err": (r["err"] or f"选择器退出码 {r['code']}").strip()[-300:]}
     lines = [ln.strip() for ln in (r["out"] or "").splitlines() if ln.strip()]
-    path = lines[-1] if lines else ""
+    path = ""
+    found_json = False
+    for ln in reversed(lines):
+        if ln.startswith("{") and ln.endswith("}"):
+            try:
+                obj = json.loads(ln)
+            except ValueError:
+                continue
+            if isinstance(obj, dict) and "path" in obj:
+                path = str(obj.get("path") or "").strip()
+                found_json = True
+                break
+    if not found_json:
+        clean = [ln for ln in lines if not ln.startswith("=====")]
+        path = clean[-1] if clean else ""
     return {"ok": True, "path": path, "cancelled": not path}
 
 

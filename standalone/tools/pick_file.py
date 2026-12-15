@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 
@@ -20,13 +21,18 @@ KINDS = {
 
 
 def main() -> int:
+    try:
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
     ap = argparse.ArgumentParser()
     ap.add_argument("--kind", default="dxf")
     a = ap.parse_args()
 
-    fake = os.environ.get("GS_PICK_FAKE")
-    if fake:  # 自动化测试通道：不弹对话框
-        print(fake)
+    if "GS_PICK_FAKE" in os.environ:  # 自动化测试通道：不弹对话框（空串模拟取消）
+        fake = os.environ.get("GS_PICK_FAKE") or ""
+        print(json.dumps({"ok": True, "path": fake}, ensure_ascii=False), flush=True)
         return 0
 
     title, filetypes = KINDS.get(a.kind, KINDS["dxf"])
@@ -43,7 +49,7 @@ def main() -> int:
             root.destroy()
         except Exception:
             pass
-    print(path or "")
+    print(json.dumps({"ok": True, "path": path or ""}, ensure_ascii=False), flush=True)
     return 0
 
 

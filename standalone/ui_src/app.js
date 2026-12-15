@@ -343,18 +343,24 @@ $('clear-inputs').onclick = async () => {
   hint($('act-hint'), '已清空输入', 'ok');
 };
 
-async function fillDemoInputs() {
+async function fillDemoInputs(presetId) {
   try {                                    // 示例图纸随包携带，路径问服务要（到别人机器上也能用）
     const s = await (await fetch('/api/samples')).json();
     if (!s.ok) throw new Error('no samples');
-    $('dxf').value = s.dxf; $('dxf-lum').value = s.dxf_lum || '';
+    const pick = (presetId && Array.isArray(s.samples))
+      ? (s.samples.find((x) => x.id === presetId) || s)
+      : s;
+    $('dxf').value = pick.dxf; $('dxf-lum').value = pick.dxf_lum || '';
+    if (pick.ceiling_height != null && $('ceil')) $('ceil').value = pick.ceiling_height;
+    if (pick.flux != null && $('flux')) $('flux').value = pick.flux;
+    if (pick.target_lux != null && $('target')) $('target').value = pick.target_lux;
     if (!dimTargetTouched && $('dim-target-lx') && $('target')) {
       $('dim-target-lx').value = $('target').value;
     }
     saveInputs();
     syncProject();
     syncWelcome();
-    hint($('act-hint'), '已填入示例路径');
+    hint($('act-hint'), presetId ? `已填入示例（${pick.name || presetId}）` : '已填入示例路径');
     return true;
   } catch {
     // 不再回落到本机开发路径：写死的 D:\dev\... 在别人电脑上必然指向不存在的位置，
@@ -367,6 +373,7 @@ async function fillDemoInputs() {
   }
 }
 $('demo').onclick = () => fillDemoInputs();
+if ($('demo-empty')) $('demo-empty').onclick = () => fillDemoInputs('meeting_regular_300');
 $('run').onclick = async () => {
   if (!body().dxf) { setActiveStep(1); $('dxf').focus(); return hint($('act-hint'), '先填布局图路径', 'warn'); }
   $('run').disabled = true; hint($('act-hint'), '解析中…');
@@ -1119,6 +1126,12 @@ if ($('welcome-pick')) {
 if ($('welcome-demo')) {
   $('welcome-demo').onclick = async () => {
     const ok = await fillDemoInputs();
+    if (ok && ($('dxf').value || '').trim()) $('all').click();
+  };
+}
+if ($('welcome-demo-empty')) {
+  $('welcome-demo-empty').onclick = async () => {
+    const ok = await fillDemoInputs('meeting_regular_300');
     if (ok && ($('dxf').value || '').trim()) $('all').click();
   };
 }

@@ -675,19 +675,29 @@ def main() -> int:
 if __name__ == "__main__":
     # 日志要尽早挂上：窗口版（无控制台）一旦启动就崩，外面只能看到一句
     # "Unhandled exception in script" 的英文弹框，什么线索都没有。
+    # 例外：`--tool` 子任务（如 pick_file / real_action）走 stdout 契约，不能写启动横幅也不弹框。
     _argv = sys.argv[1:]
+    _is_tool = bool(_argv and _argv[0] == "--tool")
+    if _is_tool:
+        for _s in (sys.stdout, sys.stderr):
+            try:
+                if hasattr(_s, "reconfigure"):
+                    _s.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     _log = None
-    for _i, _a in enumerate(_argv):
-        if _a == "--log" and _i + 1 < len(_argv):
-            _log = _argv[_i + 1]
-    if not _log and getattr(sys, "frozen", False):
-        _log = str(BASE / "guangshu.log")            # BASE 已经过了可写校验，不会挑到写不进的目录
-    if _log:
-        try:
-            _tee_to(_log)
-            print(f"\n===== 启动 {time.strftime('%Y-%m-%d %H:%M:%S')}  argv={_argv}", flush=True)
-        except Exception:
-            pass
+    if not _is_tool:
+        for _i, _a in enumerate(_argv):
+            if _a == "--log" and _i + 1 < len(_argv):
+                _log = _argv[_i + 1]
+        if not _log and getattr(sys, "frozen", False):
+            _log = str(BASE / "guangshu.log")        # BASE 已经过了可写校验，不会挑到写不进的目录
+        if _log:
+            try:
+                _tee_to(_log)
+                print(f"\n===== 启动 {time.strftime('%Y-%m-%d %H:%M:%S')}  argv={_argv}", flush=True)
+            except Exception:
+                pass
     try:
         raise SystemExit(main())
     except SystemExit:
@@ -696,10 +706,10 @@ if __name__ == "__main__":
         import traceback
         _tb = traceback.format_exc()
         try:
-            print(_tb, flush=True)
+            print(_tb, file=sys.stderr if _is_tool else sys.stdout, flush=True)
         except Exception:
             pass
-        if getattr(sys, "frozen", False):                  # 窗口版：至少告诉用户去哪看日志
+        if getattr(sys, "frozen", False) and not _is_tool:  # 窗口版：至少告诉用户去哪看日志
             try:
                 import ctypes
                 ctypes.windll.user32.MessageBoxW(
