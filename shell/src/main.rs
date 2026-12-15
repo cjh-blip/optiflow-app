@@ -34,7 +34,7 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::{Icon, WindowBuilder};
 use wry::{WebContext, WebViewBuilder, WebViewBuilderExtWindows};
 
-const TITLE: &str = "光枢 · 图纸导入";
+const TITLE: &str = "光枢";
 const WIN_W: f64 = 1280.0;
 const WIN_H: f64 = 880.0;
 const BOOT_TIMEOUT: Duration = Duration::from_secs(90);
@@ -300,7 +300,7 @@ fn shell_split(s: &str) -> Vec<String> {
 
 /// 首屏骨架：后端还在起时先给这个，别让人对着白屏
 const SPLASH: &str = r#"<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<title>光枢 · 图纸导入</title>
+<title>光枢</title>
 <style>
 html,body{height:100%;margin:0}
 body{display:grid;place-items:center;background:#fdfaf6;color:#1d1a16;
@@ -318,7 +318,7 @@ body{display:grid;place-items:center;background:#fdfaf6;color:#1d1a16;
 @keyframes run{0%{transform:translateX(-100%)}100%{transform:translateX(330%)}}
 </style></head><body><div class="box">
 <div class="mark"></div>
-<div class="name">光枢 · 图纸导入</div>
+<div class="name">光枢</div>
 <div class="hint" id="h">正在启动后端…</div>
 <div class="bar"><i></i></div>
 </div></body></html>"#;

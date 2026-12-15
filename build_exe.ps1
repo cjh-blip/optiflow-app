@@ -1,7 +1,7 @@
-﻿# 打 exe：光枢 · 图纸导入（Rust WebView2 壳 + Python 后端）
+﻿# 打 exe：光枢（Rust WebView2 壳 + Python 后端）
 # 用法：powershell -NoProfile -ExecutionPolicy Bypass -File D:\homework\optiflow-app\build_exe.ps1
-# 产物：D:\homework\optiflow-app\dist\光枢图纸导入\
-#         光枢图纸导入.exe        ← Rust 壳（约 1 MB，双击入口）
+# 产物：D:\homework\optiflow-app\dist\光枢\
+#         光枢.exe        ← Rust 壳（约 1 MB，双击入口）
 #         backend\GuangshuBackend.exe + _internal\   ← Python 后端
 # 说明：壳只管起后端/开窗/收尸；后端沿用 PyInstaller --onedir（--onefile 每次调用都要重解包两百多兆，慢到不能用）
 
@@ -42,7 +42,7 @@ $REPO  = if ($env:GUANGSHU_REPO) { $env:GUANGSHU_REPO } else { "D:\dev\dialux-co
 $BUILD = "$APP\.pyi-build"                                  # 构建目录放工作区内（沙箱外写入受限）
 $DIST  = "$APP\dist"
 $BENAME = "GuangshuBackend"                                 # 后端构建用 ASCII 名（中文名在 PyInstaller 里会变乱码）
-$SHOWN  = "光枢图纸导入"                                      # 用户看到的目录 / 壳 exe 名
+$SHOWN  = "光枢"                                              # 用户看到的目录 / 壳 exe 名
 
 if (-not (Test-Path "$SA\app.py")) { throw "找不到 $SA\app.py" }
 if (-not (Test-Path "$REPO\src\main.py")) { throw "找不到解析器 $REPO\src\main.py" }

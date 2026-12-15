@@ -655,7 +655,7 @@ def main() -> int:
     url = f"http://127.0.0.1:{port}/"
     _trace("bound")                    # 端口已绑：从这里往后就对壳可见了
     print("-" * 46, flush=True)
-    print(f"  光枢 · 独立版已启动：{url}", flush=True)          # flush：非终端下不被缓冲
+    print(f"  光枢已启动：{url}", flush=True)                  # flush：非终端下不被缓冲
     print(f"  产物目录：{WORK}", flush=True)
     print("  ⚠ 这个窗口不要关——关掉就是停止服务。", flush=True)
     print("  浏览器若未自动打开，把上面那行地址复制到浏览器即可。", flush=True)

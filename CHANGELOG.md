@@ -3,6 +3,15 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.13.0 — 2026-12-15
+
+**应用统一更名为「光枢」+ 新增中英双语（中文 / English）实时切换界面**：
+- **应用更名（`shell/src/main.rs`、`build_exe.ps1`、`scripts/accept_packaged.py`、`standalone/app.py`、`standalone/ui_src/index.html`）**：
+  - 打包目录与可执行入口统一为 `dist\光枢\光枢.exe`（窗口标题、骨架屏标题、网页 `<title>`、品牌栏统一为「光枢」；`accept_packaged.py` 兼容旧目录名 `光枢图纸导入`）。
+- **中英双语界面切换（`standalone/ui_src/js/08_i18n.js`、`standalone/ui_src/index.html` → `standalone/ui.html`）**：
+  - 状态栏右侧新增语言切换按钮（`#lang-toggle`：`EN` / `中文`），设置抽屉新增「界面语言 / Language」条目（`#settings-lang-btn`），偏好写入 `localStorage` 并支持 `?lang=en|zh`；
+  - 基于可逆原文缓存（`WeakMap`）实时切换全界面文案、提示与动态计数（`zh-CN` ↔ `en` 往返无损还原），保留全部基线 ID 与默认中文布局零漂移。
+
 ## v1.12.2 — 2026-12-15
 
 **修复 3D 家具装填入口不可见、补齐直接装填按钮并接入 `artifacts/furniture` `.3ds` 兜底目录**：

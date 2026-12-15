@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>光枢 · 图纸导入</title>
+<title>光枢</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%232d2d2d'/%3E%3Cpath d='M27 9H11a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h16' fill='none' stroke='%23e8923c' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <!--GS_CSS-->
 </head>
@@ -12,7 +12,7 @@
   <div class="gs-brand">
     <div class="mark"></div>
     <div class="gs-brand-txt">
-      <b>光枢</b>
+      <b id="brand-name">光枢</b>
       <span class="gs-nav-ver" id="nav-ver">v—</span>
     </div>
   </div>
@@ -107,7 +107,7 @@
   </section>
   <div class="head">
     <div class="mark"></div>
-    <div class="who"><h1>光枢 · 独立版 <span class="ver" id="ver"></span></h1><p class="sub" id="status" aria-live="polite">选房间布局图，或点「试用内置示例」</p></div>
+    <div class="who"><h1><span id="head-brand">光枢</span> <span class="ver" id="ver"></span></h1><p class="sub" id="status" aria-live="polite">选房间布局图，或点「试用内置示例」</p></div>
     <ol class="rail" id="rail">
       <li data-k="1" title="第 1 步：图纸解析与空间核对">01 图纸与空间</li>
       <li data-k="2" title="第 2 步：选灯与调光方案">02 选灯与调光</li>
@@ -442,6 +442,7 @@
   <button class="themebtn" id="btn-ai-open" type="button" title="打开 AI 助手：受控改参 / 用途识别 / 国标检索 / 模型设置">AI 助手 · 离线</button>
   <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 解析并核对</span>
   <button class="themebtn" id="layout-toggle" type="button" title="切换左栏卡片工作台 / 经典视图">左栏视图</button>
+  <button class="themebtn" id="lang-toggle" type="button" title="切换界面语言 / Switch Language">EN</button>
   <button class="themebtn" id="theme-toggle" type="button" title="切换深色 / 浅色">☾</button>
   <span id="sb-ver">v—</span>
 </div>
@@ -625,6 +626,13 @@
         <span class="gs-row-desc">浅色 / 深色双主题，高对比度语义色自动保底</span>
       </div>
       <button class="btn sm" id="settings-theme-btn" type="button">切换深色</button>
+    </div>
+    <div class="gs-action-row">
+      <div class="gs-row-info">
+        <b>界面语言</b>
+        <span class="gs-row-desc">中文 / English 实时切换，自动记住偏好</span>
+      </div>
+      <button class="btn sm" id="settings-lang-btn" type="button">Switch to English</button>
     </div>
     <div class="gs-action-row">
       <div class="gs-row-info">

@@ -78,7 +78,7 @@ def main() -> int:
     args = ap.parse_args()
 
     dist = pathlib.Path(args.dist).resolve()
-    cands = [dist / "GuangshuBackend", dist / "光枢图纸导入" / "backend"]
+    cands = [dist / "GuangshuBackend", dist / "光枢" / "backend", dist / "光枢图纸导入" / "backend"]
     root = next((c for c in cands if c.is_dir()), None)
     if root is None:
         print("NOT FOUND: no packaged backend under", dist)
