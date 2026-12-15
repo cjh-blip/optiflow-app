@@ -69,6 +69,39 @@ def _resolve_ir_file(b: dict) -> tuple[str | None, Path | None, dict | None]:
     return rid, Path(ir_raw).expanduser(), None
 
 
+def _plan_furniture_for_run(
+    ir_p: Path, *, art_dir: Path, out_json: Path, catalog_path: str | Path | None = None
+) -> dict:
+    """调用家具匹配；若 artifacts/furniture/ 存在则透传 model_dir 供 A 档 .3ds 兜底。"""
+    import inspect
+    import core_report
+
+    fn = _ap.core.plan_furniture_from_ir
+    furn_dir = art_dir / "furniture"
+    if not furn_dir.is_dir():
+        alt = ir_p.parent / "furniture"
+        if alt.is_dir():
+            furn_dir = alt
+    if furn_dir.is_dir():
+        if "model_dir" in inspect.signature(fn).parameters:
+            return fn(ir_p, out_json=out_json, catalog_path=catalog_path, model_dir=furn_dir)
+        if fn is core_report.plan_furniture_from_ir:
+            try:
+                ir = json.loads(ir_p.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                return {"ok": False, "code": "invalid_ir", "error": f"IR 读不了：{exc}"}
+            _ap.core._ensure_optiflow_summary()
+            from optiflow.furniture_catalog import plan_furniture_from_ir as _of_plan
+            kw: dict = {"catalog_path": catalog_path}
+            if "model_dir" in inspect.signature(_of_plan).parameters:
+                kw["model_dir"] = furn_dir
+            res = _of_plan(ir, **kw)
+            out_json.parent.mkdir(parents=True, exist_ok=True)
+            out_json.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+            return {**res, "path": str(out_json)}
+    return fn(ir_p, out_json=out_json, catalog_path=catalog_path)
+
+
 def _furniture_match(b: dict) -> tuple[int, dict]:
     """POST /api/furniture/match：匹配 IR 家具到 DIALux 家具库类别与高度。"""
     _, ir_path, err = _resolve_ir_file(b)
@@ -78,11 +111,7 @@ def _furniture_match(b: dict) -> tuple[int, dict]:
     run_id = _ap._ensure_run(b, kind="furniture_match")
     art_dir = _ap._run_artifact_dir(run_id)
     out_json = art_dir / "furniture_plan.json"
-    res = _ap.core.plan_furniture_from_ir(
-        ir_path,
-        out_json=out_json,
-        catalog_path=b.get("catalog_path"),
-    )
+    res = _plan_furniture_for_run(ir_path, art_dir=art_dir, out_json=out_json, catalog_path=b.get("catalog_path"))
     if not res.get("ok"):
         return 400, _ap._fail(str(res.get("code") or "furniture_match_failed"),
                                str(res.get("error") or "家具匹配失败"), run_id=run_id)
@@ -139,7 +168,7 @@ def _place_furniture_batch(
 
     art_dir = _ap._run_artifact_dir(run_id) if run_id else _ap.WORK
     plan_path = art_dir / "furniture_plan.json"
-    plan = _ap.core.plan_furniture_from_ir(ir_p, out_json=plan_path, catalog_path=catalog_path)
+    plan = _plan_furniture_for_run(ir_p, art_dir=art_dir, out_json=plan_path, catalog_path=catalog_path)
     if not plan.get("ok"):
         raise ValueError(plan.get("error") or "家具库匹配失败")
     plan = _ap.core.normalize_furniture_plan(plan)

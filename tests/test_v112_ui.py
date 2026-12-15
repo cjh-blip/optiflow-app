@@ -393,3 +393,163 @@ window.addEventListener('DOMContentLoaded', () => {
                 ):
                     ratio = _contrast_ratio(_css_rgb_to_tuple(pair["fg"]), _css_rgb_to_tuple(pair["bg"]))
                     assert ratio >= 4.5, f"{w}x{h} {theme} {label} 实测对比度 {ratio:.2f}:1 < 4.5:1 ({pair})"
+
+
+def test_v1122_furniture_trigger_and_append_button() -> None:
+    """v1.12.2 回归：SUM.furniture.count 落位、#btn-evo-append-furn 可见、#lamp-batch 遵循开关、#btn-furn-tier-place 存在。"""
+    html = UI_HTML.read_text("utf-8-sig")
+    app_js = (UI_SRC / "app.js").read_text("utf-8")
+    sidebar_js = (UI_SRC / "js" / "07_sidebar_shell.js").read_text("utf-8")
+
+    # 1. 静态契约：#btn-furn-tier-place 存在且接 runSetupScene，3-tier 文案与联动齐备
+    assert 'id="btn-furn-tier-place"' in html
+    assert "装填 3D 家具到 DIALux" in html
+    assert "$('btn-furn-tier-place').onclick = () => runSetupScene()" in sidebar_js
+    assert "furniture: { count: furnCount" in app_js
+    assert "LAST_FURN_COUNT" in app_js
+    assert "3D 家具（内置库优先）" in app_js
+    assert "内置库 B 优先 / .3ds 兜底 / Cuboid 保底" in app_js
+
+    # 2. Edge 无头实测：SUM.furniture.count -> #btn-evo-append-furn 可见 -> #lamp-batch 遵循 #chk-start-furn
+    edge = _find_edge()
+    if edge is None:
+        pytest.skip("Edge unavailable")
+
+    probe_js = """
+<script>
+window.__gsV1122Errors = [];
+window.addEventListener('error', (e) => window.__gsV1122Errors.push(String(e.message || e)));
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(async () => {
+    const captured = [];
+    const origFetch = window.fetch.bind(window);
+    window.fetch = async (u, o) => {
+      const url = String(u || '');
+      if (url.includes('/api/evo/inspect')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            space_count: 1,
+            luminaire_count: 12,
+            furniture_count: 0,
+            has_furniture: false,
+            prototypes: [{ id: 1, display_name: 'LED 面板灯', element_count: 12, source_key: 'LED' }],
+            scene_routing: { has_room: true, skip_furniture: false },
+          }),
+        };
+      }
+      if (url.includes('/api/lamps')) {
+        return { ok: true, status: 200, json: async () => ({ ok: true, items: [] }) };
+      }
+      if (url.includes('/api/real/replace_from_plan')) {
+        captured.push(JSON.parse((o && o.body) || '{}'));
+        return { ok: true, status: 200, json: async () => ({ ok: false, error: 'dry_probe_stop' }) };
+      }
+      return origFetch(u, o);
+    };
+
+    // (a) renderSummary 写入 SUM.furniture.count 与 LAST_FURN_COUNT
+    window.__gsSetPage('drawing');
+    window.__gsRenderSummary({
+      ok: true,
+      room: { points: 4, area_m2: 48.0, bbox_m: [8.0, 6.0], ceiling_h_m: 3.0 },
+      luminaires: { total: 12, linear: 0, point: 12 },
+      furniture: { count: 25, adopted: 23, excluded: 2 },
+      checks: [{ name: '轮廓闭合', pass: true, detail: 'ok' }],
+    });
+    const furnState = window.__gsGetFurnState();
+
+    // (b) 切到 lighting 页：模拟已有 0 家具 .evo + 有效 run，验 #btn-evo-append-furn 可见
+    window.__gsSetPage('lighting');
+    document.getElementById('evo').value = 'D:\\\\work\\\\room.evo';
+    // 通过 renderEvoProbe / probeEvoScene 触发原地换型 + 仅补摆家具
+    if (typeof LAST_RUN !== 'undefined') LAST_RUN = 'run-v1122-test';
+    await window.__gsProbeEvoScene();
+    const appendBtn = document.getElementById('btn-evo-append-furn');
+    const appendVisible = Boolean(appendBtn && appendBtn.getBoundingClientRect().width > 0);
+
+    // (c) 清空 .evo -> 验 #chk-include-furniture 出现且与 #chk-start-furn 双向联动
+    document.getElementById('evo').value = '';
+    const startChk = document.getElementById('chk-start-furn');
+    startChk.checked = true;
+    await window.__gsProbeEvoScene();
+    const incChk = document.getElementById('chk-include-furniture');
+    const incChkRendered = Boolean(incChk);
+    const incChkCheckedInit = Boolean(incChk && incChk.checked);
+    const incLabelText = incChk ? incChk.parentElement.textContent : '';
+
+    // 取消勾选 #chk-include-furniture -> 同步回 #chk-start-furn
+    if (incChk) {
+      incChk.checked = false;
+      incChk.dispatchEvent(new Event('change'));
+    }
+    const startSyncedFalse = startChk.checked === false;
+
+    // 恢复 #chk-start-furn = true 并点 #lamp-batch -> payload.include_furniture 必须为 true
+    startChk.checked = true;
+    startChk.dispatchEvent(new Event('change'));
+    document.getElementById('lamp-batch').click();
+    setTimeout(() => {
+      document.getElementById('confirm-yes').click();
+      setTimeout(() => {
+        const placeBtn = document.getElementById('btn-furn-tier-place');
+        window.__gsSetPage('drawing');
+        const placeBtnVisible = Boolean(placeBtn && placeBtn.getBoundingClientRect().width > 0);
+        const out = {
+          errors: window.__gsV1122Errors,
+          sumFurnCount: furnState.sum && furnState.sum.furniture && furnState.sum.furniture.count,
+          sumFurnStr: furnState.sum && furnState.sum.furn,
+          lastFurnCount: furnState.lastFurnCount,
+          appendVisible,
+          incChkRendered,
+          incChkCheckedInit,
+          incLabelText,
+          startSyncedFalse,
+          batchPayloads: captured,
+          placeBtnVisible,
+        };
+        const pre = document.createElement('pre');
+        pre.id = '__gs_v1122_probe';
+        pre.textContent = 'GSV1122' + JSON.stringify(out) + 'ENDGSV1122';
+        document.body.appendChild(pre);
+      }, 100);
+    }, 80);
+  }, 150);
+});
+</script></body>
+"""
+
+    with tempfile.TemporaryDirectory() as d:
+        probed = Path(d) / "ui_v1122_probe.html"
+        probed.write_text(html.replace("</body>", probe_js), encoding="utf-8")
+        r = subprocess.run(
+            [
+                str(edge),
+                "--headless=new",
+                "--disable-gpu",
+                "--no-sandbox",
+                "--window-size=1280,800",
+                "--virtual-time-budget=3000",
+                "--dump-dom",
+                probed.as_uri(),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert r.returncode == 0, r.stderr
+        m = re.search(r"GSV1122(\{.*?\})ENDGSV1122", r.stdout)
+        assert m, "missing GSV1122 probe output"
+        data = json.loads(m.group(1))
+        assert data["errors"] == [], f"JS 报错: {data['errors']}"
+        assert data["sumFurnCount"] == 25 and data["sumFurnStr"] == "23/25"
+        assert data["lastFurnCount"] == 25
+        assert data["appendVisible"] is True, "#btn-evo-append-furn 在 0 家具 .evo 时应可见"
+        assert data["incChkRendered"] is True and data["incChkCheckedInit"] is True
+        assert "3D 家具（内置库优先）" in data["incLabelText"]
+        assert data["startSyncedFalse"] is True, "#chk-include-furniture 变更应同步回 #chk-start-furn"
+        assert len(data["batchPayloads"]) == 1 and data["batchPayloads"][0].get("include_furniture") is True
+        assert data["placeBtnVisible"] is True, "#btn-furn-tier-place 在图纸与家具页应可见"
+

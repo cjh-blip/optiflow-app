@@ -34,6 +34,10 @@ function renderFurnitureTierCard(data) {
       counts[k] = (counts[k] || 0) + 1;
     });
   }
+  const totalTierCount = counts.B + counts.A + counts.Cuboid;
+  if (typeof LAST_FURN_COUNT === 'number' && (items.length > 0 || totalTierCount > 0)) {
+    LAST_FURN_COUNT = Math.max(items.length, totalTierCount);
+  }
   if ($('tier-count-b')) $('tier-count-b').textContent = `B 内置库 ${counts.B}`;
   if ($('tier-count-a')) $('tier-count-a').textContent = `A .3ds 导入 ${counts.A}`;
   if ($('tier-count-cuboid')) $('tier-count-cuboid').textContent = `Cuboid 兜底 ${counts.Cuboid}`;
@@ -160,14 +164,18 @@ window.__gsSetPage = setSidebarPage;
   if ($('start-demo-208')) $('start-demo-208').onclick = () => runStartDemo('meeting_208_real_regression');
   if ($('start-demo-small')) $('start-demo-small').onclick = () => runStartDemo();
 
-  if ($('chk-start-furn')) {
-    $('chk-start-furn').addEventListener('change', () => {
+  const startFurnEl = $('chk-start-furn') || $('start-auto-furn');
+  if (startFurnEl) {
+    startFurnEl.addEventListener('change', () => {
       const target = $('chk-include-furniture');
-      if (target) target.checked = $('chk-start-furn').checked;
+      if (target) target.checked = startFurnEl.checked;
     });
   }
   if ($('btn-furn-tier-refresh')) {
     $('btn-furn-tier-refresh').onclick = () => previewFurnitureMatch();
+  }
+  if ($('btn-furn-tier-place')) {
+    $('btn-furn-tier-place').onclick = () => runSetupScene();
   }
 
   // 设置抽屉接线

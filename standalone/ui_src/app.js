@@ -122,6 +122,12 @@ async function post(p, b) {
 //   有数     → 数字 + 单位
 const RES = { est: null, real: null, crit: null };
 let SUM = null;                                    // 最近一次解析的摘要，供「复制」用
+let LAST_FURN_COUNT = 0;                           // 最近一次解析或家具匹配得到的家具总数
+const _getStartFurnCheckbox = () => $('chk-start-furn') || $('start-auto-furn');
+const _getAutoFurnEnabled = () => {
+  const el = _getStartFurnCheckbox();
+  return el ? Boolean(el.checked) : true;
+};
 let LAST_IR = '';
 // 解析这一次运行的 id：方案（lamp_plan.json）与 STF 必须落进同一个 run，
 // 否则「STF 按型号命名」读不到刚生成的方案。RUN.job 是运行区当前 job，不是同一件事。
@@ -303,8 +309,14 @@ function renderSummary(r) {
     : '';
   $('sum-note').textContent = `灯位：线 ${r.luminaires.linear} · 点 ${r.luminaires.point}　｜　家具候选 ${f.count} 件，排除 ${f.excluded} 件柜/架` + noFurn;
   const passed = r.checks.filter((c) => c.pass).length;
-  SUM = { area: r.room.area_m2, points: r.room.points, lum: r.luminaires.total,
-          furn: `${f.adopted}/${f.count}`, ceil: r.room.ceiling_h_m, passed, total: r.checks.length };
+  const furnCount = Number(f.count || 0);
+  LAST_FURN_COUNT = furnCount;
+  SUM = {
+    area: r.room.area_m2, points: r.room.points, lum: r.luminaires.total,
+    furn: `${f.adopted}/${f.count}`,
+    furniture: { count: furnCount, adopted: Number(f.adopted || 0), excluded: Number(f.excluded || 0) },
+    ceil: r.room.ceiling_h_m, passed, total: r.checks.length,
+  };
   $('sum-copy').hidden = false;
   setStatus(`已解析 ${r.room.area_m2} m² · 图纸检查 ${passed}/${r.checks.length}`,
     `房间 ${r.room.points} 点，灯位 ${r.luminaires.total} 个，家具 ${f.adopted}/${f.count} 件。`);
@@ -318,6 +330,9 @@ function renderSummary(r) {
   // 0.9 A：解析成功就把「图纸与参数」收起，把高度让给核对图（用户手动展开过则不动）
   autoCollapseAfterParse();
   $('checks').innerHTML = r.checks.map((c) => `<li class="${c.pass ? 'ok' : 'warn'}"><span class="dot"></span>${c.name}<span class="det">${c.detail}</span></li>`).join('');
+  if (typeof probeEvoScene === 'function' && (LAST_RUN || LAST_IR || ($('evo')?.value || '').trim())) {
+    probeEvoScene();
+  }
 }
 // 摘要复制：给周报/汇报用。数就在屏上，所以不弹 toast，只在操作提示里回一句。
 $('sum-copy').onclick = async () => {
@@ -661,10 +676,14 @@ $('lamp-batch').onclick = async () => {
     if ($('btn-evo-replace-inplace')) $('btn-evo-replace-inplace').focus();
     return;
   }
-  const incFurn = !evo && Boolean($('chk-include-furniture')?.checked);
+  const furnN = Number(SUM?.furniture?.count || LAST_FURN_COUNT || 0);
+  const wantFurn = $('chk-include-furniture')
+    ? Boolean($('chk-include-furniture').checked)
+    : _getAutoFurnEnabled();
+  const incFurn = !evo && wantFurn && furnN > 0;
   const ok = await askConfirm('按方案换型',
     (evo ? '按当前工程关联方案批换配光' : '将自动确保 STF 带上所选型号、未开 DIALux 时自动启动并由图纸新建 room.evo，再按型号批量换配光')
-    + (incFurn ? '，并在换灯后按图纸自动摆入家具尺寸块' : '')
+    + (incFurn ? '，并在换灯后按图纸自动摆入 3D 家具（内置库 B 优先 / .3ds 兜底 / Cuboid 保底）' : '')
     + '。跑起来后请勿移动鼠标。',
     '开始换型');
   if (!ok) return;
@@ -1067,18 +1086,25 @@ function renderEvoProbe(state) {
         : '')
       + `</div>`;
   } else {
+    const autoChecked = _getAutoFurnEnabled() ? ' checked' : '';
     const chk = state.hasIrFurniture
-      ? `<label class="ep-chk"><input type="checkbox" id="chk-include-furniture" checked> 建房换灯后自动摆家具（${state.irFurnitureCount} 件尺寸块）</label>`
+      ? `<label class="ep-chk"><input type="checkbox" id="chk-include-furniture"${autoChecked}> 建房换灯后自动摆入 ${state.irFurnitureCount} 件 3D 家具（内置库优先）</label>`
       : '';
     const furnActs = state.skipFurniture
       ? ''
       : `<button class="btn sm" id="btn-furn-preview" type="button">预演家具匹配</button>`
-        + `<button class="btn sm" id="btn-setup-scene" type="button">${state.hasRoom ? '自动装填家具' : '一键建房装家具'}</button>`;
+        + `<button class="btn sm" id="btn-setup-scene" type="button">${state.hasRoom ? '自动装填 3D 家具' : '一键建房装 3D 家具'}</button>`;
     acts = (chk || furnActs) ? `<div class="ep-acts">${chk}${furnActs}</div>` : '';
   }
 
   const preview = state.previewHtml ? `<div class="ep-msg" style="flex-basis:100%">${state.previewHtml}</div>` : '';
   box.innerHTML = `<span class="ep-msg">${esc(state.message)}</span>${acts}${protoHtml}${preview}`;
+  if ($('chk-include-furniture')) {
+    $('chk-include-furniture').addEventListener('change', () => {
+      const startChk = _getStartFurnCheckbox();
+      if (startChk) startChk.checked = $('chk-include-furniture').checked;
+    });
+  }
   if ($('btn-evo-replace-inplace')) $('btn-evo-replace-inplace').onclick = () => runInplaceEvoReplace();
   if ($('btn-evo-apply-sel')) {
     $('btn-evo-apply-sel').onclick = () => {
@@ -1130,7 +1156,7 @@ async function runInplaceEvoReplace() {
 async function probeEvoScene() {
   const evo = ($('evo')?.value || '').trim();
   const rid = LAST_RUN || RUN.job;
-  const furnN = Number(SUM?.furniture?.count || 0);
+  const furnN = Number(SUM?.furniture?.count || LAST_FURN_COUNT || 0);
   if (!evo) {
     EVO_PROBE_STATE = null;
     if ((rid || LAST_IR) && furnN > 0) {
@@ -1201,6 +1227,7 @@ async function previewFurnitureMatch() {
     return hint($('act-hint'), String(e.message || e), 'warn');
   }
   if (!r || !r.ok) return hint($('act-hint'), why(r), 'warn');
+  LAST_FURN_COUNT = Number(r.count ?? (Array.isArray(r.items) ? r.items.length : 0) ?? 0);
   if (typeof renderFurnitureTierCard === 'function') renderFurnitureTierCard(r);
   const cats = Object.entries(r.by_category || {}).map(([k, v]) => `${k}:${v}`).join(' · ') || '无';
   const srcLabel = r.catalog_found ? `494 条实测库 (${String(r.catalog_sha256 || '').slice(0, 8)})` : '几何启发式兜底';
@@ -1231,9 +1258,15 @@ async function runSetupScene() {
   if (!rid && !LAST_IR && !evo) {
     return hint($('act-hint'), '先解析图纸或填入 .evo 工程路径', 'warn');
   }
+  const hasExistingRoomAndLamps = Boolean(
+    evo && EVO_PROBE_STATE && Number(EVO_PROBE_STATE.space_count || 0) > 0 && Number(EVO_PROBE_STATE.luminaire_count || 0) > 0
+  );
+  const bodyMsg = hasExistingRoomAndLamps
+    ? '当前 .evo 已有房间与灯具，本次将跳过 STF 建房、保留现有灯具，仅按三级匹配（内置库 B 优先 / .3ds 兜底 / Cuboid 保底）逐件装填 3D 家具。确认 DIALux 已准备就绪。'
+    : '若 .evo 内已有房间与灯具将跳过 STF 并保留现有灯具；若已有家具将自动跳过；否则将按需建房并按三级匹配（内置库 B 优先 / .3ds 兜底 / Cuboid 保底）逐件装填 3D 家具到 DIALux。确认 DIALux 已准备就绪。';
   const ok = await askConfirm(
-    '自动建房并装填家具',
-    '若 .evo 内已有家具将自动跳过；否则将通过 STF 建房并按家具库匹配的高度逐件写入 DIALux。确认 DIALux 已准备就绪。',
+    '装填 3D 家具到 DIALux',
+    bodyMsg,
     '开始装填',
   );
   if (!ok) return;
@@ -1241,8 +1274,12 @@ async function runSetupScene() {
   if (rid) payload.run_id = rid;
   if (LAST_IR) payload.ir_path = LAST_IR;
   if (evo) payload.evo = evo;
-  await startJob('/real/setup_scene', payload, '正在按场景分流建房并装填家具…');
+  await startJob('/real/setup_scene', payload, '正在按三级匹配装填 3D 家具（内置库 B 优先 / .3ds 兜底 / Cuboid 保底）…');
 }
+window.__gsRenderSummary = renderSummary;
+window.__gsRenderEvoProbe = renderEvoProbe;
+window.__gsProbeEvoScene = probeEvoScene;
+window.__gsGetFurnState = () => ({ sum: SUM, lastFurnCount: LAST_FURN_COUNT });
 
 function renderRecommendCards(r) {
   const box = $('lamp-rec');

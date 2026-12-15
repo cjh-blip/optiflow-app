@@ -494,3 +494,133 @@ def test_normalize_furniture_plan_handles_legacy_optiflow_output() -> None:
     assert norm["items"][1]["tier"] == "Cuboid"
     assert norm["items"][1]["fallback_chain"] == ["Cuboid"]
 
+
+# ------------------------------------------------------------------ 5. v1.12.2: 补摆家具保灯具 + artifacts/furniture model_dir
+
+def test_setup_scene_existing_evo_with_room_luminaires_zero_furniture_skips_stf(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """已有房间与灯具但 0 家具的 .evo 执行 _setup_scene 时，绝不重导 STF（保留灯具）并逐件装填家具。"""
+    import app_scene
+
+    monkeypatch.setattr(app, "BASE", tmp_path)
+    monkeypatch.setattr(app, "WORK", tmp_path / "work")
+    monkeypatch.setattr(app, "_PLATFORM", None)
+    monkeypatch.setattr(app, "_dialux_pids", lambda: [4321])
+
+    evo_p = tmp_path / "room.evo"
+    evo_p.write_bytes(b"PK\x05\x06" + b"\x00" * 18)
+    ir_p = tmp_path / "ir.json"
+    ir_p.write_text("{}", encoding="utf-8")
+
+    inspect_calls = 0
+
+    def _fake_inspect(path, **kw):
+        nonlocal inspect_calls
+        inspect_calls += 1
+        return {
+            "ok": True,
+            "space_count": 1,
+            "luminaire_count": 12,
+            "furniture_count": 0 if inspect_calls == 1 else 2,
+            "has_room": True,
+            "has_furniture": inspect_calls > 1,
+        }
+
+    fake_plan = {
+        "ok": True,
+        "schema_version": "3tier-v1",
+        "room_id": "R1",
+        "count": 2,
+        "by_tier": {"B": 1, "A": 1, "Cuboid": 0},
+        "catalog_source": "builtin",
+        "items": [
+            {
+                "id": "LINEARC_022_E4", "room_id": "R1", "bbox": [1.0, 1.0, 2.4, 1.8], "height_m": 0.75,
+                "category": "table", "tier": "B", "placement_mode": "catalog",
+                "fallback_chain": ["B", "A", "Cuboid"],
+                "catalog_entry": {"ui_category": "办公家具", "ui_name": "140x80 标准桌"},
+                "model_3ds_path": str(tmp_path / "T022.3ds"), "rotation_z_deg": 0.0,
+                "target_dims_m": [1.4, 0.8, 0.75], "tier_reason": "内置库命中",
+            },
+            {
+                "id": "LINEARC_039_E4", "room_id": "R1", "bbox": [1.0, 4.8, 3.0, 4.9], "height_m": 1.2,
+                "category": "whiteboard", "tier": "A", "placement_mode": "import_3ds",
+                "fallback_chain": ["A", "Cuboid"], "catalog_entry": None,
+                "model_3ds_path": str(tmp_path / "T039.3ds"), "rotation_z_deg": 0.0,
+                "target_dims_m": [2.0, 0.1, 1.2], "tier_reason": ".3ds 模型导入",
+            },
+        ],
+    }
+    monkeypatch.setattr(core, "inspect_evo_fast", _fake_inspect)
+    monkeypatch.setattr(core, "plan_furniture_from_ir", lambda *a, **kw: dict(fake_plan))
+
+    called_cmds: list[tuple[str, dict]] = []
+
+    def _fake_registry(cmd: str, params: dict) -> dict:
+        called_cmds.append((cmd, params))
+        return {"ok": True, "requested_tier": params["furniture"]["tier"], "hit_tier": params["furniture"]["tier"]}
+
+    monkeypatch.setattr(app, "_registry_call", _fake_registry)
+
+    res = app_scene._setup_scene(None, evo=str(evo_p), ir_path=str(ir_p))
+    assert res["ok"] is True
+    assert res["mode"] == "reuse_evo_empty_furniture"
+    assert res["imported_stf"] is False
+    assert res["skipped_furniture"] is False
+    assert res["furniture_planned"] == 2
+    assert res["furniture_placed"] == 2
+    assert [c[0] for c in called_cmds] == ["dialux.real.place_furniture", "dialux.real.place_furniture"]
+    assert [c[1]["save"] for c in called_cmds] == [False, True]
+
+
+def test_furniture_match_wires_artifacts_furniture_model_dir_t022_3ds(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """run 产物目录下存在 artifacts/furniture/T022.3ds 时，furniture_plan.json 必须写入 model_3ds_path。"""
+    srv, port = _start_server(monkeypatch, tmp_path)
+    rid = app._ensure_run({}, kind="v1122_model_dir")
+    art = app._run_artifact_dir(rid)
+    furn_dir = art / "furniture"
+    furn_dir.mkdir(parents=True, exist_ok=True)
+    t022 = furn_dir / "T022.3ds"
+    t022.write_bytes(b"3DS-TEST-PAYLOAD")
+
+    ir = {
+        "storeys": [
+            {
+                "id": "S1",
+                "spaces": [
+                    {
+                        "id": "R1",
+                        "name": "测试会议室",
+                        "area_m2": 48.0,
+                        "ceil_h": 3.2,
+                        "polygon": [[0.0, 0.0], [8.0, 0.0], [8.0, 6.0], [0.0, 6.0]],
+                        "furniture": [
+                            {"id": "LINEARC_022_E4", "name": "会议桌", "bbox": [2.0, 2.0, 3.4, 2.8], "height_m": 0.75},
+                        ],
+                    }
+                ],
+            }
+        ]
+    }
+    (art / "ir.json").write_text(json.dumps(ir, ensure_ascii=False), encoding="utf-8")
+
+    try:
+        code, data = _http_post(port, "/api/furniture/match", {"run_id": rid})
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        app._PLATFORM = None
+
+    assert code == 200 and data["ok"] is True
+    plan_disk = json.loads((art / "furniture_plan.json").read_text(encoding="utf-8"))
+    by_id = {it["id"]: it for it in plan_disk["items"]}
+    assert "LINEARC_022_E4" in by_id
+    item = by_id["LINEARC_022_E4"]
+    assert item["model_3ds_path"] is not None
+    assert Path(item["model_3ds_path"]).resolve() == t022.resolve()
+    assert "A" in item["fallback_chain"]
+
+

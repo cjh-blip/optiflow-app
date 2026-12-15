@@ -3,6 +3,15 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.12.2 — 2026-12-15
+
+**修复 3D 家具装填入口不可见、补齐直接装填按钮并接入 `artifacts/furniture` `.3ds` 兜底目录**：
+- **修复家具计数读取导致按钮隐藏（`standalone/ui_src/app.js`、`standalone/ui_src/index.html`、`standalone/ui_src/js/07_sidebar_shell.js` → `standalone/ui.html`）**：
+  - `renderSummary()` 同步写入 `SUM.furniture = { count, adopted, excluded }` 与 `LAST_FURN_COUNT`，修复 `probeEvoScene()` 始终读到 `0` 件家具导致 `#chk-include-furniture` 与「仅补摆家具」按钮（`#btn-evo-append-furn`）无法渲染的问题；
+  - 建房换灯 `#lamp-batch` 正确联动「开始」页自动装填家具开关，并在「图纸与家具」页新增「装填 3D 家具到 DIALux」直达按钮（`#btn-furn-tier-place`），弹窗文案明确告知三档装填口径及复用已有房间时保留既有灯具。
+- **透传 `artifacts/furniture/` 作为 `model_dir`（`standalone/app_scene.py`）**：
+  - `_furniture_match()` 与 `_place_furniture_batch()` 在 `artifacts/furniture/` 存在时自动透传 `model_dir` 至 `plan_furniture_from_ir`，使生成的 `T022.3ds` 等 `.3ds` 模型自动写入 `furniture_plan.json` 的 `model_3ds_path` 供运行期 `B → A (.3ds) → Cuboid` 降级链路使用。
+
 ## v1.12.1 — 2026-12-15
 
 **固定左栏 4 页布局设为开箱默认界面 + 刷新三视口布局基线**：
