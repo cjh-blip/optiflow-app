@@ -200,9 +200,12 @@ _reg(Command(
 ))
 _reg(Command(
     id="dialux.real.place_furniture", handler=_ra._cmd_place_furniture, group="dialux.real",
-    description="真机：按 IR 家具记录在当前 DIALux 工程放一件家具（单件闭环；批量另案）",
-    returns="{steps, state, evidence}",
-    params=(Param("furniture", "json", help="IR 家具记录对象（含 id/bbox/height_m）"),),
+    description="真机：按 IR 家具记录在当前 DIALux 工程放一件家具（单件闭环；批量可延迟末件保存）",
+    returns="{steps, save, state, evidence}",
+    params=(
+        Param("furniture", "json", help="IR 家具记录对象（含 id/bbox/height_m）"),
+        Param("save", "bool", required=False, default=True, help="摆完是否保存（批量仅末件保存）"),
+    ),
 ))
 _reg(Command(
     id="dialux.real.ugr", handler=_ra._cmd_ugr, group="dialux.real",

@@ -220,14 +220,19 @@ def _cmd_calc_points(*, furniture: Any = None, points: Any = None,
                                     "workplane_m": workplane_m}}}
 
 
-def _cmd_place_furniture(*, furniture: Any) -> Dict[str, Any]:
+def _cmd_place_furniture(*, furniture: Any, save: bool = True) -> Dict[str, Any]:
     if not isinstance(furniture, dict):
         raise RuntimeError("furniture 必须是 IR 家具记录对象（含 id/bbox/height_m）")
-    rec = _ar._run("place_furniture", {"furniture": furniture})
+    rec = _ar._run("place_furniture", {
+        "furniture": furniture,
+        "target_pid": int(_ar._ACTIVE.get("dialux_pid") or 0),
+        "save": bool(save),
+    })
     d = rec.get("data") or {}
     return {"steps": d.get("steps"),
-            "state": {"steps": d.get("steps")},
-            "evidence": {"inputs": {"furniture_id": furniture.get("id")}}}
+            "save": d.get("save"),
+            "state": {"steps": d.get("steps"), "save": d.get("save")},
+            "evidence": {"inputs": {"furniture_id": furniture.get("id"), "save": bool(save)}}}
 
 
 def _cmd_ugr(*, point: Any = None, step_deg: Optional[float] = None,

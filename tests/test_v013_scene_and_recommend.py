@@ -184,6 +184,7 @@ def test_setup_scene_skips_when_evo_has_furniture_and_builds_when_missing(tmp_pa
         return {"ok": True}
 
     monkeypatch.setattr(app, "_registry_call", fake_registry)
+    monkeypatch.setattr(app, "_dialux_pids", lambda: [9999])
 
     # 分支 1：.evo 已有家具 -> 跳过 STF 与家具放置
     res_skip = app._setup_scene(None, evo=str(evo_furn), ir_path=str(ir_path))
@@ -308,6 +309,7 @@ def test_setup_scene_force_furniture_places_every_planned_item(tmp_path: Path, m
         return {"ok": True}
 
     monkeypatch.setattr(app, "_registry_call", fake_registry)
+    monkeypatch.setattr(app, "_dialux_pids", lambda: [9999])
 
     # 有家具 .evo + force_furniture -> 不跳过，逐件装填计划件数
     res = app._setup_scene(None, evo=str(evo_furn), ir_path=str(ir_path), force_furniture=True)
@@ -336,6 +338,7 @@ def test_setup_scene_single_furniture_failure_continues(tmp_path: Path, monkeypa
         return {"ok": True}
 
     monkeypatch.setattr(app, "_registry_call", fake_registry)
+    monkeypatch.setattr(app, "_dialux_pids", lambda: [9999])
 
     # 单件失败 -> 其余继续，整体仍算成功并回报失败数
     res = app._setup_scene(None, evo=str(evo_furn), ir_path=str(ir_path), force_furniture=True)
@@ -360,6 +363,7 @@ def test_setup_scene_all_furniture_failure_raises(tmp_path: Path, monkeypatch) -
         return {"ok": True}
 
     monkeypatch.setattr(app, "_registry_call", fake_registry)
+    monkeypatch.setattr(app, "_dialux_pids", lambda: [9999])
 
     with pytest.raises(RuntimeError, match="家具装填全部失败"):
         app._setup_scene(None, evo=str(evo_furn), ir_path=str(ir_path), force_furniture=True)

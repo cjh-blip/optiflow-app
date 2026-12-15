@@ -84,7 +84,9 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
                        plan_path: str | None = None,
                        trace_path: str | None = None,
                        assume_selected: bool = False,
-                       stf_path: str | None = None) -> dict:
+                       stf_path: str | None = None,
+                       include_furniture: bool = False,
+                       ir_path: str | None = None) -> dict:
     """把「落灯方案」变成 DIALux 里的批量换型：一次型号一次调用。
 
     为什么不去点画布：STF 导入时灯位已经按补灯图的坐标就位（占位符，2026-10-05
@@ -143,7 +145,10 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
     imported = False
     auto_launched = False
     out_evo: Path | None = None
-    if ensure_import:
+    effective_import = bool(ensure_import) and not bool(assume_selected)
+    if effective_import:
+        import app_scene
+        app_scene._guard_stf_overwrite(evo)
         # 总是重导 STF（2026-12-11）：盏数相等不代表「全是占位符」——换了一半的
         # 工程也是 28 盏（16 真 + 12 占位），只按盏数判会跳过导入，把剩余占位符
         # 错当成第一个型号换掉。重导回 28 占位符再按型号换，动作数=型号数。
@@ -208,6 +213,10 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
            "calls": calls, "imported_stf": imported, "auto_launched": auto_launched,
            "expected": expected, "evo_counts": counts, "verdict": verdict,
            "note": "位置来自 STF（补灯图坐标）；这里只换配光，不动几何。"}
+    if effective_import and include_furniture:
+        app_scene._append_furniture_to_receipt(
+            res, run_id, evo=str(out_evo) if out_evo is not None else evo,
+            ir_path=ir_path, plan=plan)
     if out_evo is not None and out_evo.is_file():
         res["evo"] = str(out_evo)
     return res
@@ -312,9 +321,12 @@ def _run_plan_job(run_id: str, body: dict) -> None:
     try:
         receipt = _ap._replace_from_plan(
             run_id, evo=body.get("evo"),
+            ensure_import=bool(body.get("ensure_import", True)),
             plan_path=body.get("plan_path"), trace_path=body.get("trace_path"),
             assume_selected=bool(body.get("assume_selected")),
-            stf_path=body.get("stf_path"))
+            stf_path=body.get("stf_path"),
+            include_furniture=bool(body.get("include_furniture")),
+            ir_path=body.get("ir_path"))
         counts = receipt.get("evo_counts") or {}
         detail = (f"{receipt.get('models')} 个型号换型；"
                   f"原型 {counts.get('prototypes', '?')} / 灯 {counts.get('elements', '?')}；"
@@ -481,6 +493,8 @@ def _start_plan_job(body: dict) -> str:
     if stf_cand.is_file():
         payload["stf_path"] = str(stf_cand)
     payload["evo"] = str(body.get("evo") or "").strip() or (_ap._project_evo(rid) if rid else None)
+    import app_scene
+    app_scene._attach_plan_ir(payload, plan)
     run_id = _ap._reserve_real("real:replace_from_plan", payload, "replace_from_plan")
     _ap.threading.Thread(target=_ap._run_plan_job, args=(run_id, payload),
                      daemon=True, name=f"replace-plan-{run_id}").start()

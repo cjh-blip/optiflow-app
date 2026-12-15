@@ -3,6 +3,16 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.11.0 — 2026-12-15
+
+**已有 `.evo` 原地换型（不重导 STF、100% 保留家具）+ 从零建房/换灯/自动摆家具一条龙**：
+- **已有 `.evo` 原地换型（`OptiFlow v1.11.0` `evo_container.py` + `app_scene.py` + `POST /api/real/replace_in_evo`）**：
+  - `inspect_evo_container()` 通过 `RelDefinesByPrototype` 解析每个 `LuminairePrototype` 的 `element_count`、可读 `display_name` 与 `source_key`（区分 `Placeholder` 与 `RealProduct`）；
+  - 第 2 步填入现成 `.evo` 后无需第 1 步 CAD 图纸，直接列出原工程现有灯型与盏数，按「旧灯型 → 新 IES」原地换型，严禁重导 STF、完整保留原有房间与家具并回读前后对比。
+- **从零建房 + 换灯 + 自动摆家具统一闭环（`dialux-compiler v0.12.0` + `app_real_plan.py` + `app_scene.py`）**：
+  - `.evo` 留空时点击「按型号批量换型」，按 `空白启动 DIALux → import_stf 建房/灯位 → 批量换真 IES → 逐件 place_furniture 摆入家具 Cuboid（仅末件保存） → 回填 room.evo` 连续跑通，结束后自动切换至原地换型模式；
+  - 含家具的 `.evo` 触发 STF 覆写时给出明确拦截；`furniture.ps1` 对齐 `luminaire.ps1` 的 WMI 主窗定位策略并支持 `-TargetPid` 与 `-NoSave`。
+
 ## v1.10.2 — 2026-12-15
 
 **修复打包版 `--tool` 文件选择器把启动日志当路径 + 补齐空房示例一键入口**：

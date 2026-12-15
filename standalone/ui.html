@@ -474,7 +474,14 @@ html[data-theme="dark"]{
 .evo-probe[data-kind="ok"]{border-color:var(--ok);background:var(--surface)}
 .evo-probe[data-kind="warn"]{border-color:var(--warn)}
 .evo-probe .ep-msg{flex:1 1 220px;color:var(--fg)}
-.evo-probe .ep-acts{display:flex;gap:6px;flex-wrap:wrap}
+.evo-probe .ep-acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ep-table{flex-basis:100%;display:flex;flex-direction:column;gap:5px;padding-top:4px;border-top:1px dashed var(--line)}
+.ep-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ep-src{min-width:130px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.ep-cnt{color:var(--fg-dim);font-variant-numeric:tabular-nums;min-width:44px}
+.ep-map-sel{flex:1 1 200px;min-width:160px;max-width:100%;font-size:11.5px;padding:4px 7px;border-radius:6px;
+  border:1px solid var(--line-strong);background:var(--surface);color:var(--fg)}
+.ep-chk{display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-size:11.5px;color:var(--fg)}
 .lamp-rec{margin-top:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:8px 10px}
 .rec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:11.5px}
 .rec-head b{font-size:12px}
@@ -1534,7 +1541,8 @@ $('report').onclick = async () => {
 const REAL_LABEL = { import_luminaire: '导入型号', place_luminaire_at: '按坐标落灯',
                      import_stf: '导入 STF', place_furniture: '落家具',
                      place_luminaires: '阵列落灯', replace_luminaires: '换型号',
-                     replace_from_plan: '按方案换型',
+                     replace_from_plan: '按方案换型', replace_in_evo: '原地换型',
+                     setup_scene: '建房装家具',
                      ugr: '算眩光', export_report: '导出报告' };
 const TERMINAL = ['done', 'failed', 'cancelled', 'interrupted'];
 // cancelled 只代表「请求已受理」。后端粒度是「步」：线程还在跑最后一步时 status 已经是 cancelled，
@@ -1791,8 +1799,9 @@ function finish(s) {
   if (s.status === 'done' && s.receipt && s.receipt.evo && $('evo')) {
     $('evo').value = s.receipt.evo;
     refreshReal();
+    if (typeof probeEvoScene === 'function') probeEvoScene();
   }
-  if (s.status === 'done' && ['replace_from_plan', 'import_luminaire', 'place_luminaire_at'].indexOf(String(s.action || '')) >= 0) {
+  if (s.status === 'done' && ['replace_from_plan', 'replace_in_evo', 'setup_scene', 'import_luminaire', 'place_luminaire_at'].indexOf(String(s.action || '')) >= 0) {
     if ($('next-bar-2')) $('next-bar-2').hidden = false;
   }
 }
@@ -2910,9 +2919,17 @@ $('lamp-map').onclick = () => mapLamps(null);
 // STF 导入时灯位已按补灯图坐标就位（占位符），缺的只是配光。
 // 所以这里不点画布、不自动布灯：一次型号一次「更换该类型的所有灯具」。
 $('lamp-batch').onclick = async () => {
+  const evo = ($('evo')?.value || '').trim();
+  if (evo && EVO_PROBE_STATE && EVO_PROBE_STATE.has_furniture) {
+    hint($('act-hint'), '该 .evo 已有家具，请用上方「在原工程原地换型（保留家具）」，或清空工程 .evo 栏再从图纸新建', 'warn');
+    if ($('btn-evo-replace-inplace')) $('btn-evo-replace-inplace').focus();
+    return;
+  }
+  const incFurn = !evo && Boolean($('chk-include-furniture')?.checked);
   const ok = await askConfirm('按方案换型',
-    '将自动确保 STF 带上所选型号、未开 DIALux 时自动启动并由图纸新建 room.evo，'
-    + '再按型号「更换该类型的所有灯具」。跑起来后请勿移动鼠标。',
+    (evo ? '按当前工程关联方案批换配光' : '将自动确保 STF 带上所选型号、未开 DIALux 时自动启动并由图纸新建 room.evo，再按型号批量换配光')
+    + (incFurn ? '，并在换灯后按图纸自动摆入家具尺寸块' : '')
+    + '。跑起来后请勿移动鼠标。',
     '开始换型');
   if (!ok) return;
   const payload = {};
@@ -2920,10 +2937,13 @@ $('lamp-batch').onclick = async () => {
   if (rid) payload.run_id = rid;
   // 启动 DIALux 会新建一次 run；换型必须把界面填的工程路径直接带过去，
   // 不能只靠解析那次 run 的详情去找——找不到就不会起任何步骤，看着像「没反应」。
-  const evo = ($('evo')?.value || '').trim();
   if (evo) payload.evo = evo;
+  if (incFurn) {
+    payload.include_furniture = true;
+    if (LAST_IR) payload.ir_path = LAST_IR;
+  }
   await startJob('/real/replace_from_plan', payload,
-                 '正在按型号批量换配光（动作数 = 型号数）…');
+                 incFurn ? '正在建房、换配光并自动装填家具…' : '正在按型号批量换配光（动作数 = 型号数）…');
 };
 
 // 手动兜底：DIALux 的占位原型名（点灯位 N）由它自己生成，按型号名找不到源类型。
@@ -3243,9 +3263,23 @@ if ($('target')) $('target').addEventListener('change', () => {
   if (!dimTargetTouched && $('dim-target-lx')) $('dim-target-lx').value = $('target').value;
 });
 
-// ── v0.13.0 场景智能分流（.evo 家具检测 + 自动装填）+ 一键快速选灯 ──────────
+// ── v0.13.0 / v1.11.0 场景智能分流（已有 .evo 原地换型 + 从图纸建房摆家具）──────────
 let EVO_PROBE_TIMER = null;
+let EVO_PROBE_STATE = null;
 let REC_PLANS = [];
+
+function _readyLampOptionsHtml() {
+  const ready = (LAMP.items || []).filter((i) => i && i.ies_ok && i.ies_path);
+  const preSku = LAMP.sel.size === 1 ? [...LAMP.sel][0] : '';
+  const opts = ['<option value="">— 保持不变 —</option>'];
+  ready.forEach((it) => {
+    const sku = it.sku || it.item_id || '';
+    const label = `${it.model || sku}${it.power_w != null ? ' · ' + it.power_w + 'W' : ''}${it.flux_lm != null ? ' · ' + Math.round(it.flux_lm) + 'lm' : ''}`;
+    const sel = (preSku && sku === preSku) ? ' selected' : '';
+    opts.push(`<option value="${esc(sku)}"${sel}>${esc(label)}</option>`);
+  });
+  return opts.join('');
+}
 
 function renderEvoProbe(state) {
   const box = $('evo-probe');
@@ -3258,29 +3292,105 @@ function renderEvoProbe(state) {
   }
   box.hidden = false;
   box.dataset.kind = state.kind || '';
-  const acts = state.skipFurniture
-    ? ''
-    : `<div class="ep-acts">`
-      + `<button class="btn sm" id="btn-furn-preview" type="button">预演家具匹配</button>`
-      + `<button class="btn sm" id="btn-setup-scene" type="button">${state.hasRoom ? '自动装填家具' : '一键建房装家具'}</button>`
+
+  let protoHtml = '';
+  let acts = '';
+  if (state.inplace && Array.isArray(state.prototypes) && state.prototypes.length) {
+    const optsHtml = _readyLampOptionsHtml();
+    const rows = state.prototypes.map((p, idx) => {
+      const disp = p.display_name || p.article_name || p.article_no || `灯型 #${p.id || idx + 1}`;
+      const srcKey = p.source_key || p.article_name || p.article_no || p.brand || disp;
+      const cnt = p.element_count != null ? `${p.element_count} 盏` : '—';
+      const ord = p.is_placeholder ? (idx + 1) : 0;
+      return `<div class="ep-row">`
+        + `<span class="ep-src" title="${esc(disp)}">${esc(disp)}</span>`
+        + `<span class="ep-cnt">${esc(cnt)}</span>`
+        + `<select class="ep-map-sel" data-src="${esc(srcKey)}" data-ord="${ord}" aria-label="替换 ${esc(disp)}">${optsHtml}</select>`
+        + `</div>`;
+    }).join('');
+    protoHtml = `<div class="ep-table">${rows}</div>`;
+    acts = `<div class="ep-acts">`
+      + `<button class="btn sm primary" id="btn-evo-replace-inplace" type="button">在原工程原地换型（保留家具）</button>`
+      + `<button class="btn sm" id="btn-evo-apply-sel" type="button" title="把上方灯具表唯一勾选的型号填到全部行">套用上方已勾型号</button>`
+      + (state.canAppendFurniture
+        ? `<button class="btn sm" id="btn-evo-append-furn" type="button">仅补摆家具</button>`
+        : '')
       + `</div>`;
+  } else {
+    const chk = state.hasIrFurniture
+      ? `<label class="ep-chk"><input type="checkbox" id="chk-include-furniture" checked> 建房换灯后自动摆家具（${state.irFurnitureCount} 件尺寸块）</label>`
+      : '';
+    const furnActs = state.skipFurniture
+      ? ''
+      : `<button class="btn sm" id="btn-furn-preview" type="button">预演家具匹配</button>`
+        + `<button class="btn sm" id="btn-setup-scene" type="button">${state.hasRoom ? '自动装填家具' : '一键建房装家具'}</button>`;
+    acts = (chk || furnActs) ? `<div class="ep-acts">${chk}${furnActs}</div>` : '';
+  }
+
   const preview = state.previewHtml ? `<div class="ep-msg" style="flex-basis:100%">${state.previewHtml}</div>` : '';
-  box.innerHTML = `<span class="ep-msg">${esc(state.message)}</span>${acts}${preview}`;
+  box.innerHTML = `<span class="ep-msg">${esc(state.message)}</span>${acts}${protoHtml}${preview}`;
+  if ($('btn-evo-replace-inplace')) $('btn-evo-replace-inplace').onclick = () => runInplaceEvoReplace();
+  if ($('btn-evo-apply-sel')) {
+    $('btn-evo-apply-sel').onclick = () => {
+      if (LAMP.sel.size !== 1) return hint($('act-hint'), '请在上方灯具列表先勾选 1 个目标型号', 'warn');
+      const sku = [...LAMP.sel][0];
+      box.querySelectorAll('.ep-map-sel').forEach((sel) => { sel.value = sku; });
+    };
+  }
   if ($('btn-furn-preview')) $('btn-furn-preview').onclick = () => previewFurnitureMatch();
   if ($('btn-setup-scene')) $('btn-setup-scene').onclick = () => runSetupScene();
+  if ($('btn-evo-append-furn')) $('btn-evo-append-furn').onclick = () => runSetupScene();
+}
+
+async function runInplaceEvoReplace() {
+  const evo = ($('evo')?.value || '').trim();
+  if (!evo) return hint($('act-hint'), '请先填入或选择现有 .evo 工程路径', 'warn');
+  const box = $('evo-probe');
+  const sels = box ? [...box.querySelectorAll('.ep-map-sel')] : [];
+  const mappings = [];
+  sels.forEach((sel) => {
+    const sku = (sel.value || '').trim();
+    if (!sku) return;
+    const row = (LAMP.items || []).find((i) => (i.sku || i.item_id) === sku);
+    const m = {
+      source_prototype: sel.dataset.src || '',
+      sku,
+    };
+    const ord = Number(sel.dataset.ord || 0);
+    if (ord > 0) m.source_ordinal = ord;
+    if (row) {
+      if (row.ies_path) m.ies_path = row.ies_path;
+      if (row.ies_sha256) m.ies_sha256 = row.ies_sha256;
+      if (row.model) m.prototype_name = row.model;
+    }
+    mappings.push(m);
+  });
+  if (!mappings.length) {
+    return hint($('act-hint'), '请先为至少 1 个原工程灯型选择要换的新型号', 'warn');
+  }
+  const ok = await askConfirm(
+    '在原工程原地换型（保留家具）',
+    `将在 ${evo} 中原地替换 ${mappings.length} 个灯型，不重导 STF、不改动房间和家具。若 DIALux 未打开将自动启动该工程。`,
+    '开始原地换型',
+  );
+  if (!ok) return;
+  await startJob('/real/replace_in_evo', { evo, mappings }, '正在原工程原地换型（保留家具）…');
 }
 
 async function probeEvoScene() {
   const evo = ($('evo')?.value || '').trim();
   const rid = LAST_RUN || RUN.job;
+  const furnN = Number(SUM?.furniture?.count || 0);
   if (!evo) {
-    const furnN = Number(SUM?.furniture?.count || 0);
+    EVO_PROBE_STATE = null;
     if ((rid || LAST_IR) && furnN > 0) {
       renderEvoProbe({
         kind: 'warn',
         hasRoom: false,
         skipFurniture: false,
-        message: `未填含家具 .evo（图纸识别到 ${furnN} 件家具），可一键 STF 建房并按家具库自动装填`,
+        hasIrFurniture: true,
+        irFurnitureCount: furnN,
+        message: `未填 .evo（从图纸新建模式）：点下方「按型号批量换型」可一次完成建房、换灯与摆家具`,
       });
     } else {
       renderEvoProbe(null);
@@ -3291,9 +3401,11 @@ async function probeEvoScene() {
   try {
     r = await post('/evo/inspect', { evo, ...(rid ? { run_id: rid } : {}) });
   } catch {
+    EVO_PROBE_STATE = null;
     return;
   }
   if (!r || !r.ok) {
+    EVO_PROBE_STATE = null;
     renderEvoProbe({
       kind: 'warn',
       hasRoom: false,
@@ -3303,6 +3415,20 @@ async function probeEvoScene() {
     return;
   }
   const sr = r.scene_routing || {};
+  EVO_PROBE_STATE = r;
+  if (sr.has_room && Number(r.luminaire_count || 0) > 0 && Array.isArray(r.prototypes) && r.prototypes.length) {
+    if (!LAMP.loaded) await loadLamps();
+    renderEvoProbe({
+      kind: sr.skip_furniture ? 'ok' : 'warn',
+      hasRoom: true,
+      skipFurniture: Boolean(sr.skip_furniture),
+      inplace: true,
+      prototypes: r.prototypes,
+      canAppendFurniture: !sr.skip_furniture && Boolean(rid || LAST_IR) && furnN > 0,
+      message: `原工程：${r.space_count || 0} 间房 · ${r.luminaire_count || 0} 盏灯 · ${r.furniture_count || 0} 件家具（原地换型模式，绝不重导 STF、不破坏家具）`,
+    });
+    return;
+  }
   renderEvoProbe({
     kind: sr.skip_furniture ? 'ok' : 'warn',
     hasRoom: Boolean(sr.has_room),

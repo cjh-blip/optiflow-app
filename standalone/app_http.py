@@ -587,6 +587,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "run_id": run_id, "job_id": run_id,
                                    "status": "running"})
 
+            if self.path == "/api/real/replace_in_evo":      # v1.11.0 已有 .evo 原地换型（绝不重导 STF、保留家具）
+                try:
+                    run_id = _ap._start_evo_replace_job(b)
+                except _ap._IdentityError as e:
+                    return self._json(_ap._fail("fingerprint_rejected", str(e)), 409)
+                except RuntimeError as e:
+                    return self._json(_ap._fail("busy", str(e)), 409)
+                except ValueError as e:
+                    return self._json(_ap._fail("missing_param", str(e)), 400)
+                return self._json({"ok": True, "run_id": run_id, "job_id": run_id,
+                                   "status": "running"})
+
             if self.path.startswith("/api/real/"):            # 真机动作：异步起，轮询 /api/job/<run_id>
                 raw = self.path.split("?", 1)[0]
                 name = raw[len("/api/real/"):]
