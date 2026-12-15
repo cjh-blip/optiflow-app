@@ -3,6 +3,13 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.13.2 — 2026-12-15
+
+**透传 `placement_pos_m` / `pivot_frac_xy` 并同步 `OptiFlow v1.12.1` + `dialux-compiler v0.13.2`，根治 3D 家具坐标偏移与朝向错误**：
+- **后端透传（`standalone/core.py`）**：`FURNITURE_PASSTHROUGH_KEYS` 新增 `placement_pos_m` 与 `pivot_frac_xy`；
+- **几何与朝向（`OptiFlow v1.12.1`）**：引入 171 条室内 `.m3d` 经 ACIS `transform` 后的真实局部尺寸与质心偏移表（`_m3d_geom.py`），修正 `Tisch_P4+P1.m3d` 等 3 款桌型的 X/Y 互换、93/171 款偏心模型质心补偿原点 `placement_pos_m`、单面柜 4 向靠墙朝向（北 0° / 西 90° / 南 180° / 东 270°）以及 `039` 办公桌防误判为白板；
+- **执行写入（`dialux-compiler v0.13.2`）**：Tier B 优先使用 `placement_pos_m`、Cuboid 保持使用 `center_m` 且不继承目录匹配旋转角，`furniture.ps1` 改为按 `Size → Rotation → Position` 顺序写入。
+
 ## v1.13.1 — 2026-12-15
 
 **同步 `dialux-compiler v0.13.1`，修复真机 3D 家具装填 0/25 误判与首件浮窗开关异常**：

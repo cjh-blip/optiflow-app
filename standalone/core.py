@@ -630,6 +630,8 @@ FURNITURE_PASSTHROUGH_KEYS = (
     "catalog_entry",
     "model_3ds_path",
     "center_m",
+    "placement_pos_m",
+    "pivot_frac_xy",
     "rotation_z_deg",
     "target_dims_m",
     "tier_reason",
