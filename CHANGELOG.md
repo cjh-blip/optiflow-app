@@ -3,6 +3,14 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.13.1 — 2026-12-15
+
+**同步 `dialux-compiler v0.13.1`，修复真机 3D 家具装填 0/25 误判与首件浮窗开关异常**：
+- **修复家具尺寸/坐标复读必败根因（`dialux-compiler` `src/executor/uia/furniture.ps1`）**：
+  - 修复 `CleanNumStr` 在 PowerShell 5.1 中 `.Replace([char]0x00B0, '')` 触发 `System.Char` 转换异常，导致 `SameNum` 退化为字符串相等而误报 `position-set-unconfirmed` / `cuboid-dimension-set-failed` 的问题；
+  - 修复首件回退 Cuboid 或 `.3ds` 导入时对象浮窗已展开却再次点击 `FurnitureCatalog` 反向关闭浮窗（导致 `[1/25]` 报 `cuboid-dimension-control-missing`）的问题；
+  - `Set-FieldWithKick` 增加期望值/实读值诊断，`scripts/real_action.py` 在全部层级失败时附带完整 `tier_trace` 降级轨迹。
+
 ## v1.13.0 — 2026-12-15
 
 **应用统一更名为「光枢」+ 新增中英双语（中文 / English）实时切换界面**：
