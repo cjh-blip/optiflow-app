@@ -729,6 +729,10 @@ function finish(s) {
     if (em.e_avg) setStatus(`DIALux 实测 Ē ${rnum(em.e_avg.value, 0)} lx`,
       '实测值从 DIALux 报告里抽；达标标记按国标判据显示。');
   }
+  if (s.status === 'done' && s.receipt && s.receipt.evo && $('evo')) {
+    $('evo').value = s.receipt.evo;
+    refreshReal();
+  }
   if (s.status === 'done' && ['replace_from_plan', 'import_luminaire', 'place_luminaire_at'].indexOf(String(s.action || '')) >= 0) {
     if ($('next-bar-2')) $('next-bar-2').hidden = false;
   }
@@ -848,12 +852,10 @@ $('btn-launch').onclick = async () => {
   // 启动必须走后端：DIALux 只能由 WMI 拉起（子进程直启会被宿主沙箱注入 DLL，
   // 计算进程 3 秒必崩），这条约束属于执行器，不该让界面背。
   const evo = ($('evo')?.value || '').trim();
-  if (!evo) {
-    setActiveStep(2);
-    $('evo').focus();
-    return hint($('act-hint'), '先填「工程 .evo」路径', 'warn');
-  }
-  await startJob('/real/launch_dialux', { evo }, '正在启动 DIALux 并打开工程（大工程要十几秒）…');
+  const msg = evo
+    ? '正在启动 DIALux 并打开工程（大工程要十几秒）…'
+    : '正在启动空白 DIALux（无需预先建工程，稍后换型时自动由图纸新建）…';
+  await startJob('/real/launch_dialux', { evo }, msg);
   refreshReal();
 };
 
@@ -1827,7 +1829,7 @@ async function mapLamps(assignments, skusOverride) {
   catch (e) { $('lamp-hint').textContent = String(e.message || e); return null; }
   if (r && r.status === 'ok') {
     $('lamp-hint').textContent = `方案已生成：${r.total_count} 盏，型号与盏数都来自图纸。`
-      + `下一步：在第 1 步菜单点「仅生成 DIALux 输入」更新 STF，再点下方「按型号批量换型」。`;
+      + `下一步：直接点下方「按型号批量换型」（未开 DIALux 或未建 .evo 时会自动启动并由图纸新建工程）。`;
   } else if (r && r.status === 'ask') {
     $('lamp-hint').textContent = r.message || '有几组需要你定型号。';
   } else {
@@ -1844,8 +1846,8 @@ $('lamp-map').onclick = () => mapLamps(null);
 // 所以这里不点画布、不自动布灯：一次型号一次「更换该类型的所有灯具」。
 $('lamp-batch').onclick = async () => {
   const ok = await askConfirm('按方案换型',
-    '工程里已有 STF 导入的灯位时，按型号「更换该类型的所有灯具」；'
-    + '工程里还没有灯时会先导入 STF。确认当前工程就是这次运行的那个。',
+    '将自动确保 STF 带上所选型号、未开 DIALux 时自动启动并由图纸新建 room.evo，'
+    + '再按型号「更换该类型的所有灯具」。跑起来后请勿移动鼠标。',
     '开始换型');
   if (!ok) return;
   const payload = {};

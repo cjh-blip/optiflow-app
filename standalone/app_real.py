@@ -97,9 +97,9 @@ def _reg(cmd: Command) -> None:
 
 _reg(Command(
     id="dialux.real.launch_dialux", handler=_ra._cmd_launch_dialux, group="dialux.real",
-    description="真机：WMI 拉起 DIALux 并打开 .evo，等主窗口与工程都就绪（仅 Windows）",
-    returns="{pid, frame, evo, steps, state, evidence}",
-    params=(Param("evo", "path", help=".evo 工程绝对路径"),),
+    description="真机：WMI 拉起 DIALux（可留空启动空白页，或打开指定 .evo），等主窗口就绪（仅 Windows）",
+    returns="{pid, frame, evo, mode, steps, state, evidence}",
+    params=(Param("evo", "path", required=False, help=".evo 工程绝对路径（可留空：启动空白 DIALux，由 STF 导入自动新建工程）"),),
 ))
 _reg(Command(
     id="dialux.real.calculate", handler=_ra._cmd_calculate, group="dialux.real",

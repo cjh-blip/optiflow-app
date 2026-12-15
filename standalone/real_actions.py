@@ -50,16 +50,18 @@ def _cmd_replace_luminaires(*, ies: str, source_prototype: str,
                                     "scope": scope}}}
 
 
-def _cmd_launch_dialux(*, evo: str) -> Dict[str, Any]:
-    """启动 DIALux 并打开工程，等到 `Project: Loaded` 才算成。"""
-    rec = _ar._run("launch_dialux", {"evo": evo})
+def _cmd_launch_dialux(*, evo: str = "") -> Dict[str, Any]:
+    """启动 DIALux（可选打开工程），等到主界面或工程就绪才算成。"""
+    evo_str = str(evo or "").strip()
+    rec = _ar._run("launch_dialux", {"evo": evo_str})
     d = rec.get("data") or {}
     if d.get("pid"):
         _ar._ACTIVE["dialux_pid"] = int(d["pid"])
     return {"pid": d.get("pid"), "frame": d.get("frame"), "evo": d.get("evo"),
+            "mode": d.get("mode"),
             "steps": d.get("steps"),
             "state": {"pid": d.get("pid"), "frame": d.get("frame")},
-            "evidence": {"inputs": {"evo": evo}}}
+            "evidence": {"inputs": {"evo": evo_str}}}
 
 
 def _cmd_calculate(*, timeout_s: Any = None, process_name: Any = None) -> Dict[str, Any]:

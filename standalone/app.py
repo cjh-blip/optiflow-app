@@ -297,7 +297,7 @@ _REAL_LOCK = threading.Lock()
 _REAL_ACTIVE: str | None = None
 
 _REAL_ACTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "launch_dialux": ("dialux.real.launch_dialux", ("evo",)),
+    "launch_dialux": ("dialux.real.launch_dialux", ()),
     "calculate": ("dialux.real.calculate", ()),
     "import_stf": ("dialux.real.import_stf", ("stf",)),
     "import_luminaire": ("dialux.real.import_luminaire", ("ies",)),

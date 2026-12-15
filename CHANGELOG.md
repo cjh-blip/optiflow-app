@@ -3,6 +3,12 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.10.1 — 2026-12-15
+
+**免预建 `.evo` 工程一键换型闭环 & `win32gui` 打包崩溃修复**：
+- **同步 `dialux-compiler v0.11.1` 与 `OptiFlow v1.10.1`**：`cancel_file_dialogs()` 缺 `pywin32` 时降级跳过，彻底修复打包 exe 环境真机换型/导入 0.3 秒报 `No module named 'win32gui'` 崩溃；`dialux.real.launch_dialux` 支持留空 `evo` 启动空白 DIALux。
+- **一键闭环免手动建工程（`app_real_plan.py`、`ui_src/`）**：点「按型号批量换型」时若当前 run 刚生成 `lamp_plan.json` 尚未刷新 STF，自动调用 `dialux.inputs` 更新 STF 与回溯表；若 DIALux 未启动且未填 `.evo`，自动空白启动 DIALux 并导入 `room.stf` 新建 `room.evo` 完成批量换型，结束后自动回填 `工程 .evo` 输入框。
+
 ## v1.10.0 — 2026-12-14
 
 **对标压缩量化基准与真机前收口（绝不提前升 `v2.0.0`）**：

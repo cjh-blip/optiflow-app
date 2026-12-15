@@ -364,15 +364,11 @@ def test_all_joins_the_same_chain() -> None:
 
 
 def test_launch_dialux_is_exposed_over_http() -> None:
-    """界面要能点「启动 DIALux」：白名单里必须有它，参数是 evo。
-
-    为什么这条重要：真机三个按钮（导入/落灯/计算）都以「DIALux 已开着工程」为前提。
-    没有这个动作，用户得先手工双击 DIALux 再打开 .evo，动线就断了。
-    """
+    """界面要能点「启动 DIALux」：白名单里必须有它，evo 参数可选（可空白启动）。"""
     assert "launch_dialux" in app._REAL_ACTIONS
     command, required = app._REAL_ACTIONS["launch_dialux"]
     assert command == "dialux.real.launch_dialux"
-    assert required == ("evo",)
+    assert required == ()
 
 
 # ---------------------------------------------------------------- 算完读数

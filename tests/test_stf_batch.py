@@ -431,3 +431,69 @@ def test_tour_covers_batch_replacement() -> None:
     assert 'id="welcome-bar"' in src and 'id="welcome-demo"' in src
     assert "if (!localStorage.getItem(TOUR_KEY)) tour.hidden = false" not in js
 
+
+def test_replace_auto_launches_empty_dialux_and_imports_stf(monkeypatch, tmp_path: Path) -> None:
+    """没开 DIALux 且没填 .evo 时，按方案换型要自动空白启动 DIALux → 导入 STF 建 room.evo → 换型。"""
+    models = core._lamp_plan_models_from(_plan())
+    _stub_artifacts(monkeypatch, tmp_path, plan=_plan(), trace=_trace_of(_ir(), models))
+    stf = tmp_path / "room.stf"
+    stf.write_text("[VERSION]\n1.0\n", encoding="utf-8")
+    evo = tmp_path / "room.evo"
+    step = ("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n"
+            + "".join(f"#{i}=LuminaireElement('x');\n" for i in range(1, 29))
+            + "#99=LuminairePrototype('p1');\n#100=LuminairePrototype('p2');\n"
+            + "ENDSEC;\nEND-ISO-10303-21;\n")
+    with zipfile.ZipFile(evo, "w") as z:
+        z.writestr("Project/ProjectData/ProjectData.dat", step)
+
+    monkeypatch.setattr(app, "_dialux_pids", lambda: [])
+    calls: list[tuple[str, dict]] = []
+
+    def _fake(cmd: str, params: dict):
+        calls.append((cmd, params))
+        return {"ok": True, "steps": [{"name": "ok", "ok": True}]}
+
+    monkeypatch.setattr(app, "_registry_call", _fake)
+    res = app._replace_from_plan("rid", evo=None, ensure_import=True)
+    assert calls[0] == ("dialux.real.launch_dialux", {"evo": ""})
+    assert calls[1] == ("dialux.real.import_stf", {"stf": str(stf)})
+    assert [c[0] for c in calls[2:]] == ["dialux.real.replace_luminaires"] * 2
+    assert res["auto_launched"] is True
+    assert res["evo"] == str(evo)
+    assert res["verdict"] == "批量换型（正确终态）"
+
+
+def test_start_plan_job_refreshes_stf_when_plan_exists_but_trace_is_stale(monkeypatch, tmp_path: Path) -> None:
+    """已生成 lamp_plan.json 但用户没回第 1 步重跑输入时，_start_plan_job 自动刷新 STF 与回溯表。"""
+    art = tmp_path / "runs" / "rid-1" / "artifacts"
+    art.mkdir(parents=True)
+    ir_p = art / "ir.json"
+    ir_p.write_text("{}", encoding="utf-8")
+    plan_data = _plan()
+    plan_data["ir"] = str(ir_p)
+    _write(art, "lamp_plan.json", plan_data)
+    _write(art, "stf_luminaires.json", {"lamps": [], "models": []})
+    (art / "room.stf").write_text("old", encoding="utf-8")
+
+    monkeypatch.setattr(app, "_run_artifact_file", lambda rid, name: art / name)
+    monkeypatch.setattr(app, "_project_evo", lambda rid: None)
+    monkeypatch.setattr(app.threading, "Thread",
+                        lambda **kw: type("T", (), {"start": lambda self: None})())
+    refreshed: list[tuple[str, dict]] = []
+
+    def _fake_reg(cmd: str, params: dict):
+        refreshed.append((cmd, params))
+        if cmd == "dialux.inputs":
+            models = app._plan_models(_plan())
+            _write(art, "stf_luminaires.json", {"lamps": [{"model": m} for m in models], "models": models})
+        return {"ok": True}
+
+    monkeypatch.setattr(app, "_registry_call", _fake_reg)
+    captured: dict = {}
+    monkeypatch.setattr(app, "_reserve_real", lambda kind, body, action: captured.update(body) or "rid-real")
+    assert app._start_plan_job({"run_id": "rid-1"}) == "rid-real"
+    assert refreshed and refreshed[0][0] == "dialux.inputs"
+    assert refreshed[0][1] == {"ir": str(ir_p), "out_dir": str(art)}
+    assert captured["stf_path"] == str(art / "room.stf")
+
+

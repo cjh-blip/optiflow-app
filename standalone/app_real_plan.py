@@ -83,7 +83,8 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
                        ensure_import: bool = True,
                        plan_path: str | None = None,
                        trace_path: str | None = None,
-                       assume_selected: bool = False) -> dict:
+                       assume_selected: bool = False,
+                       stf_path: str | None = None) -> dict:
     """把「落灯方案」变成 DIALux 里的批量换型：一次型号一次调用。
 
     为什么不去点画布：STF 导入时灯位已经按补灯图的坐标就位（占位符，2026-10-05
@@ -140,18 +141,30 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
     evo = str(evo or "").strip() or (_ap._project_evo(run_id) if run_id else None)
     counts = _ap._evo_counts(evo)
     imported = False
+    auto_launched = False
+    out_evo: Path | None = None
     if ensure_import:
         # 总是重导 STF（2026-12-11）：盏数相等不代表「全是占位符」——换了一半的
         # 工程也是 28 盏（16 真 + 12 占位），只按盏数判会跳过导入，把剩余占位符
         # 错当成第一个型号换掉。重导回 28 占位符再按型号换，动作数=型号数。
-        stf = _ap._run_artifact_file(run_id, "room.stf")
+        stf = Path(stf_path) if stf_path else _ap._run_artifact_file(run_id, "room.stf")
+        if not stf.is_file() and plan_path:
+            cand_stf = Path(plan_path).with_name("room.stf")
+            if cand_stf.is_file():
+                stf = cand_stf
         if not stf.is_file():
             raise ValueError("还没有 STF：先点「生成 DIALux 输入」")
+        if not _ap._dialux_pids():
+            launch_evo = evo if (evo and Path(evo).expanduser().is_file()) else ""
+            _ap._registry_call("dialux.real.launch_dialux", {"evo": launch_evo})
+            auto_launched = True
         _ap._registry_call("dialux.real.import_stf", {"stf": str(stf)})
         imported = True
-        # DIALux 导入 STF 后把结果存回 run 目录的 room.evo（与 room.stf 同茎），
-        # 不是前端「工程 .evo」字段——那可能还指向另一个空工程。以 room.evo 为准。
-        out_evo = _ap._run_artifact_file(run_id, "room.evo")
+        # DIALux 导入 STF 后把结果存回同目录的 room.evo（与 room.stf 同茎），
+        # 不是前端「工程 .evo」字段——那可能还指向另一个空工程或留空。以 room.evo 为准。
+        out_evo = stf.with_suffix(".evo")
+        if not out_evo.is_file():
+            out_evo = _ap._run_artifact_file(run_id, "room.evo")
         counts = _ap._evo_counts(out_evo) if out_evo.is_file() else None
         if counts is None or int(counts.get("elements") or 0) == 0:
             raise ValueError(
@@ -191,10 +204,13 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
                    if counts["prototypes"] == expected["prototypes"] and
                    counts["elements"] == expected["elements"]
                    else "与方案对不上：看 elements/prototypes 两个数")
-    return {"ok": all(c["ok"] for c in calls), "models": len(models),
-            "calls": calls, "imported_stf": imported,
-            "expected": expected, "evo_counts": counts, "verdict": verdict,
-            "note": "位置来自 STF（补灯图坐标）；这里只换配光，不动几何。"}
+    res = {"ok": all(c["ok"] for c in calls), "models": len(models),
+           "calls": calls, "imported_stf": imported, "auto_launched": auto_launched,
+           "expected": expected, "evo_counts": counts, "verdict": verdict,
+           "note": "位置来自 STF（补灯图坐标）；这里只换配光，不动几何。"}
+    if out_evo is not None and out_evo.is_file():
+        res["evo"] = str(out_evo)
+    return res
 
 def _placements_requested(params: dict) -> int | None:
     """这次请求了几盏——调用方手里的事实，回执丢了也还在。"""
@@ -297,20 +313,29 @@ def _run_plan_job(run_id: str, body: dict) -> None:
         receipt = _ap._replace_from_plan(
             run_id, evo=body.get("evo"),
             plan_path=body.get("plan_path"), trace_path=body.get("trace_path"),
-            assume_selected=bool(body.get("assume_selected")))
+            assume_selected=bool(body.get("assume_selected")),
+            stf_path=body.get("stf_path"))
         counts = receipt.get("evo_counts") or {}
         detail = (f"{receipt.get('models')} 个型号换型；"
                   f"原型 {counts.get('prototypes', '?')} / 灯 {counts.get('elements', '?')}；"
                   f"{receipt.get('verdict')}")
         try:
+            note_kw: dict = {}
+            if receipt.get("evo") and Path(str(receipt["evo"])).is_file():
+                note_kw["artifacts"] = [{"key": "dialux_project", "path": str(receipt["evo"]),
+                                         "source": "dialux_project", "step": "import_stf"}]
+            details = {"real": {"action": "replace_from_plan",
+                                "ok": bool(receipt.get("ok"))},
+                       # 验收证据：型号数、每次调用的源原型、.evo 里的两数
+                       "replace": receipt, "placement": {"mode": "batch_by_model"}}
+            if receipt.get("evo"):
+                details["project"] = {"evo": str(receipt["evo"])}
             _ap._note_action(
                 run_id, stage="inputs_ready",
-                details={"real": {"action": "replace_from_plan",
-                                  "ok": bool(receipt.get("ok"))},
-                         # 验收证据：型号数、每次调用的源原型、.evo 里的两数
-                         "replace": receipt, "placement": {"mode": "batch_by_model"}},
+                details=details,
                 receipt={"action": "replace_from_plan", "ok": bool(receipt.get("ok")),
-                         "detail": detail})
+                         "detail": detail},
+                **note_kw)
         except Exception as exc:  # noqa: BLE001 - 换型已成功，清单失败不能反手判死
             print(f"[replace] manifest update failed: {exc}", flush=True)
         _cleanup()
@@ -408,23 +433,53 @@ def _ensure_lamp_plan_for_inputs(body: dict, out_dir: Path) -> dict:
             "trace": str(out_dir / "stf_luminaires.json"),
             "reused": str(plan_src), "copied": moved}
 
+def _refresh_stf_for_plan(rid: str | None, plan: Path) -> None:
+    """若已有落灯方案但 STF 还是旧图纸符号，自动用同 run 的 ir.json 重刷 STF 与回溯表。"""
+    ir_p: Path | None = None
+    if rid:
+        try:
+            cand = _ap._workflow().artifact_path(rid, "ir")
+            if cand and Path(cand).is_file():
+                ir_p = Path(cand)
+        except Exception:
+            ir_p = None
+        if ir_p is None:
+            cand = _ap._run_artifact_file(rid, "ir.json")
+            if cand.is_file():
+                ir_p = cand
+    if ir_p is None:
+        try:
+            raw_ir = json.loads(plan.read_text(encoding="utf-8")).get("ir")
+            if raw_ir and Path(str(raw_ir)).is_file():
+                ir_p = Path(str(raw_ir))
+        except (OSError, ValueError):
+            ir_p = None
+    if ir_p is not None and ir_p.is_file():
+        _ap._registry_call("dialux.inputs", {"ir": str(ir_p), "out_dir": str(plan.parent)})
+
+
 def _start_plan_job(body: dict) -> str:
     """按方案换型：先确认方案在（不在就 400，不占真机），再起线程。
 
-    **方案 / 回溯表 / 工程三样路径在这里定死并随 body 传下去**：`_reserve_real`
-    可能因为原 run 已终态而新开一次运行，新 run 的 artifacts 里没有方案——
-    到那时再去按 run 找，就会「200 之后报找不到方案」。
+    **方案 / 回溯表 / STF / 工程路径在这里定死并随 body 传下去**：`_reserve_real`
+    可能因为原 run 已终态而新开一次运行，新 run 的 artifacts 里没有方案与 STF——
+    到那时再去按 run 找，就会「200 之后报找不到方案或 STF」。
     """
     rid = str(body.get("run_id") or "").strip() or None
     plan = _ap._run_artifact_file(rid, "lamp_plan.json") if rid else None
     trace = plan.with_name("stf_luminaires.json") if plan else None
+    if plan and plan.is_file() and not _ap._plan_pair_ok(plan, trace):
+        _refresh_stf_for_plan(rid, plan)
     if not (plan and _ap._plan_pair_ok(plan, trace)):
         plan, trace = _ap._latest_valid_plan_pair()
     if not plan or not plan.is_file():
         raise ValueError("还没有落灯方案：先勾型号、点「生成落灯方案」")
     payload = dict(body)
     payload["plan_path"] = str(plan)
-    payload["trace_path"] = str(trace) if trace.is_file() else None
+    payload["trace_path"] = str(trace) if trace and trace.is_file() else None
+    stf_cand = plan.with_name("room.stf")
+    if stf_cand.is_file():
+        payload["stf_path"] = str(stf_cand)
     payload["evo"] = str(body.get("evo") or "").strip() or (_ap._project_evo(rid) if rid else None)
     run_id = _ap._reserve_real("real:replace_from_plan", payload, "replace_from_plan")
     _ap.threading.Thread(target=_ap._run_plan_job, args=(run_id, payload),
