@@ -201,12 +201,25 @@ window.__gsSetPage = setSidebarPage;
   if ($('settings-open-meta')) $('settings-open-meta').onclick = () => { toggleSettings(false); if ($('btn-meta-open')) $('btn-meta-open').click(); };
   if ($('settings-open-tour')) $('settings-open-tour').onclick = () => { toggleSettings(false); if ($('tour-open')) $('tour-open').click(); };
 
+  document.querySelectorAll('.view-tab').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (document.documentElement.dataset.layout !== 'sidebar') return;
+      const v = b.dataset.view;
+      const cur = document.documentElement.dataset.page || 'start';
+      if ((v === 'iso3d' || v === 'isolux' || v === 'c0' || v === 'ugr') && cur !== 'lighting') {
+        setSidebarPage('lighting');
+      } else if (v === 'overlay' && (cur === 'start' || cur === 'delivery')) {
+        setSidebarPage('drawing');
+      }
+    }, true);
+  });
+
   // 同步左栏版本号
   fetch('/api/ping').then((r) => r.json())
     .then((s) => { if (s && s.version && $('nav-ver')) $('nav-ver').textContent = 'v' + s.version; })
     .catch(() => {});
 
-  // 根据 URL 参数或本机记忆初始化布局（未设时保持经典基线兼容，绝不破坏像素门禁）
+  // 默认开箱即用左栏 4 页布局；仅当显式选 classic 或 ?layout=classic 时切回经典视图
   try {
     const qp = new URLSearchParams(location.search);
     const qTheme = qp.get('theme');
@@ -215,13 +228,15 @@ window.__gsSetPage = setSidebarPage;
     const qLayout = qp.get('layout');
     const qPage = qp.get('page');
     const savedLayout = localStorage.getItem(LAYOUT_KEY);
-    if (qLayout === 'sidebar' || (!qLayout && savedLayout === 'sidebar')) {
-      setLayoutMode('sidebar', false);
-      if (qPage) setSidebarPage(qPage);
+    if (qLayout === 'classic' || (!qLayout && savedLayout === 'classic')) {
+      setLayoutMode('classic', false);
     } else {
-      syncSettingsLabels();
+      setLayoutMode('sidebar', false);
+      setSidebarPage(qPage || (() => {
+        try { return localStorage.getItem(PAGE_KEY) || 'start'; } catch { return 'start'; }
+      })());
     }
   } catch (e) {
-    syncSettingsLabels();
+    setLayoutMode('sidebar', false);
   }
 })();

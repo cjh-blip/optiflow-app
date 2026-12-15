@@ -139,6 +139,10 @@ def test_sidebar_four_pages_samples_and_baseline_ids() -> None:
     dupes = sorted({i for i in found if found.count(i) > 1})
     assert not dupes, f"存在重复 ID: {dupes}"
 
+    # 默认即开箱进入左栏 4 页布局
+    assert 'data-layout="sidebar"' in html, "默认 HTML 应启用 data-layout=sidebar"
+    assert 'data-page="start"' in html, "默认 HTML 应停在 start 页"
+
     # 左栏 4 主页 + 底部 DIALux 状态 + 设置
     for marker in (
         'id="gs-sidebar"',
@@ -221,6 +225,19 @@ window.addEventListener('DOMContentLoaded', () => {
       docSW: document.documentElement.scrollWidth,
     });
 
+    // 0. 验证默认开箱即进入 sidebar 模式，且 #layout-toggle 可切换 classic <-> sidebar
+    const defaultLayout = document.documentElement.dataset.layout || '';
+    const defaultPage = document.documentElement.dataset.page || '';
+    const toggleBtn = document.getElementById('layout-toggle');
+    let toggledClassic = false;
+    let toggledBackSidebar = false;
+    if (toggleBtn) {
+      toggleBtn.click();
+      toggledClassic = !document.documentElement.dataset.layout;
+      toggleBtn.click();
+      toggledBackSidebar = document.documentElement.dataset.layout === 'sidebar';
+    }
+
     // 1. Start 页测量
     window.__gsSetPage('start');
     const sb = document.getElementById('gs-sidebar');
@@ -288,6 +305,10 @@ window.addEventListener('DOMContentLoaded', () => {
 
     const out = {
       errors: window.__gsErrors,
+      defaultLayout,
+      defaultPage,
+      toggledClassic,
+      toggledBackSidebar,
       sidebar: {
         position: sbStyle.position,
         x: Math.round(sbRect.x),
@@ -315,7 +336,7 @@ window.addEventListener('DOMContentLoaded', () => {
         probed.write_text(ui_src.replace("</body>", probe_js), encoding="utf-8")
         for w, h in ((1280, 800), (1440, 900), (1024, 700)):
             for theme in ("light", "dark"):
-                url = f"{probed.as_uri()}?layout=sidebar&page=start&theme={theme}"
+                url = f"{probed.as_uri()}?theme={theme}"
                 r = subprocess.run(
                     [
                         str(edge),
@@ -336,6 +357,9 @@ window.addEventListener('DOMContentLoaded', () => {
                 assert m, f"missing GSV112 probe for {w}x{h} {theme}"
                 data = json.loads(m.group(1))
                 assert data["errors"] == [], f"JS 运行报错 {w}x{h} {theme}: {data['errors']}"
+                assert data["defaultLayout"] == "sidebar", f"默认应为 sidebar 布局: {data}"
+                assert data["defaultPage"] == "start", f"默认应为 start 页: {data}"
+                assert data["toggledClassic"] is True and data["toggledBackSidebar"] is True, f"布局切换失败: {data}"
                 assert data["sidebar"]["position"] == "fixed"
                 assert data["sidebar"]["x"] == 0 and data["sidebar"]["w"] >= 190
                 assert data["railHidden"] is True, "左栏模式下顶部 5 步条应隐藏"

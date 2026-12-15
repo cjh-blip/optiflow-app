@@ -18,7 +18,7 @@
   - `/api/samples` 暴露 `case_c_circle_furniture`（`用例C_圆形含家具.dxf`）与 `meeting_208_real_regression`（`208_真实工程回归`）并附 `has_furniture` 标记；CAD 校验徽标改为「图纸检查」并修复对比栏计数同步。
 - **左栏卡片式 4 页界面与前端模块化拆分（`standalone/tools/build_ui.py`、`standalone/ui_src/**` → `standalone/ui.html`）**：
   - 将 `app.js` 拆分为入口 + `standalone/ui_src/js/01..07_*.js` 模块并由 `build_ui.py --check` 保证逐字节确定性可复现；
-  - 新增固定左栏 4 页布局模式（`开始` / `图纸与家具` / `选灯与预估` / `真机执行与交付`，左下 `DIALux 状态` 与 `设置`、`B`/`A`/`Cuboid` 档位徽章、通俗中文执行状态与折叠技术日志），亮/暗双主题钉死独立高对比语义 token（实测 `>= 4.5:1`），默认视图保持与既有三视口基线兼容。
+  - 将固定左栏 4 页布局模式（`开始` / `图纸与家具` / `选灯与预估` / `真机执行与交付`，左下 `DIALux 状态` 与 `设置`、`B`/`A`/`Cuboid` 档位徽章、通俗中文执行状态与折叠技术日志）设为开箱默认界面（`data-layout="sidebar"`，保留 `#layout-toggle` 一键切回经典布局），亮/暗双主题钉死独立高对比语义 token（实测 `>= 4.5:1`），并按批准同步刷新三视口基线 `tests/fixtures/ui_baseline_metrics.json`。
 
 ## v1.11.0 — 2026-12-15
 
