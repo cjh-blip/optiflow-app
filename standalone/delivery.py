@@ -594,26 +594,70 @@ def render_standalone_report_html(
     if lamp_items:
         l_rows = []
         for item in lamp_items:
-            fp = str(item.get("ies_sha256") or "")[:8] or "无指纹"
-            src = str(item.get("source_url") or "").strip() or "用户/内置"
+            fp = str(item.get("ies_sha256") or "")[:8] or "缺失/未验证"
+            status = str(item.get("metadata_status") or "unverified")
+            meta_label = {
+                "matched": "已匹配候选元数据",
+                "missing_candidate_file": "候选文件缺失，元数据未验证",
+                "missing_candidate_match": "候选精确匹配缺失，元数据未验证",
+                "ambiguous_candidate_match": "候选匹配不唯一，元数据未验证",
+            }.get(status, "元数据未验证")
+            count = item.get("count")
+            cct = item.get("cct_k")
+            cri = item.get("cri")
             l_rows.append(
                 "<tr>"
-                f"<td><code>{html.escape(str(item.get('model') or item.get('sku') or '—'))}</code></td>"
-                f"<td>{html.escape(str(item.get('manufacturer') or '—'))}</td>"
-                f"<td class='num'>{_fmt_num(item.get('power_w'), ' W', 1)}</td>"
-                f"<td class='num'>{_fmt_num(item.get('flux_lm'), ' lm', 0)}</td>"
+                f"<td><code>{html.escape(str(item.get('model') or '缺失/未验证'))}</code></td>"
+                f"<td><code>{html.escape(str(item.get('sku') or '缺失/未验证'))}</code></td>"
+                f"<td class='num'>{html.escape(str(count if count is not None else '缺失/未验证'))}</td>"
+                f"<td><code>{html.escape(str(item.get('ies_file') or '缺失/未验证'))}</code></td>"
                 f"<td><code>{html.escape(fp)}</code></td>"
-                f"<td>{html.escape(src)}</td>"
+                f"<td>{html.escape(str(item.get('manufacturer') or '缺失/未验证'))}</td>"
+                f"<td class='num'>{_fmt_num(item.get('power_w'), ' W', 1) if item.get('power_w') is not None else '缺失/未验证'}</td>"
+                f"<td class='num'>{_fmt_num(item.get('flux_lm'), ' lm', 0) if item.get('flux_lm') is not None else '缺失/未验证'}</td>"
+                f"<td class='num'>{_fmt_num(cct, ' K', 0) if cct is not None else '缺失/未验证'}</td>"
+                f"<td class='num'>{_fmt_num(cri, '', 0) if cri is not None else '缺失/未验证'}</td>"
+                f"<td>{html.escape(meta_label)}</td>"
                 "</tr>"
             )
+        totals = (lamps or {}).get("totals") or {}
+        identity_notes = [
+            "权威来源：同 run <code>lamp_plan.json</code>；候选清单只按精确 "
+            "<code>sku + model + ies_sha256</code> 补充元数据。",
+            f"汇总：{int(totals.get('model_count') or 0)} 型号 / "
+            f"{int(totals.get('count') or 0)} 盏 / {int(totals.get('group_count') or 0)} 组。",
+        ]
+        for warning in (lamps or {}).get("warnings") or []:
+            identity_notes.append(f"元数据提示：{warning}")
+        report_check = (lamps or {}).get("report_check")
+        if isinstance(report_check, dict):
+            identity_notes.append(
+                "报告回读核对："
+                + html.escape(str(report_check.get("summary") or report_check.get("code")))
+            )
+        ies_check = (lamps or {}).get("ies_check")
+        if isinstance(ies_check, dict):
+            identity_notes.append(
+                "外部 IES 核对："
+                + html.escape(str(ies_check.get("summary") or ies_check.get("code")))
+            )
         lamps_html = (
-            "<table><thead><tr>"
-            "<th>型号</th><th>厂商</th><th class='num'>功率</th><th class='num'>光通量</th>"
-            "<th>IES SHA-256 前 8 位</th><th>来源</th>"
+            "".join(f"<p class='note'>{html.escape(note)}</p>" for note in identity_notes)
+            + "<table><thead><tr>"
+            "<th>型号</th><th>SKU</th><th class='num'>数量</th><th>IES 文件</th>"
+            "<th>IES SHA-256 前 8 位</th><th>厂商</th><th class='num'>功率</th>"
+            "<th class='num'>光通量</th><th class='num'>CCT</th><th class='num'>CRI</th>"
+            "<th>元数据状态</th>"
             "</tr></thead><tbody>" + "".join(l_rows) + "</tbody></table>"
         )
     else:
-        lamps_html = '<div class="empty">暂无灯具候选身份表（lamp_candidates.json）。</div>'
+        reasons = [
+            str(item)
+            for item in ((lamps or {}).get("missing") or [])
+            if str(item).strip()
+        ]
+        detail = "；".join(reasons) or "本 run 缺少 lamp_plan.json，灯具身份未验证。"
+        lamps_html = f'<div class="empty">{html.escape(detail)}</div>'
 
     # 4. SHA-256 资产校验卡
     if assets:

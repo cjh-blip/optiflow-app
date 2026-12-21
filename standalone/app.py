@@ -180,7 +180,7 @@ def acquire_server_lock(runs_dir: Path, *, port: int | None = None) -> tuple[boo
 
 
 def release_server_lock(runs_dir: Path) -> None:
-    """进程退出时把本人持有的 .server.lock 标为 active=False（不删文件，保留审计轨迹）。"""
+    """进程退出时把本人持有的锁标为 inactive，保留审计轨迹。"""
     lock_path = Path(runs_dir) / SERVER_LOCK_NAME
     if not lock_path.is_file():
         return
@@ -202,7 +202,7 @@ def release_server_lock(runs_dir: Path) -> None:
 
 
 def _release_all_input_keys() -> None:
-    """真机动作收尾统一释放修饰键与鼠标按键（GPL-3.0 洁净室自写，思路参考 BetterGI P0 ReleaseAll）。"""
+    """真机动作收尾统一释放按键。"""
     if os.name != "nt":
         return
     try:
@@ -221,11 +221,7 @@ def _release_all_input_keys() -> None:
 
 
 def _platform():
-    """平台服务单例（业务根 = core.BASE）。进度轮询与持久化都要它。
-
-    与 commands._service() 同一个构造方式（都走 home.resolve()），
-    但不共用那个单例：这里要拿 status/cancel 这类平台层能力。
-    """
+    """按 home.resolve() 建平台服务；壳层不共用平台单例。"""
     global _PLATFORM
     if _PLATFORM is None:
         core._ensure_optiflow_summary()          # 把平台仓 src 放进 sys.path；否则 _platform 直接 ImportError
@@ -237,23 +233,19 @@ def _platform():
 
 
 def _workflow():
-    """平台工作流门面（与 _platform() 共用业务根）。"""
+    """平台工作流门面。"""
     return _platform().workflow
 
 
 def _run_artifact_dir(run_id: str) -> Path:
-    """本次运行的产物目录（runs/<run_id>/artifacts/），写入前确保存在。
-
-    跨 run 不再共用 work/ 固定名：report.json / room.stf / overlay.svg 这类
-    「一次运行会变」的产物都落这里，内容寻址的 ir_cache 仍留在 work/。
-    """
+    """本次运行的产物目录（runs/<run_id>/artifacts/），写入前确保存在。"""
     d = _workflow().store.artifact_dir(run_id)
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
 def _run_artifact_file(run_id: str | None, name: str) -> Path:
-    """读产物：优先这次运行自己的 artifacts/，没有再查 manifest 登记路径（如内容寻址 ir），最后退回 work/。"""
+    """旧入口：本 run 优先，仍保留 ``WORK/name`` 兼容回退。"""
     if run_id:
         try:
             p = _workflow().store.artifact_dir(run_id) / name
@@ -269,6 +261,19 @@ def _run_artifact_file(run_id: str | None, name: str) -> Path:
             except Exception:  # noqa: BLE001
                 pass
     return WORK / name
+
+
+def _run_artifact_file_strict(run_id: str | None, name: str) -> Path | None:
+    """只返回本 run 的产物；拒绝旧入口的 ``WORK/name`` 回退。"""
+    if not run_id:
+        return None
+    p = _run_artifact_file(run_id, name)
+    try:
+        if p.resolve() == (WORK / name).resolve():
+            return None
+    except OSError:
+        pass
+    return p if p.is_file() else None
 
 
 # ---- 全局可变状态（拆分后各 app_* 模块通过 app_ctx._ap 读写这些符号）----
@@ -331,9 +336,13 @@ if __name__ == "__main__":
     sys.modules.setdefault("app", sys.modules[__name__])
 
 
-# ---- 领域子模块：静态导入并在本模块顶层按原名再导出（PyInstaller 友好）----
+# ---- 领域子模块：静态导入并按原名再导出 ----
 from app_lamps import (
     _selection_from_ir, _task_from_ir, _sha256_file_cached, _verify_ies_fingerprint, _IdentityError, _num_or_none, _lamp_catalog, _lamp_candidates, _lamp_mapping, _lamp_recommend, _drawing_groups, _sample_meta, _sample_room_type, _sample_ceiling_height, _q, _resolve_ceil,
+)
+from core_report import (
+    _ies_basename, _lamp_identity_from_plan,
+    _lamp_report_verify, _verify_lamp_plan_ies,
 )
 from app_scene import (
     _scene_routing_from_evo, _furniture_match, _setup_scene, _run_scene_job, _start_scene_job,
@@ -674,9 +683,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    # 日志要尽早挂上：窗口版（无控制台）一旦启动就崩，外面只能看到一句
-    # "Unhandled exception in script" 的英文弹框，什么线索都没有。
-    # 例外：`--tool` 子任务（如 pick_file / real_action）走 stdout 契约，不能写启动横幅也不弹框。
+    # 日志早挂；`--tool` 子任务不写横幅。
     _argv = sys.argv[1:]
     _is_tool = bool(_argv and _argv[0] == "--tool")
     if _is_tool:
@@ -692,11 +699,11 @@ if __name__ == "__main__":
             if _a == "--log" and _i + 1 < len(_argv):
                 _log = _argv[_i + 1]
         if not _log and getattr(sys, "frozen", False):
-            _log = str(BASE / "guangshu.log")        # BASE 已经过了可写校验，不会挑到写不进的目录
+            _log = str(BASE / "guangshu.log")
         if _log:
             try:
                 _tee_to(_log)
-                print(f"\n===== 启动 {time.strftime('%Y-%m-%d %H:%M:%S')}  argv={_argv}", flush=True)
+                print(f"\n===== 启动 {time.strftime('%Y-%m-%d %H:%M:%S')} argv={_argv}", flush=True)
             except Exception:
                 pass
     try:

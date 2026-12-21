@@ -98,9 +98,17 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
       2. `stf_luminaires.json` 的灯名 == 型号名：否则 DIALux 里的原型名对不上，
          换型会找不到源类型（那时要重跑「生成 DIALux 输入」）。
     """
-    plan_path = Path(plan_path) if plan_path else _ap._run_artifact_file(run_id, "lamp_plan.json")
-    if not plan_path.is_file():
+    explicit_plan = bool(plan_path)
+    plan_path = Path(plan_path) if plan_path else (
+        _ap._run_artifact_file_strict(run_id, "lamp_plan.json")
+        if run_id else _ap._run_artifact_file(run_id, "lamp_plan.json")
+    )
+    if plan_path is None:
         raise ValueError("还没有落灯方案（lamp_plan.json）：先勾型号、点「生成落灯方案」")
+    if not plan_path.is_file():
+        if explicit_plan:
+            raise ValueError(f"指定的落灯方案不存在：{plan_path}")
+        raise ValueError("本 run 缺少 lamp_plan.json；不会读取其他 run 或全局旧文件顶替")
     try:
         plan = json.loads(plan_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -109,7 +117,12 @@ def _replace_from_plan(run_id: str | None, evo: str | None = None,
     if not models:
         raise ValueError("落灯方案里没有型号：`groups[].model` 全空")
 
-    trace_path = Path(trace_path) if trace_path else _ap._run_artifact_file(run_id, "stf_luminaires.json")
+    trace_path = Path(trace_path) if trace_path else (
+        _ap._run_artifact_file_strict(run_id, "stf_luminaires.json")
+        if run_id else _ap._run_artifact_file(run_id, "stf_luminaires.json")
+    )
+    if trace_path is None:
+        trace_path = Path("")
     try:
         trace = json.loads(trace_path.read_text(encoding="utf-8")) if trace_path.is_file() else {}
     except (OSError, ValueError):

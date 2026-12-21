@@ -97,3 +97,25 @@ def test_no_run_id_keeps_legacy_work_path(app_module) -> None:
     (work / "room.stf").write_text("STFF=1.0\n", encoding="utf-8")
 
     assert app_module._run_artifact_file(None, "room.stf") == work / "room.stf"
+
+
+def test_strict_reader_never_falls_back_to_work(app_module) -> None:
+    """身份、交付、验收链使用严格入口：本 run 缺文件就返回 None。"""
+    work = app_module.WORK
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "lamp_candidates.json").write_text(
+        '{"items":[{"model":"OLD_MODEL"}]}', encoding="utf-8"
+    )
+
+    assert app_module._run_artifact_file_strict(
+        "run-x", "lamp_candidates.json"
+    ) is None
+    assert app_module._run_artifact_file_strict(
+        None, "lamp_candidates.json"
+    ) is None
+
+    own = app_module._run_artifact_dir("run-x") / "lamp_candidates.json"
+    own.write_text('{"items":[]}', encoding="utf-8")
+    assert app_module._run_artifact_file_strict(
+        "run-x", "lamp_candidates.json"
+    ) == own

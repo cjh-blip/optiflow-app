@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import html
 import json
+import os
 import re
 import sys
 from datetime import date
@@ -170,6 +171,102 @@ def extract_text(pdf: Path) -> str:
         return "\n".join((p.extract_text() or "") for p in r.pages)
     except ImportError:
         raise SystemExit("需要 PyMuPDF 或 pypdf 来读 PDF 文本层")
+
+
+def _platform_report_roots() -> list[Path]:
+    roots: list[Path] = []
+    raw_env = os.environ.get("GUANGSHU_OPTIFLOW", "").strip()
+    for candidate in (
+        Path(raw_env).expanduser() if raw_env else None,
+        HERE / "optiflow_repo",
+        HERE / "standalone" / "optiflow_repo",
+        HERE.parent / "standalone" / "optiflow_repo",
+        HERE.parent / "optiflow",
+        HERE.parent / "OptiFlow",
+    ):
+        if candidate is not None and candidate not in roots:
+            roots.append(candidate)
+    return roots
+
+
+def _platform_report_extract(pdf: Path) -> tuple[dict[str, Any] | None, str]:
+    for root in _platform_report_roots():
+        src_dir = root / "src"
+        if not (src_dir / "optiflow" / "adapters" / "dialux" / "report.py").is_file():
+            continue
+        raw = str(src_dir)
+        if raw not in sys.path:
+            sys.path.insert(0, raw)
+        try:
+            from optiflow.adapters.dialux.report import extract as platform_extract
+
+            return platform_extract(pdf), ""
+        except Exception as exc:  # noqa: BLE001
+            return None, f"platform_report_extract_failed:{str(exc)[-160:]}"
+    return None, "platform_report_parser_not_found"
+
+
+def _apply_platform_luminaires(src: Path, d: dict[str, Any]) -> None:
+    pkg, reason = _platform_report_extract(src)
+    rows = (pkg or {}).get("luminaires") if isinstance(pkg, dict) else None
+    if not isinstance(rows, list) or not rows:
+        d["luminaire_types"] = []
+        d["luminaire_count"] = None
+        d["luminaire_model"] = None
+        d["luminaire_models"] = []
+        d["luminaire_identity_status"] = "unverified"
+        d["luminaire_identity_reason"] = reason or "platform_report_luminaire_table_missing"
+        return
+
+    converted: list[dict[str, Any]] = []
+    model_missing = False
+    count_missing = False
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        manufacturer = str(row.get("manufacturer") or "").strip() or None
+        model = str(row.get("model") or "").strip() or None
+        if not model or (
+            manufacturer and model.casefold() == manufacturer.casefold()
+        ):
+            model = None
+            model_missing = True
+        try:
+            count = int(row.get("count"))
+        except (TypeError, ValueError):
+            count = None
+            count_missing = True
+        converted.append({
+            "count": count,
+            "model": model,
+            "manufacturer": manufacturer,
+            "sku": row.get("sku"),
+            "flux_lm": row.get("flux_lm"),
+            "watt": row.get("power_w"),
+            "power_w": row.get("power_w"),
+            "efficacy": row.get("efficacy_lm_w"),
+            "efficacy_lm_w": row.get("efficacy_lm_w"),
+        })
+
+    models = list(dict.fromkeys(
+        str(row["model"]) for row in converted if row.get("model")
+    ))
+    d["luminaire_types"] = converted
+    d["luminaire_count"] = (
+        None if count_missing else sum(int(row["count"] or 0) for row in converted)
+    )
+    d["luminaire_models"] = models
+    d["luminaire_model"] = " / ".join(models) if models else None
+    missing = list((pkg or {}).get("_missing") or [])
+    d["luminaire_identity_missing"] = missing
+    if model_missing or count_missing or "luminaires.table" in missing:
+        d["luminaire_identity_status"] = "partial"
+        d["luminaire_identity_reason"] = (
+            "platform_report_model_or_count_missing"
+        )
+    else:
+        d["luminaire_identity_status"] = "verified_from_pdf_spans"
+        d["luminaire_identity_reason"] = ""
 
 
 def num(pat, text, cast=float):
@@ -941,6 +1038,7 @@ def main() -> int:
 
     text = extract_text(src)
     d = parse_numbers(text)
+    _apply_platform_luminaires(src, d)
     try:
         import fitz
         with fitz.open(str(src)) as doc:

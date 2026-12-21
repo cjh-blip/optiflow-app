@@ -400,7 +400,7 @@ def _lamp_candidates(body: dict) -> dict:
         "lib": catalog["lib"],
         "items": [{"sku": r["sku"], "model": r["model"], "manufacturer": r["manufacturer"],
                    "kind": r["kind"], "power_w": r["power_w"], "flux_lm": r["flux_lm"],
-                   "flux_source": r["flux_source"], "cct_k": r["cct_k"],
+                   "flux_source": r["flux_source"], "cct_k": r["cct_k"], "cri": r.get("cri"),
                    "ies_path": r["ies_path"], "ies_sha256": r["ies_sha256"],
                    "ies_file": r["ies_file"], "source_url": r["source_url"],
                    "fetched_at": r["fetched_at"], "source_note": r["source_note"]}
@@ -412,6 +412,7 @@ def _lamp_candidates(body: dict) -> dict:
             "next": ("若单选：把 ies_path 填进「型号 .ies」后走既有导入型号流程；"
                      "若多选：需要的盏数映射来自图纸灯位，下一步再接批量落灯。"),
             "note": payload["note"]}
+
 
 def _lamp_mapping(body: dict) -> dict:
     """图纸灯位 ↔ 用户选中的型号：能确定就给方案，有歧义就 ask，**绝不猜**。

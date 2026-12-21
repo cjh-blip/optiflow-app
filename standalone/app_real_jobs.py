@@ -353,29 +353,47 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
         except (KeyError, ValueError):
             manifest = None
         estimate, actual = _ap._report_split(values, manifest)
+        plan_path = _ap._run_artifact_file_strict(run_id, "lamp_plan.json")
+        plan = _ap._read_json_opt(plan_path) if plan_path is not None else None
+        report_identity = _ap._lamp_report_verify(plan, values)
+        ies_identity = _ap._verify_lamp_plan_ies(plan, plan_path=plan_path)
+        identity_failures: list[str] = []
+        if not report_identity.get("ok"):
+            identity_failures.append(
+                f"报告灯具身份未通过：{report_identity.get('summary') or report_identity.get('code')}"
+            )
+        if not ies_identity.get("ok"):
+            identity_failures.append(
+                f"外部 IES 指纹未通过：{ies_identity.get('summary') or ies_identity.get('code')}"
+            )
         # 数量校验：有选灯快照就必须对上；没有就明写「未核对」，不许静默通过。
         ok_count, count_note = _ap._real_results_check(manifest, values.get("luminaire_count"))
-        if not ok_count:
+        if not ok_count or identity_failures:
+            note_parts = ([count_note] if not ok_count else [])
+            note_parts.extend(identity_failures)
+            fail_note = "；".join(note_parts)
             try:
                 _ap._note_action(
                     run_id,
-                    details={"real": {"action": "readout", "ok": False, "note": count_note}},
-                    receipt={"action": "real_results", "ok": False, "detail": count_note})
-                _ap._workflow().fail(run_id, count_note)
+                    details={"real": {"action": "readout", "ok": False, "note": fail_note}},
+                    receipt={"action": "real_results", "ok": False, "detail": fail_note})
+                _ap._workflow().fail(run_id, fail_note)
             except Exception as exc:  # noqa: BLE001 - 落账失败也要把异常抛出去
                 print(f"[readout] count-check persist failed: {exc}", flush=True)
-            raise RuntimeError(count_note)
+            raise RuntimeError(fail_note)
         receipt = {"ok": True, "pdf": pdf, "values": values,
                    "estimate": estimate, "actual": actual,
                    "criteria": _ap._criteria_payload()["criteria"],
-                   "count_check": count_note}
+                   "count_check": count_note,
+                   "lamp_identity_check": report_identity,
+                   "ies_identity_check": ies_identity}
         artifacts = [{"key": "dialux_report_pdf", "path": pdf,
                       "source": "dialux_report", "step": "readout"},
                      {"key": "report_json", "path": str(_ap._run_artifact_dir(run_id) / "report.json"),
                       "source": "report", "step": "readout"}]
-        evo_art = _ap._run_artifact_file(run_id, "room.evo")
+        evo_art = _ap._run_artifact_file_strict(run_id, "room.evo")
         evo_summary = None
-        if evo_art.is_file():
+        if evo_art is not None and evo_art.is_file():
             artifacts.append({"key": "dialux_project", "path": str(evo_art),
                               "source": "dialux_project", "step": "readout"})
             try:
@@ -383,11 +401,12 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
                 sel_count = sel.get("total_count")
                 if sel_count is None and sel.get("items"):
                     sel_count = sum(int(i.get("count") or 0) for i in sel["items"])
-                stf_art = _ap._run_artifact_file(run_id, "room.stf")
+                stf_art = _ap._run_artifact_file_strict(run_id, "room.stf")
                 evo_raw = _ap.core.inspect_evo_fast(
                     evo_art,
                     expected_count=int(sel_count) if sel_count is not None else None,
-                    expected_stf_path=stf_art if stf_art.is_file() else None,
+                    expected_stf_path=stf_art if (stf_art and stf_art.is_file()) else None,
+                    expected_lamp_plan=plan if plan and plan.get("groups") else None,
                 )
                 evo_summary = {
                     "ok": evo_raw.get("ok"),
@@ -399,6 +418,22 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
                 }
             except Exception as exc:  # noqa: BLE001 - 容器快检失败不打断已有读数结果
                 evo_summary = {"ok": False, "error": str(exc)[-200:]}
+        verify = (evo_summary or {}).get("verify") if isinstance(evo_summary, dict) else None
+        if isinstance(verify, dict) and not verify.get("ok"):
+            verify_note = (
+                f".evo 逐原型核对未通过：{verify.get('summary') or verify.get('code')}"
+            )
+            try:
+                _ap._note_action(
+                    run_id,
+                    details={"real": {"action": "readout", "ok": False,
+                                      "note": verify_note}},
+                    receipt={"action": "real_results", "ok": False,
+                             "detail": verify_note})
+                _ap._workflow().fail(run_id, verify_note)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[readout] evo-check persist failed: {exc}", flush=True)
+            raise RuntimeError(verify_note)
         try:
             _ap._note_action(
                 run_id, stage="real_results", artifacts=artifacts,
@@ -412,6 +447,8 @@ def _run_readout_job(run_id: str, pdf: str) -> None:
                                           "values": values,
                                           "actual_count": values.get("luminaire_count"),
                                           "count_check": count_note,
+                                           "lamp_identity_check": report_identity,
+                                           "ies_identity_check": ies_identity,
                                           **({"evo_check": evo_summary} if evo_summary else {})},
                          "report": {"fields": len(values)}},
                 receipt={"action": "readout", "ok": True,

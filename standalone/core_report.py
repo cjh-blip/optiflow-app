@@ -2,12 +2,321 @@
 """抽数与报告、`.evo` 容器快检、家具规划与评估计划（从 core.py 拆出）。"""
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
 from core_ctx import _core
 
 _METRIC_KEYS = ("E_avg", "U0", "UGR", "Ra", "CCT", "LPD")
+
+
+def _ies_basename(path_value: object) -> str:
+    raw = str(path_value or "").strip()
+    return Path(raw.replace("\\", "/")).name if raw else ""
+
+
+def _lamp_identity_from_plan(
+    plan: dict | None,
+    candidates: dict | None = None,
+    *,
+    run_id: str | None = None,
+) -> dict:
+    """以同 run ``lamp_plan.json`` 为身份权威，候选清单只补元数据。"""
+    groups = [g for g in ((plan or {}).get("groups") or []) if isinstance(g, dict)]
+    cand_items = [
+        c for c in ((candidates or {}).get("items") or []) if isinstance(c, dict)
+    ]
+    if not groups:
+        return {
+            "kind": "lamp_identity",
+            "run_id": run_id,
+            "ok": False,
+            "identity_complete": False,
+            "metadata_complete": False,
+            "authoritative_source": "lamp_plan.json",
+            "items": [],
+            "totals": {"count": 0, "model_count": 0, "group_count": 0},
+            "missing": ["本 run 缺少 lamp_plan.json 或 groups 为空，灯具身份未验证"],
+            "warnings": [],
+        }
+
+    items: list[dict] = []
+    required_missing: list[str] = []
+    candidate_missing = candidates is None
+    metadata_missing: list[str] = []
+    for idx, group in enumerate(groups):
+        model = str(group.get("model") or "").strip()
+        sku = str(group.get("sku") or "").strip()
+        ies_path = str(group.get("ies_path") or "").strip()
+        ies_file = _ies_basename(ies_path) or str(
+            group.get("ies_file") or group.get("file_name") or ""
+        ).strip()
+        ies_sha256 = str(group.get("ies_sha256") or "").strip()
+        try:
+            count = int(group.get("count"))
+        except (TypeError, ValueError):
+            count = None
+
+        missing_fields = [
+            name for name, value in (
+                ("sku", sku),
+                ("model", model),
+                ("count", count if count and count > 0 else None),
+                ("ies_path", ies_path),
+                ("ies_file", ies_file),
+                ("ies_sha256", ies_sha256),
+            ) if not value
+        ]
+        group_id = str(group.get("id") or f"group-{idx + 1}")
+        required_missing.extend(f"{group_id}.{name}" for name in missing_fields)
+
+        matches = [
+            c for c in cand_items
+            if sku and model and ies_sha256
+            and str(c.get("sku") or "").strip() == sku
+            and str(c.get("model") or "").strip() == model
+            and str(c.get("ies_sha256") or "").strip() == ies_sha256
+        ]
+        if candidate_missing:
+            metadata_status = "missing_candidate_file"
+            meta: dict = {}
+        elif len(matches) == 1:
+            metadata_status = "matched"
+            meta = matches[0]
+        elif not matches:
+            metadata_status = "missing_candidate_match"
+            meta = {}
+        else:
+            metadata_status = "ambiguous_candidate_match"
+            meta = {}
+        if metadata_status != "matched":
+            metadata_missing.append(f"{group_id}:{metadata_status}")
+
+        items.append({
+            "id": group_id,
+            "space": group.get("space"),
+            "symbol": group.get("symbol"),
+            "kind": group.get("kind"),
+            "count": count,
+            "sku": sku or None,
+            "model": model or None,
+            "ies_path": ies_path or None,
+            "ies_file": ies_file or None,
+            "ies_sha256": ies_sha256 or None,
+            "manufacturer": meta.get("manufacturer"),
+            "power_w": meta.get("power_w"),
+            "flux_lm": meta.get("flux_lm"),
+            "cct_k": meta.get("cct_k"),
+            "cri": meta.get("cri"),
+            "source_url": meta.get("source_url"),
+            "metadata_status": metadata_status,
+            "metadata_missing": [
+                name for name in ("manufacturer", "power_w", "flux_lm", "cct_k", "cri")
+                if meta.get(name) is None
+            ],
+        })
+
+    total_count = sum(int(i.get("count") or 0) for i in items)
+    model_count = len({i["model"] for i in items if i.get("model")})
+    missing = (
+        ["lamp_plan 身份字段缺失：" + "、".join(required_missing)]
+        if required_missing else []
+    )
+    warnings: list[str] = []
+    if candidate_missing:
+        warnings.append(
+            "本 run 缺少 lamp_candidates.json；厂商/功率/光通量/CCT/CRI 元数据未验证"
+        )
+    elif metadata_missing:
+        warnings.append(
+            "候选元数据未完成精确匹配：" + "、".join(metadata_missing)
+        )
+    return {
+        "kind": "lamp_identity",
+        "run_id": run_id,
+        "ok": not required_missing,
+        "identity_complete": not required_missing,
+        "metadata_complete": bool(cand_items) and not metadata_missing,
+        "authoritative_source": "lamp_plan.json",
+        "items": items,
+        "totals": {
+            "count": total_count,
+            "model_count": model_count,
+            "group_count": len(items),
+        },
+        "missing": missing,
+        "warnings": warnings,
+    }
+
+
+def _lamp_report_verify(plan: dict | None, report_values: dict | None) -> dict:
+    """核对同 run 报告中的型号/数量与 ``lamp_plan`` 是否一致。"""
+    evidence = {
+        "ies_bytes_verified": False,
+        "sku_checked": False,
+        "note": "报告只核对型号与数量；IES 字节由外部文件 SHA 核对，SKU 关系未验证",
+    }
+    if not isinstance(plan, dict) or not plan.get("groups"):
+        return {
+            "ok": False,
+            "status": "unverified",
+            "code": "missing_lamp_plan",
+            "summary": "本 run 缺少 lamp_plan.json，报告灯具身份未验证",
+            "mismatches": [],
+            "evidence": evidence,
+        }
+    expected: dict[str, int] = {}
+    for group in plan.get("groups") or []:
+        if not isinstance(group, dict):
+            continue
+        model = str(group.get("model") or "").strip()
+        try:
+            count = int(group.get("count"))
+        except (TypeError, ValueError):
+            count = 0
+        if not model or count <= 0:
+            return {
+                "ok": False,
+                "status": "invalid",
+                "code": "plan_identity_invalid",
+                "summary": "lamp_plan 存在空型号或非正数量，报告身份无法核对",
+                "mismatches": [{"code": "plan_identity_invalid", "model": model or None}],
+                "evidence": evidence,
+            }
+        expected[model] = expected.get(model, 0) + count
+
+    rv = report_values if isinstance(report_values, dict) else {}
+    if isinstance(rv.get("values"), dict):
+        rv = rv["values"]
+    rows = rv.get("luminaire_types")
+    if not isinstance(rows, list) or not rows:
+        rows = rv.get("luminaires")
+    if not isinstance(rows, list) or not rows:
+        return {
+            "ok": False,
+            "status": "unverified",
+            "code": "report_lamp_table_missing",
+            "summary": "报告中未读到灯具型号表，报告灯具身份未验证",
+            "expected": expected,
+            "actual": {},
+            "mismatches": [{"code": "report_lamp_table_missing"}],
+            "evidence": evidence,
+        }
+
+    actual: dict[str, int] = {}
+    mismatches: list[dict] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        model = str(row.get("model") or "").strip()
+        if not model:
+            mismatches.append({"code": "report_model_missing_field"})
+            continue
+        try:
+            count = int(row.get("count"))
+        except (TypeError, ValueError):
+            count = 0
+        actual[model] = actual.get(model, 0) + count
+
+    for model in sorted(set(expected) - set(actual)):
+        mismatches.append({
+            "code": "report_model_missing",
+            "model": model,
+            "expected_count": expected[model],
+        })
+    for model in sorted(set(actual) - set(expected)):
+        mismatches.append({
+            "code": "report_model_extra",
+            "model": model,
+            "actual_count": actual[model],
+        })
+    for model in sorted(set(expected) & set(actual)):
+        if expected[model] != actual[model]:
+            mismatches.append({
+                "code": "report_count_mismatch",
+                "model": model,
+                "expected_count": expected[model],
+                "actual_count": actual[model],
+            })
+
+    if not mismatches:
+        return {
+            "ok": True,
+            "status": "verified",
+            "code": "ok",
+            "summary": f"报告型号/数量与 lamp_plan 一致（{len(expected)} 型号 / {sum(expected.values())} 盏）",
+            "expected": expected,
+            "actual": actual,
+            "mismatches": [],
+            "evidence": evidence,
+        }
+    return {
+        "ok": False,
+        "status": "mismatch",
+        "code": str(mismatches[0].get("code") or "report_identity_mismatch"),
+        "summary": f"报告与 lamp_plan 有 {len(mismatches)} 项身份不一致",
+        "expected": expected,
+        "actual": actual,
+        "mismatches": mismatches,
+        "evidence": evidence,
+    }
+
+
+def _verify_lamp_plan_ies(
+    plan: dict | None,
+    *,
+    plan_path: Path | str | None = None,
+) -> dict:
+    """核对同 run lamp_plan 指向的外部 IES 文件 SHA。"""
+    groups = [g for g in ((plan or {}).get("groups") or []) if isinstance(g, dict)]
+    if not groups:
+        return {
+            "ok": False,
+            "status": "unverified",
+            "code": "missing_lamp_plan",
+            "summary": "本 run 缺少 lamp_plan.json，外部 IES 指纹未验证",
+            "items": [],
+            "ies_bytes_verified": False,
+        }
+    items: list[dict] = []
+    for idx, group in enumerate(groups):
+        raw_path = str(group.get("ies_path") or "").strip()
+        expected = str(group.get("ies_sha256") or "").strip()
+        actual = None
+        reason = ""
+        path = Path(raw_path).expanduser() if raw_path else None
+        if path is not None and not path.is_absolute() and plan_path is not None:
+            path = Path(plan_path).expanduser().resolve().parent / path
+        if path is None or not path.is_file():
+            reason = "ies_not_found"
+        elif not expected:
+            reason = "ies_sha_missing"
+        else:
+            actual = hashlib.sha256(path.read_bytes()).hexdigest()
+            if actual.casefold() != expected.casefold():
+                reason = "ies_sha_mismatch"
+        items.append({
+            "id": str(group.get("id") or f"group-{idx + 1}"),
+            "model": group.get("model"),
+            "ies_path": raw_path or None,
+            "expected_sha256": expected or None,
+            "actual_sha256": actual,
+            "ok": not reason,
+            "reason": reason or "ok",
+        })
+    bad = [i for i in items if not i["ok"]]
+    return {
+        "ok": not bad,
+        "status": "verified" if not bad else "mismatch",
+        "code": "ok" if not bad else str(bad[0]["reason"]),
+        "summary": (
+            f"外部 IES 指纹一致（{len(items)} 个）"
+            if not bad else f"外部 IES 指纹有 {len(bad)} 项未通过"
+        ),
+        "items": items,
+        "ies_bytes_verified": not bad,
+    }
 
 
 def _ugr_max(ugr) -> float | None:
@@ -157,6 +466,7 @@ def inspect_evo_fast(
     expected_count: int | None = None,
     expected_stf_path: str | Path | None = None,
     require_real_products: bool = False,
+    expected_lamp_plan: dict | None = None,
 ) -> dict:
     """D2-A `.evo` 容器 STEP 毫秒级快检，返回结构化容器摘要与比对校验。"""
     import hashlib
@@ -179,6 +489,7 @@ def inspect_evo_fast(
         expected_count=expected_count,
         expected_stf_sha256=stf_sha256,
         require_real_products=require_real_products,
+        expected_lamp_plan=expected_lamp_plan,
     )
     return {
         **info,

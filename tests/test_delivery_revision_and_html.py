@@ -31,10 +31,12 @@ def _make_evo(path: Path) -> Path:
         "#3 = AdministrationData ('00-01', -1, .StandardFile., .RealProduct.);",
         "#4 = ProductDataPropertySet (1, 'p1', #1, #5);",
         "#5 = ProductData ('OPPLE', '', #6, $);",
-        "#6 = LanguageDependentTextContainer (((0, ((.ArticleNo., '140043972'), (.ArticleName., 'LEDPanelRc'), (.FileName., 'opple.ies')))));",
+        "#6 = LanguageDependentTextContainer (((0, ((.ArticleNo., '140043972'), (.ArticleName., 'LEDPanelRc-33W'), (.FileName., 'opple_ledpanelrc-g-re298-33w-4000-wh-ct%2Eies')))));",
     ]
     for i in range(1, 29):
         lines.append(f"#{10 + i} = LuminaireElement ({i}, 'e-{i}', (0,0,0), #1, #2, #3);")
+    pairs = ", ".join(f"(#{10 + i}, #99)" for i in range(1, 29))
+    lines.append(f"#100 = RelDefinesByPrototype (1, 'rel-1', ({pairs}), #1);")
     lines.extend(["#200 = Space (1, '208', (#1));", "ENDSEC;", "END-ISO-10303-21;"])
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("Project/ProjectData/ProjectData.dat", "\n".join(lines).encode("utf-8"))
@@ -75,11 +77,31 @@ def test_delivery_manifest_sha256_standalone_html_and_revision_v1_v2(
         json.dumps({
             "items": [{
                 "model": "LEDPanelRc-33W",
+                "sku": "ledpanelrc-33w",
                 "manufacturer": "OPPLE",
                 "power_w": 33.0,
                 "flux_lm": 3500,
                 "ies_sha256": "11951f3f66a2c68f12a559a447739e227b9b36e3e0630aea07c4a69af86f29a0",
+                "cct_k": 4000,
+                "cri": 90,
                 "source_url": "内置库",
+            }]
+        }, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    _real_sha = (
+        "11951f3f66a2c68f12a559a447739e227b9b36e3e0630aea07c4a69af86f29a0"
+    )
+    (art_dir / "lamp_plan.json").write_text(
+        json.dumps({
+            "groups": [{
+                "id": "g1",
+                "model": "LEDPanelRc-33W",
+                "sku": "ledpanelrc-33w",
+                "count": 28,
+                "ies_path": str(STANDALONE / "optiflow_repo" / "assets" / "ies"
+                                / "opple_ledpanelrc-g-re298-33w-4000-wh-ct.ies"),
+                "ies_sha256": _real_sha,
             }]
         }, ensure_ascii=False),
         encoding="utf-8",
@@ -100,6 +122,10 @@ def test_delivery_manifest_sha256_standalone_html_and_revision_v1_v2(
             ],
             "room_workplane": {"name": "WP1", "avg_lx": 720.0, "u0": 0.31},
             "desktop_summary": {"count": 1, "all_compliant": True, "worst_name": "办公桌 A"},
+            "luminaire_count": 28,
+            "luminaire_types": [
+                {"model": "LEDPanelRc-33W", "count": 28}
+            ],
         }, ensure_ascii=False),
         encoding="utf-8",
     )
