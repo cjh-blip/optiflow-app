@@ -4,9 +4,9 @@
 #       加 -SkipZip 可跳过绿色版 zip（只想快速验壳时用）
 #
 # 它依次做三件事，任何一步失败就停：
-#   1. build_exe.ps1       → 编 Rust 壳 + PyInstaller 后端 + 拼装 dist\光枢图纸导入\
+#   1. build_exe.ps1       → 编 Rust 壳 + PyInstaller 后端 + 拼装 dist\光枢\
 #   2. build_installer.ps1 → Inno Setup 打安装包 dist\安装\
-#   3. 绿色版 zip           → dist\光枢图纸导入_v<版本>_win64.zip
+#   3. 绿色版 zip           → dist\光枢_v<版本>_win64.zip
 # 最后汇总所有产物的字节数，并核一遍交付目录是否干净。
 
 param(
@@ -17,7 +17,7 @@ $ErrorActionPreference = "Stop"
 
 $APP = "D:\homework\optiflow-app"
 $DIST = "$APP\dist"
-$GREEN = "$DIST\光枢图纸导入"
+$GREEN = "$DIST\光枢"
 $SETUPDIR = "$DIST\安装"
 $VER_FILE = "$APP\standalone\version.py"   # 单一版本来源（同 build_exe.ps1 / make_exe_delivery.ps1）
 $m = Select-String -Path $VER_FILE -Pattern 'VERSION\s*=\s*"([^"]+)"' -ErrorAction Stop
@@ -41,7 +41,7 @@ $zipBytes = 0
 if (-not $SkipZip) {
     Write-Host "══ 3/3 打绿色版 zip ══" -ForegroundColor Cyan
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $zip = "$DIST\光枢图纸导入_v${VERSION}_win64.zip"
+    $zip = "$DIST\光枢_v${VERSION}_win64.zip"
     Remove-Item $zip -Force -ErrorAction SilentlyContinue
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [System.IO.Compression.ZipFile]::CreateFromDirectory(
@@ -54,7 +54,7 @@ if (-not $SkipZip) {
 
 # ── 汇总 ──────────────────────────────────────────────────────────────
 $swAll.Stop()
-$shell = Get-Item "$GREEN\光枢图纸导入.exe"
+$shell = Get-Item "$GREEN\光枢.exe"
 $setup = Get-ChildItem $SETUPDIR -Filter "*.exe" -ErrorAction SilentlyContinue |
          Sort-Object LastWriteTime -Descending | Select-Object -First 1
 $all = Get-ChildItem $GREEN -Recurse -File
@@ -76,7 +76,7 @@ if ($setup) {
 }
 
 # 交付目录清单（硬约束：跑完仍可原样打包）
-$expect = @("光枢图纸导入.exe", "backend") | Sort-Object
+$expect = @("光枢.exe", "backend") | Sort-Object
 $actual = @(Get-ChildItem $GREEN | Select-Object -ExpandProperty Name) | Sort-Object
 $extra = Compare-Object $expect $actual
 if ($extra) {

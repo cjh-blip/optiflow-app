@@ -1,19 +1,19 @@
 ﻿# 打安装包：光枢 · 图纸导入（Inno Setup）
-# 前置：先跑 build_exe.ps1 产出 dist\光枢图纸导入\（壳 + backend\）
+# 前置：先跑 build_exe.ps1 产出 dist\光枢\（壳 + backend\）
 # 用法：powershell -NoProfile -ExecutionPolicy Bypass -File D:\homework\optiflow-app\build_installer.ps1
-# 产物：dist\安装\光枢图纸导入_v<版本>_win64_setup.exe
+# 产物：dist\安装\光枢_v<版本>_win64_setup.exe
 #
-# 绿色版并行保留：dist\光枢图纸导入\ 不动，安装包只是另一种交付形态。
+# 绿色版并行保留：dist\光枢\ 不动，安装包只是另一种交付形态。
 
 $ErrorActionPreference = "Stop"
 
 $APP = "D:\homework\optiflow-app"
 $ISS = "$APP\installer\guangshu.iss"
-$SRC = "$APP\dist\光枢图纸导入"
+$SRC = "$APP\dist\光枢"
 $OUT = "$APP\dist\安装"
 
-if (-not (Test-Path "$SRC\光枢图纸导入.exe")) {
-    throw "找不到 $SRC\光枢图纸导入.exe —— 先跑 build_exe.ps1"
+if (-not (Test-Path "$SRC\光枢.exe")) {
+    throw "找不到 $SRC\光枢.exe —— 先跑 build_exe.ps1"
 }
 if (-not (Test-Path $ISS)) { throw "找不到 $ISS" }
 

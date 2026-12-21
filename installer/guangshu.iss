@@ -1,4 +1,4 @@
-; 光枢 · 图纸导入 —— Inno Setup 安装脚本
+﻿; 光枢 · 图纸导入 —— Inno Setup 安装脚本
 ;
 ; 用法（在 optiflow-app 根目录）：
 ;   "<ISCC.exe>" /Qp installer\guangshu.iss
@@ -12,13 +12,13 @@
 ; - 绿色版并行保留：dist\光枢图纸导入\ 那个目录不动，安装包只是另一种交付形态。
 ; - 程序目录只装 exe + backend\；日志与 WebView2 缓存由壳写到 %LOCALAPPDATA%\Guangshu。
 
-#define MyAppName "光枢图纸导入"
+#define MyAppName "光枢"
 #ifndef MyAppVersion
 #define MyAppVersion "0.6.0"
 #endif
 #define MyAppPublisher "cjh"
-#define MyAppExeName "光枢图纸导入.exe"
-#define SourceDir "..\dist\光枢图纸导入"
+#define MyAppExeName "光枢.exe"
+#define SourceDir "..\dist\光枢"
 
 [Setup]
 ; AppId 固定不变：升级时才能识别为同一个软件，而不是装两份
@@ -31,7 +31,7 @@ DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=..\dist\安装
-OutputBaseFilename=光枢图纸导入_v{#MyAppVersion}_win64_setup
+OutputBaseFilename=光枢_v{#MyAppVersion}_win64_setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
