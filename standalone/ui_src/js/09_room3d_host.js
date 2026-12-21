@@ -1,4 +1,4 @@
-// ── v1.14.0 离线 Three.js Room3D 房间与照明设计器宿主胶水 ─────────────────────
+// ── v1.14.0 离线 Room3D 三维房间与照明设计器宿主胶水 ─────────────────────────
 (function initRoom3dHost() {
   let mounted = false;
   let loadedRunId = '';

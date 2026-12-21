@@ -4,3 +4,9 @@
 # 全部来自那里，源码一条没有——把产物排掉，门禁才只对源码说话。
 exclude = ["standalone/work", "dist", "dist_verify", ".pyi-build", ".pyi-build_verify"]
 line-length = 120
+
+[tool.pytest.ini_options]
+# 壳仓测试位于 tests/；standalone/optiflow_repo/tests/ 是平台仓 vendored 快照的测试，
+# 在 OptiFlow 本仓单独执行（已全绿），不应混入壳仓根目录的 pytest 收集范围。
+testpaths = ["tests"]
+norecursedirs = ["standalone/optiflow_repo", "standalone/work", "standalone/runs", "dist", "dist_verify", ".pyi-build", ".exe-env", "build"]

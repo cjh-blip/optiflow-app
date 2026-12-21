@@ -45,8 +45,51 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.request
 
 PING_BUDGET_S = 90.0
+
+
+def _http_req(url: str, *, method: str = "GET", headers: dict | None = None,
+              body: dict | None = None, timeout: int = 10) -> tuple[int, dict, bytes]:
+    """绕过系统代理直连回环地址（本机 127.0.0.1:7890 会劫持回环）。"""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    hdrs = dict(headers or {})
+    if body is not None:
+        hdrs.setdefault("content-type", "application/json")
+    req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, {k.lower(): v for k, v in exc.headers.items()}, exc.read()
+
+
+def _minimal_room3d_ir() -> dict:
+    return {
+        "schema_version": "0.1",
+        "project": {"name": "smoke_room3d", "source": {"editor": "guangshu-room3d-proto"}, "units": "m"},
+        "storeys": [{
+            "level": 0, "elevation": 0, "name": "1F",
+            "spaces": [{
+                "id": "R1", "name": "冒烟会议室",
+                "polygon": [[0.0, 0.0], [6.0, 0.0], [6.0, 5.0], [0.0, 5.0]],
+                "area_m2": 30.0, "ceil_h": 3.0, "elevation": 0, "workplane_m": 0.75,
+                "ceil_reflect": 0.7, "wall_reflect": 0.5, "floor_reflect": 0.2,
+                "surface_reflectances": {"ceiling": 0.7, "wall": 0.5, "floor": 0.2},
+                "openings": [], "furniture": [],
+                "luminaires": [{
+                    "id": "L1", "symbol": "PANEL600", "x": 3.0, "y": 2.5, "z": 3.0,
+                    "catalog_match": False, "kind": "area", "dims": {"w_mm": 600.0, "h_mm": 600.0},
+                    "mount": "recessed", "rotation": [0, 0, 0],
+                    "params": {"flux_lm": 3000.0, "power_w": 30.0, "tilt_deg": 0.0, "c0_deg": 0.0, "dimming": 1.0},
+                }],
+            }],
+        }],
+        "_meta": {"rooms": 1, "luminaires": 1, "rooms_closed": 1, "workplane_m": 0.75},
+    }
 
 
 def curl_code(url: str, timeout: int = 2) -> str:
@@ -170,9 +213,29 @@ def main() -> int:
     # 一条跑不了就跳过的检查，比没有这条检查更危险——所以源仓不可达时直接判 FAIL，
     # 而不是把「哈希比对没做」当成「哈希比对通过」。（2026-12-08：PDF 判空、.ies 被改写、
     # grep 空输出被读成 0、problems 算了不入判决，四件事同一个形状。）
+    # Room3D 静态离线资源检查（v1.14.0）
+    room3d_dir = None
+    for p in root.rglob("room3d"):
+        if (p / "index.html").is_file():
+            room3d_dir = p
+            break
+    room3d_req = (
+        "index.html",
+        "js/app.js",
+        "vendor/three.module.js",
+        "vendor/three.core.js",
+        "data/furniture_presets.json",
+    )
+    room3d_missing = (
+        list(room3d_req) if room3d_dir is None
+        else [rel for rel in room3d_req if not (room3d_dir / rel).is_file()]
+    )
+    print("room3d dir    :", room3d_dir)
+    print("room3d missing:", room3d_missing if room3d_missing else "none")
+
     static_ok = (in_pkg and n_ies == n_expect and not venv
                  and len(items) == n_expect and not problems and n_neg == 0
-                 and not mism and src_ies.is_dir())
+                 and not mism and src_ies.is_dir() and not room3d_missing)
     print("static verdict:", "PASS" if static_ok else "FAIL")
 
     if args.smoke_port is None:
@@ -190,9 +253,15 @@ def main() -> int:
         print(f"SMOKE: 找不到 {exe} —— 没有可起的后端")
         return 3
 
+    smoke_home = pathlib.Path(tempfile.mkdtemp(prefix=f"guangshu_smoke_home_{port}_"))
+    smoke_env = os.environ.copy()
+    smoke_env.setdefault("GUANGSHU_HOME", str(smoke_home))
     logf = pathlib.Path(tempfile.gettempdir()) / f"guangshu_smoke_{port}.log"
-    print("SMOKE: 起", exe.name, "--serve --no-open --port", port, "| log:", logf)
-    proc = subprocess.Popen([str(exe), "--serve", "--no-open", "--port", str(port), "--log", str(logf)])
+    print("SMOKE: 起", exe.name, "--serve --no-open --port", port, "| log:", logf, "| home:", smoke_env["GUANGSHU_HOME"])
+    proc = subprocess.Popen(
+        [str(exe), "--serve", "--no-open", "--port", str(port), "--log", str(logf)],
+        env=smoke_env,
+    )
     try:
         deadline = time.time() + PING_BUDGET_S
         code = "000"
@@ -219,6 +288,40 @@ def main() -> int:
                 print("SMOKE FAIL: 只读端点没有 200 —— ping 通了但服务没真起来")
                 print(tail(logf))
                 return 3
+
+        # Room3D 打包态静态 + MIME + 路径穿越拦截 + 保存/回读闭环
+        c_idx, _, b_idx = _http_req(f"{url}/room3d/index.html", timeout=5)
+        c_js, h_js, b_js = _http_req(f"{url}/room3d/js/app.js", timeout=5)
+        ct_js = h_js.get("content-type", "").lower()
+        c_trav, _, _ = _http_req(f"{url}/room3d/../../standalone/app.py", timeout=5)
+        print(f"SMOKE room3d index: {c_idx} ({len(b_idx)} B) | js: {c_js} ({ct_js}) | traversal: {c_trav}")
+        if c_idx != 200 or c_js != 200 or "javascript" not in ct_js or len(b_js) < 100:
+            print("SMOKE FAIL: Room3D 静态资源或 MIME 异常")
+            print(tail(logf))
+            return 3
+        if c_trav == 200:
+            print("SMOKE FAIL: Room3D 路径穿越未被拦截")
+            return 3
+
+        c_sv, _, b_sv = _http_req(
+            f"{url}/api/room3d/save", method="POST",
+            body={"ir": _minimal_room3d_ir(), "name": "冒烟会议室"}, timeout=20,
+        )
+        if c_sv != 200:
+            print(f"SMOKE FAIL: /api/room3d/save -> {c_sv}: {b_sv[:300]!r}")
+            print(tail(logf))
+            return 3
+        sv_obj = json.loads(b_sv.decode("utf-8"))
+        rid = sv_obj.get("run_id") or ""
+        c_sc, _, b_sc = _http_req(f"{url}/api/room3d/scene?run_id={rid}", timeout=10)
+        sc_obj = json.loads(b_sc.decode("utf-8")) if c_sc == 200 else {}
+        sc_ok = (c_sc == 200 and sc_obj.get("ok") is True and len(((sc_obj.get("ir") or {}).get("storeys") or [{}])[0].get("spaces", [{}])[0].get("luminaires", [])) == 1)
+        print(f"SMOKE room3d save/scene: save={c_sv} run_id={rid} scene={c_sc} ok={sc_ok}")
+        if not sc_ok:
+            print("SMOKE FAIL: Room3D save/scene 回读不一致")
+            print(tail(logf))
+            return 3
+
         print("SMOKE verdict : PASS")
         return 0 if static_ok else 1
     finally:
