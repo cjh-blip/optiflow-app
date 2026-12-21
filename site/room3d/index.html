@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>光枢 Room3D · 离线房间与照明设计器</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%23232832'/%3E%3Cpath d='M27 9H11a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h16' fill='none' stroke='%23e8923c' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-mark" aria-hidden="true"></div>
+      <div class="brand-text">
+        <h1>光枢 Room3D</h1>
+        <span class="badge-proto">离线 Three.js · Z-up · 直写光枢 IR</span>
+      </div>
+    </div>
+
+    <div class="toolbar-group">
+      <label class="inline-label" for="preset-select">预设</label>
+      <select id="preset-select" title="切换房间模板">
+        <option value="meeting_8x6">规则会议室 8×6（含9件家具+12灯）</option>
+        <option value="office_l">L 型办公室 10×8</option>
+        <option value="empty_6x5">空房间 6×5</option>
+      </select>
+      <button id="btn-import-ir" class="btn" type="button" title="导入光枢 ir.json">导入 IR</button>
+      <input id="file-import-ir" type="file" accept=".json,application/json" hidden>
+    </div>
+
+    <div class="toolbar-group">
+      <button id="btn-undo" class="btn icon-btn" type="button" title="撤销 (Ctrl+Z)" disabled>↶ 撤销</button>
+      <button id="btn-redo" class="btn icon-btn" type="button" title="重做 (Ctrl+Y)" disabled>↷ 重做</button>
+    </div>
+
+    <div class="toolbar-group">
+      <button id="btn-snap-wall" class="btn toggle on" type="button" title="拖拽家具靠近墙体时自动贴墙">贴墙</button>
+      <button id="btn-snap-grid" class="btn toggle on" type="button" title="按 0.1m 网格步长吸附">网格</button>
+    </div>
+
+    <div class="toolbar-group">
+      <button id="btn-view-3d" class="btn toggle on" type="button">3D</button>
+      <button id="btn-view-2d" class="btn toggle" type="button">2D顶视</button>
+      <button id="btn-reset-cam" class="btn" type="button">重置视角</button>
+    </div>
+
+    <div class="toolbar-group">
+      <button id="btn-layer-wp" class="btn toggle on" type="button">工作面</button>
+      <button id="btn-layer-heat" class="btn toggle on" type="button">热力图</button>
+      <button id="btn-layer-cones" class="btn toggle on" type="button">光锥</button>
+      <button id="btn-layer-walls" class="btn toggle on" type="button">半透明墙</button>
+    </div>
+
+    <div class="toolbar-group push-right">
+      <button id="btn-theme" class="btn icon-btn" type="button" title="切换深浅主题">☀</button>
+      <button id="btn-sync-guangshu" class="btn primary hidden" type="button" title="将当前 3D 场景保存为光枢运行产物（ir.json / STF / 核对图 / 家具匹配），直达选灯与 DIALux 流程">同步到光枢主流程</button>
+      <button id="btn-export-ir" class="btn primary" type="button">导出 ir.json</button>
+      <button id="btn-export-stf" class="btn" type="button">导出 .stf</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- 左栏：资产库与灯具阵列 -->
+    <aside class="panel panel-left">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="furniture" type="button">家具库 (171)</button>
+        <button class="tab" data-tab="luminaires" type="button">灯具</button>
+        <button class="tab" data-tab="openings" type="button">门窗</button>
+      </div>
+
+      <section class="tab-body active" id="tab-furniture">
+        <div class="search-row">
+          <input id="furn-search" type="search" placeholder="搜索家具名/文件（如 桌 / Sofa / 200x）">
+        </div>
+        <div class="chip-row" id="furn-groups">
+          <button class="chip active" data-group="全部" type="button">全部</button>
+          <button class="chip" data-group="会议/办公桌" type="button">桌</button>
+          <button class="chip" data-group="座椅" type="button">椅</button>
+          <button class="chip" data-group="文件柜/书架" type="button">柜架</button>
+          <button class="chip" data-group="沙发" type="button">沙发</button>
+          <button class="chip" data-group="办公设备" type="button">设备</button>
+          <button class="chip" data-group="工作台/其他" type="button">其他</button>
+        </div>
+        <div class="catalog-meta" id="furn-count">加载 DIALux 家具库中...</div>
+        <div class="catalog-list" id="furn-list"></div>
+      </section>
+
+      <section class="tab-body" id="tab-luminaires">
+        <div class="section-block">
+          <h3>添加单盏灯具</h3>
+          <div class="btn-grid-3">
+            <button class="btn" id="btn-add-point" type="button">＋ 筒灯</button>
+            <button class="btn" id="btn-add-area" type="button">＋ 面板灯</button>
+            <button class="btn" id="btn-add-linear" type="button">＋ 条形灯</button>
+          </div>
+        </div>
+        <div class="section-block">
+          <h3>快速布灯阵列（替换现有灯具）</h3>
+          <div class="field-row">
+            <label for="arr-kind">灯型</label>
+            <select id="arr-kind">
+              <option value="area">面板灯 600×600 (PANEL600)</option>
+              <option value="point">筒灯/射灯 (DOWNLIGHT)</option>
+              <option value="linear">条形灯 1200×100 (LINEAR1200)</option>
+            </select>
+          </div>
+          <div class="field-grid-2">
+            <div class="field-row">
+              <label for="arr-nx">列数 Nx</label>
+              <input id="arr-nx" type="number" min="1" max="12" value="4">
+            </div>
+            <div class="field-row">
+              <label for="arr-ny">行数 Ny</label>
+              <input id="arr-ny" type="number" min="1" max="12" value="3">
+            </div>
+          </div>
+          <div class="field-grid-2">
+            <div class="field-row">
+              <label for="arr-flux">光通量 (lm)</label>
+              <input id="arr-flux" type="number" min="100" max="50000" step="100" value="3200">
+            </div>
+            <div class="field-row">
+              <label for="arr-power">功率 (W)</label>
+              <input id="arr-power" type="number" min="1" max="1000" step="1" value="30">
+            </div>
+          </div>
+          <button class="btn primary full-width" id="btn-apply-array" type="button">生成网格灯阵</button>
+          <p class="hint">按房间包围盒内缩均匀排布，L 型等凹多边形会自动过滤房间外灯位。</p>
+        </div>
+      </section>
+
+      <section class="tab-body" id="tab-openings">
+        <div class="section-block">
+          <h3>添加门窗洞口</h3>
+          <div class="btn-grid-2">
+            <button class="btn" id="btn-add-door" type="button">＋ 门 (1.0×2.1m)</button>
+            <button class="btn" id="btn-add-window" type="button">＋ 窗 (1.8×1.5m)</button>
+          </div>
+          <p class="hint">在 3D 视口中选中门窗后可沿最近墙段拖拽滑移。</p>
+        </div>
+      </section>
+    </aside>
+
+    <!-- 中栏：WebGL 三维视口 -->
+    <section class="viewport-wrap">
+      <div id="viewport"></div>
+      <div class="viewport-overlay-top" id="toast-bar" aria-live="polite"></div>
+      <div class="viewport-legend" id="heat-legend">
+        <span class="legend-title">预估照度 (lx)</span>
+        <div class="legend-bar"></div>
+        <div class="legend-ticks"><span id="leg-min">0</span><span id="leg-max">500</span></div>
+      </div>
+      <div class="telemetry-bar">
+        <span class="metric">面积 <b id="stat-area">—</b> m²</span>
+        <span class="metric">家具 <b id="stat-furn">0</b></span>
+        <span class="metric">灯具 <b id="stat-lum">0</b></span>
+        <span class="sep"></span>
+        <span class="metric">Ē <b id="stat-eavg">—</b> lx</span>
+        <span class="metric">U₀ <b id="stat-u0">—</b></span>
+        <span class="metric">LPD <b id="stat-lpd">—</b> W/m²</span>
+        <span class="badge-est" title="工作面数值仅来自浏览器朗伯余弦简化预估，合规终审必须导入 DIALux evo 计算">预览预估 · 非DIALux终审</span>
+        <span class="metric warn-badge hidden" id="stat-overlap">⚠ 家具重叠</span>
+        <span class="shortcuts-hint">左键拖拽物体/转视角 · 滚轮缩放 · Shift+拖拽平移 · R 旋转90° · Ctrl+Z 撤销</span>
+      </div>
+    </section>
+
+    <!-- 右栏：光学参数与选中对象属性 -->
+    <aside class="panel panel-right">
+      <div class="section-block">
+        <div class="section-head">
+          <h2>房间与光学参数</h2>
+          <button id="btn-refl-gb" class="btn sm" type="button" title="重置为 GB/T 50034-2024 推荐默认基准">70/50/20</button>
+        </div>
+        <div class="field-row">
+          <label for="room-name">房间名称</label>
+          <input id="room-name" type="text">
+        </div>
+        <div class="field-grid-2" id="rect-dim-fields">
+          <div class="field-row">
+            <label for="room-w">宽 X (m)</label>
+            <input id="room-w" type="number" min="2" max="40" step="0.1">
+          </div>
+          <div class="field-row">
+            <label for="room-d">深 Y (m)</label>
+            <input id="room-d" type="number" min="2" max="40" step="0.1">
+          </div>
+        </div>
+        <div class="field-grid-2">
+          <div class="field-row">
+            <label for="room-h">层高 Z (m)</label>
+            <input id="room-h" type="number" min="2.2" max="12" step="0.05">
+          </div>
+          <div class="field-row">
+            <label for="room-wp">工作面 (m)</label>
+            <input id="room-wp" type="number" min="0" max="1.5" step="0.05">
+          </div>
+        </div>
+        <div class="refl-group">
+          <div class="slider-row">
+            <label for="refl-ceil">顶棚反射率 <b id="refl-ceil-val">70%</b></label>
+            <input id="refl-ceil" type="range" min="10" max="90" step="5" value="70">
+          </div>
+          <div class="slider-row">
+            <label for="refl-wall">墙面反射率 <b id="refl-wall-val">50%</b></label>
+            <input id="refl-wall" type="range" min="10" max="85" step="5" value="50">
+          </div>
+          <div class="slider-row">
+            <label for="refl-floor">地面反射率 <b id="refl-floor-val">20%</b></label>
+            <input id="refl-floor" type="range" min="5" max="60" step="5" value="20">
+          </div>
+        </div>
+      </div>
+
+      <div class="section-block" id="inspector-block">
+        <h2>选中对象</h2>
+        <div id="inspector-empty" class="empty-tip">点击 3D 场景中的家具、灯具或门窗以编辑精确坐标、旋转角与 DIALux 映射属性。</div>
+        <div id="inspector-body" class="hidden"></div>
+      </div>
+
+      <div class="section-block mem-block">
+        <div class="section-head">
+          <h3>资源回收监控</h3>
+          <span id="mem-stat" class="mono-dim">—</span>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

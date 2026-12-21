@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>光枢 Guangshu v1.14.0 · CAD 到 DIALux evo 照明工程自动化平台</title>
+  <meta name="description" content="光枢 (OptiFlow) v1.14.0：从 CAD 图纸解析、离线 Three.js Room3D 房间设计、LM-63 光度与 DALI 调光预估，到 DIALux evo 真机换型与 51 页矢量报告交付。">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%23232832'/%3E%3Cpath d='M27 9H11a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h16' fill='none' stroke='%23e8923c' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span data-i18n="brand.name">光枢 Guangshu</span>
+        <span class="brand-ver">v1.14.0</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#sandbox" data-i18n="nav.sandbox">3D 沙盒试玩</a>
+        <a href="#benchmark" data-i18n="nav.benchmark">208 实测看板</a>
+        <a href="#architecture" data-i18n="nav.arch">架构与护城河</a>
+        <a href="#quickstart" data-i18n="nav.quickstart">快速上手</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn sm" href="https://github.com/cjh-blip/optiflow-app" target="_blank" rel="noopener">GitHub</a>
+        <button id="lang-toggle" class="btn sm btn-lang" type="button" aria-label="Switch Language">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- 1. Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="badge-row">
+            <span class="pill accent">v1.14.0</span>
+            <span class="pill ok" data-i18n="hero.badgeTests">1,819 项单测全绿 (0 failed)</span>
+            <span class="pill" data-i18n="hero.badgeLicense">MIT 开源 · Windows x64 离线零依赖</span>
+          </div>
+          <h1 data-i18n="hero.title">从 CAD 图纸到 DIALux evo 交付，全链可溯源的照明工程工作台</h1>
+          <p class="hero-lead" data-i18n="hero.lead">
+            集成 DXF 解析与家具三级落位、离线 Three.js Room3D 房间设计器、LM-63 毫秒级光度预估与 PGD DALI 调光优化，以及 IES SHA-256 指纹锁定的真机合规交付。
+          </p>
+          <div class="hero-cta">
+            <a class="btn primary" href="https://github.com/cjh-blip/optiflow-app/releases/download/v1.14.0/guangshu-v1.14.0-win64-setup.exe" data-i18n="hero.dlSetup">下载安装版 Setup (.exe · 55.5 MB)</a>
+            <a class="btn" href="https://github.com/cjh-blip/optiflow-app/releases/download/v1.14.0/guangshu-v1.14.0-win64.zip" data-i18n="hero.dlZip">下载绿色便携版 (.zip · 75.2 MB)</a>
+            <a class="btn" href="#sandbox" data-i18n="hero.trySandbox">在线试玩 3D 设计器 ↓</a>
+          </div>
+          <div class="hero-meta">
+            <span data-i18n="hero.meta1">· 免安装纯静态 Room3D 沙盒</span>
+            <span data-i18n="hero.meta2">· 208 真实会议室 51 页矢量 PDF 实测</span>
+            <span data-i18n="hero.meta3">· 严守预估/实测双轨分离</span>
+          </div>
+        </div>
+
+        <div class="hero-media">
+          <img src="./assets/demo_v114.gif" alt="Guangshu v1.14.0 end-to-end workflow demo" width="960" height="600">
+          <div class="media-cap">
+            <span data-i18n="hero.gifCap">全自动录屏演示：208 室解析 → Room3D 编辑 → DALI 调光 37.1% → 元认知诊断与双语切换</span>
+            <span>60 fps UI / 12 fps GIF</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Interactive Room3D Sandbox -->
+    <section id="sandbox" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="sandbox.title">在线 Room3D 交互试玩沙盒</h2>
+            <p data-i18n="sandbox.subtitle">纯本地 Three.js ES 模块 + 171 款 DIALux 实测家具库，零后端直运行于浏览器，支持导入/导出 ir.json 与 .stf。</p>
+          </div>
+          <a class="btn primary sm" href="./room3d/index.html?standalone=1&theme=dark" target="_blank" rel="noopener" data-i18n="sandbox.fullscreen">全屏打开沙盒 ↗</a>
+        </div>
+
+        <div class="sandbox-bar">
+          <span data-i18n="sandbox.tips">操作提示：左键拖拽物体或旋转视角 · 滚轮缩放 · Shift+拖拽平移 · R 旋转 90° · 贴墙自动吸附 · 切换热力图与深浅主题</span>
+          <span data-i18n="sandbox.presetHint">内置 3 套预设：8×6 会议室 / L 型办公室 / 6×5 空房</span>
+        </div>
+        <div class="sandbox-frame-wrap">
+          <iframe
+            id="room3d-sandbox"
+            title="Guangshu Room3D Offline Sandbox"
+            src="./room3d/index.html?standalone=1&theme=dark"
+            loading="lazy"
+          ></iframe>
+        </div>
+        <p class="sandbox-note" data-i18n="sandbox.honestNote">
+          口径说明：沙盒内工作面照度热力图来自浏览器朗伯余弦简化预估，仅用于设计阶段实时交互参考；合规终审必须导出 ir.json / .stf 并在本地桌面端导入 DIALux evo 计算。
+        </p>
+      </div>
+    </section>
+
+    <!-- 3. 208 Real Meeting Room Benchmark -->
+    <section id="benchmark" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="bench.title">208 真实会议室端到端实测看板（run-b39216a60b）</h2>
+            <p data-i18n="bench.subtitle">严格区分「DIALux 真机实测轨」与「进程内离线预估轨」，杜绝单轨混报与虚标。</p>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-track real" data-i18n="bench.trackReal">DIALux 真机实测</span>
+            <div class="kpi-val">28 <small style="font-size:14px;color:var(--fg-dim)">/ 2</small></div>
+            <div class="kpi-lbl" data-i18n="bench.kpi1">28 盏灯位 / 2 原型批量换型（16 点式 + 12 线性）</div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-track real" data-i18n="bench.trackReal">DIALux 真机实测</span>
+            <div class="kpi-val">15/15 <small style="font-size:14px;color:var(--ok)">min U₀=0.80</small></div>
+            <div class="kpi-lbl" data-i18n="bench.kpi2">15/15 桌面 min Ē = 704 lx；4/4 计算点达标 (789–993 lx)</div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-track real" data-i18n="bench.trackReal">DIALux 真机实测</span>
+            <div class="kpi-val">51 <small style="font-size:14px;color:var(--fg-dim)">p · 7.14 MB</small></div>
+            <div class="kpi-lbl" data-i18n="bench.kpi3">Win11 原生矢量 PDF（complete=true, missing=[]）</div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-track est" data-i18n="bench.trackEst">离线预估（未标定相对排序）</span>
+            <div class="kpi-val">37.1% <small style="font-size:14px;color:var(--warn)">9.71→6.11</small></div>
+            <div class="kpi-lbl" data-i18n="bench.kpi4">PGD DALI 调光 948W/770.9 lx → 596.35W/500.1 lx</div>
+          </div>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="208 Showcase Views">
+          <button class="tab-btn active" type="button" data-shot="cad" data-i18n="bench.tab1">01 · CAD 叠加与三级家具识别</button>
+          <button class="tab-btn" type="button" data-shot="room3d" data-i18n="bench.tab2">02 · Room3D 三维设计器</button>
+          <button class="tab-btn" type="button" data-shot="dali" data-i18n="bench.tab3">03 · DALI 同色标调光热力图</button>
+          <button class="tab-btn" type="button" data-shot="meta" data-i18n="bench.tab4">04 · 元认知三门与中英双语</button>
+        </div>
+
+        <div class="showcase-stage">
+          <img id="showcase-img" src="./assets/01_cad_overlay.png" alt="208 meeting room CAD overlay" width="1440" height="900">
+          <div class="showcase-desc">
+            <p id="showcase-caption" data-i18n="bench.cap1">左栏「图纸与家具」页：208 室 97.665 m² 轮廓、28 灯位与 25 家具识别，7 项图纸检查全绿，B 内置库 / A .3ds / Cuboid 三级命中就绪。</p>
+            <span class="pill" id="showcase-file">01_cad_overlay.png · 1440×900</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Architecture & Guardrails -->
+    <section id="architecture" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="arch.title">四仓解耦架构与工程诚实护城河</h2>
+            <p data-i18n="arch.subtitle">1,819 项单测全绿（optiflow-app 370 + OptiFlow 863 + dialux-compiler 586），只靠不可伪造的数据契约衔接。</p>
+          </div>
+        </div>
+
+        <div class="arch-card">
+          <svg viewBox="0 0 1120 270" width="1120" height="270" role="img" aria-label="Four-repo decoupled architecture diagram">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#e8923c" />
+              </marker>
+            </defs>
+            <rect x="16" y="45" width="235" height="175" rx="12" fill="#1c222c" stroke="#e8923c" stroke-width="2" />
+            <text x="133" y="80" text-anchor="middle" fill="#edf1f7" font-size="16" font-weight="700">optiflow-app</text>
+            <text x="133" y="104" text-anchor="middle" fill="#e8923c" font-size="12" font-weight="600">v1.14.0 · 370 passed</text>
+            <text x="133" y="134" text-anchor="middle" fill="#9aa5b5" font-size="12">WebView2 / Local HTTP UI</text>
+            <text x="133" y="156" text-anchor="middle" fill="#9aa5b5" font-size="12">Room3D Three.js Designer</text>
+            <text x="133" y="178" text-anchor="middle" fill="#9aa5b5" font-size="12">IES Identity &amp; Packager</text>
+
+            <rect x="305" y="45" width="235" height="175" rx="12" fill="#1c222c" stroke="#3a4558" stroke-width="1.5" />
+            <text x="422" y="80" text-anchor="middle" fill="#edf1f7" font-size="16" font-weight="700">OptiFlow</text>
+            <text x="422" y="104" text-anchor="middle" fill="#3fb97c" font-size="12" font-weight="600">v1.12.2 · 863 passed</text>
+            <text x="422" y="134" text-anchor="middle" fill="#9aa5b5" font-size="12">IR Schema &amp; RunManifest</text>
+            <text x="422" y="156" text-anchor="middle" fill="#9aa5b5" font-size="12">LM-63 Eval (&lt;20ms) &amp; PGD DALI</text>
+            <text x="422" y="178" text-anchor="middle" fill="#9aa5b5" font-size="12">Meta Gate 1–3 &amp; GB RAG</text>
+
+            <rect x="594" y="45" width="235" height="175" rx="12" fill="#1c222c" stroke="#3a4558" stroke-width="1.5" />
+            <text x="711" y="80" text-anchor="middle" fill="#edf1f7" font-size="16" font-weight="700">dialux-compiler</text>
+            <text x="711" y="104" text-anchor="middle" fill="#3fb97c" font-size="12" font-weight="600">v0.13.2 · 586 passed</text>
+            <text x="711" y="134" text-anchor="middle" fill="#9aa5b5" font-size="12">DXF Parser &amp; STF Compiler</text>
+            <text x="711" y="156" text-anchor="middle" fill="#9aa5b5" font-size="12">Win32 / WMI DIALux Runner</text>
+            <text x="711" y="178" text-anchor="middle" fill="#9aa5b5" font-size="12">Vector PDF Report Extractor</text>
+
+            <rect x="883" y="45" width="221" height="175" rx="12" fill="#1c222c" stroke="#3a4558" stroke-width="1.5" />
+            <text x="993" y="80" text-anchor="middle" fill="#edf1f7" font-size="15" font-weight="700">dialux-furniture-catalog</text>
+            <text x="993" y="104" text-anchor="middle" fill="#58b4f5" font-size="12" font-weight="600">494 Catalog · 171 .m3d</text>
+            <text x="993" y="134" text-anchor="middle" fill="#9aa5b5" font-size="12">B→A→Cuboid 3-Tier Match</text>
+            <text x="993" y="156" text-anchor="middle" fill="#9aa5b5" font-size="12">placement_pos_m Centroid</text>
+            <text x="993" y="178" text-anchor="middle" fill="#9aa5b5" font-size="12">furniture_presets.json</text>
+
+            <line x1="251" y1="115" x2="301" y2="115" stroke="#e8923c" stroke-width="2" marker-end="url(#arrow)" />
+            <line x1="301" y1="150" x2="251" y2="150" stroke="#e8923c" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="278" y="105" text-anchor="middle" fill="#9aa5b5" font-size="11">ir.json</text>
+            <text x="278" y="168" text-anchor="middle" fill="#9aa5b5" font-size="11">plan</text>
+
+            <line x1="540" y1="115" x2="590" y2="115" stroke="#e8923c" stroke-width="2" marker-end="url(#arrow)" />
+            <line x1="590" y1="150" x2="540" y2="150" stroke="#e8923c" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="567" y="105" text-anchor="middle" fill="#9aa5b5" font-size="11">.stf</text>
+            <text x="567" y="168" text-anchor="middle" fill="#9aa5b5" font-size="11">.evo/PDF</text>
+
+            <line x1="829" y1="115" x2="879" y2="115" stroke="#e8923c" stroke-width="2" marker-end="url(#arrow)" />
+            <line x1="879" y1="150" x2="829" y2="150" stroke="#e8923c" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="856" y="105" text-anchor="middle" fill="#9aa5b5" font-size="11">Tier B/A</text>
+            <text x="856" y="168" text-anchor="middle" fill="#9aa5b5" font-size="11">.m3d/.3ds</text>
+          </svg>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <h3 data-i18n="arch.guardTitle">三道工程诚实护城河</h3>
+            <ul class="guard-list">
+              <li data-i18n="arch.g1"><b>IES SHA-256 指纹链</b>：选型与导入真机前逐字节校验 <code>ies_sha256</code>，文件被替换立即阻断，绝不静默送错灯。</li>
+              <li data-i18n="arch.g2"><b>Gate 3 缺真机 PDF 拒签合规章</b>：未拿到 DIALux 实测 <code>.evo</code> 与报告 PDF 前仅允许存为未实测草稿，严禁预估冒充合规。</li>
+              <li data-i18n="arch.g3"><b>未满 20 房盲测不虚标绝对校准</b>：离线 LM-63 预估与 DALI 调光严格标记 <code>uncalibrated_relative_ranking_only</code>。</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3 data-i18n="arch.boundTitle">已知诚实边界（v1.14.0 公开透明）</h3>
+            <ul class="guard-list">
+              <li data-i18n="arch.b1"><b>色温差异</b>：<code>3000K vs 4000K</code> 色温语义差异仍为 open 风险项，需人工终核灯具参数。</li>
+              <li data-i18n="arch.b2"><b>跨房标定</b>：尚未集齐 <code>&gt;= 20</code> 间多样房间 DIALux Oracle 盲测样本，离线预估只做相对方案排序。</li>
+              <li data-i18n="arch.b3"><b>自动回读项</b>：UGR / Ra / CCT 尚无稳定全自动 PDF 回读通道，报告缺项时 UI 诚实标「缺」不编假数。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Quick Start -->
+    <section id="quickstart" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="qs.title">三步快速上手</h2>
+            <p data-i18n="qs.subtitle">开箱即用 Windows x64 独立安装包 / 绿色版，或直接运行 Python 开发态。</p>
+          </div>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <span class="step-no">1</span>
+            <h3 data-i18n="qs.s1Title">获取并启动光枢</h3>
+            <p data-i18n="qs.s1Desc">下载 v1.14.0 安装包或绿色便携 ZIP 解压即跑（零 Python / Node 环境依赖）；或运行 <code>python standalone/app.py</code>。</p>
+          </div>
+          <div class="step-card">
+            <span class="step-no">2</span>
+            <h3 data-i18n="qs.s2Title">CAD 导图或 Room3D 建房</h3>
+            <p data-i18n="qs.s2Desc">拖入布局图/灯具图 <code>.dxf</code> 一键识别轮廓与家具三级落位，或在 Room3D 3D 房间设计器内直观微调并同步主流程。</p>
+          </div>
+          <div class="step-card">
+            <span class="step-no">3</span>
+            <h3 data-i18n="qs.s3Title">选灯、调光与 DIALux 交付</h3>
+            <p data-i18n="qs.s3Desc">勾选 26 款内置 IES 或 ieslibrary 灯具，毫秒级预览 DALI 调光热力图，一键驱动 DIALux evo 换型、复算并输出 51 页矢量报告包。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span data-i18n="footer.copy">光枢 Guangshu (optiflow-app) · v1.14.0 · MIT License · Copyright (c) 2026 cjh-blip</span>
+      <div class="footer-links">
+        <a href="https://github.com/cjh-blip/optiflow-app" target="_blank" rel="noopener">GitHub Repo</a>
+        <a href="https://github.com/cjh-blip/optiflow-app/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="./room3d/index.html?standalone=1&theme=dark" target="_blank" rel="noopener" data-i18n="footer.sandbox">Room3D 独立沙盒</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>
