@@ -19,6 +19,7 @@
   <nav class="gs-nav" role="tablist" aria-label="主页面导航">
     <button class="gs-nav-item active" id="nav-start" type="button" role="tab" aria-selected="true" data-page="start"><span class="gs-nav-ico">⌂</span><span>开始</span></button>
     <button class="gs-nav-item" id="nav-drawing" type="button" role="tab" aria-selected="false" data-page="drawing"><span class="gs-nav-ico">◫</span><span>图纸与家具</span></button>
+    <button class="gs-nav-item" id="nav-room3d" type="button" role="tab" aria-selected="false" data-page="room3d"><span class="gs-nav-ico">❖</span><span>3D 房间设计</span></button>
     <button class="gs-nav-item" id="nav-lighting" type="button" role="tab" aria-selected="false" data-page="lighting"><span class="gs-nav-ico">☀</span><span>选灯与预估</span></button>
     <button class="gs-nav-item" id="nav-delivery" type="button" role="tab" aria-selected="false" data-page="delivery"><span class="gs-nav-ico">▶</span><span>真机执行与交付</span></button>
   </nav>
@@ -105,6 +106,9 @@
       </div>
     </div>
   </section>
+  <section class="gs-room3d-page" id="gs-room3d-page" aria-label="3D 房间设计器" hidden>
+    <iframe id="room3d-frame" class="gs-room3d-frame" title="光枢 3D 房间设计器"></iframe>
+  </section>
   <div class="head">
     <div class="mark"></div>
     <div class="who"><h1><span id="head-brand">光枢</span> <span class="ver" id="ver"></span></h1><p class="sub" id="status" aria-live="polite">选房间布局图，或点「试用内置示例」</p></div>
@@ -170,6 +174,7 @@
               <button id="demo-208" class="split-item" type="button" role="menuitem">仅填入 208 真实工程回归（208_真实工程回归）</button>
               <button id="demo-empty" class="split-item" type="button" role="menuitem">仅填入空房示例（8×6 无家具）</button>
               <button id="clear-inputs" class="split-item" type="button" role="menuitem">清空全部输入</button>
+              <button id="menu-open-room3d" class="split-item" type="button" role="menuitem">3D 房间设计器（新建 / 纠偏）</button>
               <button id="meta-open-g1" class="split-item" type="button" role="menuitem">Gate 1 · 假设审计与策略定调</button>
             </div>
           </div>
@@ -418,6 +423,7 @@
           <button class="pill on" id="iso-layer-heat" type="button">热力</button>
           <button class="pill on" id="iso-layer-walls" type="button">墙体</button>
           <button class="pill" id="iso-reset" type="button">复位</button>
+          <button class="pill" id="btn-open-room3d" type="button" title="在 3D 房间设计器中拖拽编辑当前场景">3D 编辑</button>
         </div>
         <div class="ov-tip" id="ov-tip" hidden></div>
       </div>

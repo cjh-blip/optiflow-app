@@ -3,6 +3,18 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.14.0 — 2026-12-21
+
+**并入离线 Three.js 3D 房间与照明设计器（Room3D），支持零 CAD 建房与解析后 3D 拖拽纠偏，直写标准光枢 IR / STF**：
+- **内置离线 3D 编辑器（`standalone/room3d/`）**：零 npm / 零 CDN / 零 React，采用本地 Three.js ES 模块（`three.module.js` + `three.core.js`）；死守光枢/DIALux 右手系 Z-up（米）坐标，仅在渲染边界映射至 Three.js Y-up。
+- **171 条实测 DIALux 家具库与物理约束**：基于 `_m3d_geom.py` 与家具清单锁定真实包围盒，计算偏心枢轴原点 `placement_pos_m` 与四向靠墙朝内角；支持 OBB 防穿墙（含 L 型凹房间）、贴墙吸附、SAT 重叠提醒、`Ctrl+Z` / `Ctrl+Y` 不可变快照撤销、`MemoryTracker` 显式 `dispose()` 回收与 `70/50/20` 反射率预估热力图。
+- **后端静态托管、鉴权与入库闭环（`standalone/app_room3d.py`、`standalone/app_routes_ext.py`、`standalone/app_http.py`）**：
+  - 新增 `/room3d/` 静态 ES 模块路由（含路径穿越防护与准确 MIME）以及 `gs_token` `HttpOnly` Cookie 校验（保证打包态 Bearer 鉴权下 ES 模块子导入正常加载）；
+  - 新增 `GET /api/room3d/scene?run_id=...` 读取现有 `ir.json`，以及 `POST /api/room3d/save` 校验并生成标准 `run`（落盘 `ir.json`、`room.stf`、`stf_luminaires.json`、纯标准库 `overlay.svg` 与三级家具匹配计划）。
+- **主界面左栏集成与双语同步（`standalone/ui_src/**` → `standalone/ui.html`、`build_exe.ps1`）**：
+  - 左栏新增「3D 房间设计」页（`#nav-room3d`），第 1 步菜单与 `2.5D 轴测` 工具栏补直达入口；保存后经 `postMessage` 自动回填 `LAST_RUN`、摘要、核对图与三级家具卡片并切回「图纸与家具」页；
+  - `08_i18n.js` 补充中英双语映射，`build_exe.ps1` 新增 `--add-data "$SA\room3d;room3d"`，保留既有基线 ID 与默认 `start` 页布局零漂移。
+
 ## v1.13.2 — 2026-12-15
 
 **透传 `placement_pos_m` / `pivot_frac_xy` 并同步 `OptiFlow v1.12.1` + `dialux-compiler v0.13.2`，根治 3D 家具坐标偏移与朝向错误**：

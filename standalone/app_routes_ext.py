@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import app_meta
+import app_room3d
 from app_ctx import _ap
 
 
@@ -10,6 +11,17 @@ def dispatch_get(handler) -> bool:
     """扩展 GET 路由，命中返回 True，未命中返回 False。"""
     path = handler.path.split("?", 1)[0]
     query = app_meta._parse_query(handler.path)
+
+    if path == "/room3d" or path.startswith("/room3d/"):
+        return app_room3d.serve_static(handler)
+
+    if path == "/api/room3d/scene":
+        try:
+            code, payload = app_room3d.room3d_scene_get(query)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("room3d_scene_failed", f"3D 场景读取失败：{exc}"[-300:]), 500)
+        return True
 
     if path == "/api/meta/assumptions":
         try:
@@ -73,6 +85,14 @@ def dispatch_get(handler) -> bool:
 def dispatch_post(handler, b: dict) -> bool:
     """命中返回 True（已写响应），未命中返回 False 交给 app_http 继续匹配。"""
     path = handler.path
+
+    if path == "/api/room3d/save":
+        try:
+            code, payload = app_room3d.room3d_save_post(b)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("room3d_save_failed", f"3D 场景保存失败：{exc}"[-300:]), 500)
+        return True
 
     if path == "/api/handoff/export":
         try:
@@ -184,6 +204,17 @@ def dispatch_post(handler, b: dict) -> bool:
             handler._json(payload, code)
         except Exception as exc:  # noqa: BLE001
             handler._json(_ap._fail("workspace_archive_failed", f"归档状态更新失败：{exc}"[-300:]), 500)
+        return True
+
+    if path == "/room3d" or path.startswith("/room3d/"):
+        return app_room3d.serve_static(handler)
+
+    if path == "/api/room3d/scene":
+        try:
+            code, payload = app_room3d.room3d_scene_get(query)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("room3d_scene_failed", f"3D 场景读取失败：{exc}"[-300:]), 500)
         return True
 
     if path == "/api/meta/assumptions":

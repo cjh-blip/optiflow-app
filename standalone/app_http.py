@@ -32,6 +32,10 @@ class Handler(BaseHTTPRequestHandler):
                 k, _, v = kv.partition("=")
                 if k == "t" and v == _ap.TOKEN:
                     return True
+        for ck in (self.headers.get("cookie") or "").split(";"):
+            k, _, v = ck.strip().partition("=")
+            if k == "gs_token" and v == _ap.TOKEN:
+                return True
         return False
 
     def _deny(self):

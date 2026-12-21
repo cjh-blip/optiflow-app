@@ -1,0 +1,3769 @@
+{
+  "version": "1.0",
+  "source": "_m3d_geom.py + DIALux家具库清单_20261007.csv",
+  "count": 171,
+  "items": [
+    {
+      "id": "Buerozubehoer/Computer_t.m3d",
+      "name": "电脑 (Computer_t)",
+      "short_name": "Computer_t",
+      "group": "办公设备",
+      "mesh_kind": "box",
+      "ir_kind": "equipment",
+      "category": "Buerozubehoer",
+      "subcategory": "",
+      "file": "Computer_t.m3d",
+      "dims_m": [
+        0.2,
+        0.5,
+        0.4
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Buerozubehoer/Drucker.m3d",
+      "name": "打印机 1 (Drucker)",
+      "short_name": "Drucker",
+      "group": "办公设备",
+      "mesh_kind": "box",
+      "ir_kind": "equipment",
+      "category": "Buerozubehoer",
+      "subcategory": "",
+      "file": "Drucker.m3d",
+      "dims_m": [
+        0.4938,
+        0.29,
+        0.22
+      ],
+      "pivot_frac_xy": [
+        0.1355,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Buerozubehoer/Drucker_t.m3d",
+      "name": "打印机 2 (Drucker_t)",
+      "short_name": "Drucker_t",
+      "group": "办公设备",
+      "mesh_kind": "box",
+      "ir_kind": "equipment",
+      "category": "Buerozubehoer",
+      "subcategory": "",
+      "file": "Drucker_t.m3d",
+      "dims_m": [
+        0.5863,
+        0.29,
+        0.22
+      ],
+      "pivot_frac_xy": [
+        -0.03,
+        0.0187
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Buerozubehoer/FlipChart.m3d",
+      "name": "白板 1 (FlipChart)",
+      "short_name": "FlipChart",
+      "group": "办公设备",
+      "mesh_kind": "whiteboard",
+      "ir_kind": "whiteboard",
+      "category": "Buerozubehoer",
+      "subcategory": "",
+      "file": "FlipChart.m3d",
+      "dims_m": [
+        0.8,
+        0.8819,
+        1.7725
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0524
+      ],
+      "min_z_m": 0.0007,
+      "wall_facing": false
+    },
+    {
+      "id": "Buerozubehoer/FlipChart_t.m3d",
+      "name": "白板 2 (FlipChart_t)",
+      "short_name": "FlipChart_t",
+      "group": "办公设备",
+      "mesh_kind": "whiteboard",
+      "ir_kind": "whiteboard",
+      "category": "Buerozubehoer",
+      "subcategory": "",
+      "file": "FlipChart_t.m3d",
+      "dims_m": [
+        0.8,
+        0.8819,
+        1.7725
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0524
+      ],
+      "min_z_m": 0.0007,
+      "wall_facing": false
+    },
+    {
+      "id": "Buerozubehoer/Kopierer.m3d",
+      "name": "复印机 (Kopierer)",
+      "short_name": "Kopierer",
+      "group": "办公设备",
+      "mesh_kind": "box",
+      "ir_kind": "equipment",
+      "category": "Buerozubehoer",
+      "subcategory": "",
+      "file": "Kopierer.m3d",
+      "dims_m": [
+        0.8766,
+        0.46,
+        1.06
+      ],
+      "pivot_frac_xy": [
+        -0.0437,
+        0.1522
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Buerozubehoer/Laptop.m3d",
+      "name": "笔记本电脑 (Laptop)",
+      "short_name": "Laptop",
+      "group": "办公设备",
+      "mesh_kind": "screen",
+      "ir_kind": "equipment",
+      "category": "Buerozubehoer",
+      "subcategory": "",
+      "file": "Laptop.m3d",
+      "dims_m": [
+        0.3989,
+        0.3983,
+        0.3018
+      ],
+      "pivot_frac_xy": [
+        -0.0439,
+        -0.0046
+      ],
+      "min_z_m": -0.015,
+      "wall_facing": false
+    },
+    {
+      "id": "Buerozubehoer/PC.m3d",
+      "name": "个人电脑 1 (PC)",
+      "short_name": "PC",
+      "group": "办公设备",
+      "mesh_kind": "box",
+      "ir_kind": "equipment",
+      "category": "Buerozubehoer",
+      "subcategory": "",
+      "file": "PC.m3d",
+      "dims_m": [
+        0.3,
+        0.4721,
+        0.3076
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Buerozubehoer/PC_t.m3d",
+      "name": "个人电脑 2 (PC_t)",
+      "short_name": "PC_t",
+      "group": "办公设备",
+      "mesh_kind": "box",
+      "ir_kind": "equipment",
+      "category": "Buerozubehoer",
+      "subcategory": "",
+      "file": "PC_t.m3d",
+      "dims_m": [
+        0.3,
+        0.4721,
+        0.3076
+      ],
+      "pivot_frac_xy": [
+        0.0303,
+        0.3539
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Buerozubehoer/Papierkorb.m3d",
+      "name": "字纸篓 (Papierkorb)",
+      "short_name": "Papierkorb",
+      "group": "办公设备",
+      "mesh_kind": "box",
+      "ir_kind": "equipment",
+      "category": "Buerozubehoer",
+      "subcategory": "",
+      "file": "Papierkorb.m3d",
+      "dims_m": [
+        0.3,
+        0.3,
+        0.32
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Buerozubehoer/TFT_Bildschirm.m3d",
+      "name": "电脑屏幕 (TFT_Bildschirm)",
+      "short_name": "TFT_Bildschirm",
+      "group": "办公设备",
+      "mesh_kind": "screen",
+      "ir_kind": "equipment",
+      "category": "Buerozubehoer",
+      "subcategory": "",
+      "file": "TFT_Bildschirm.m3d",
+      "dims_m": [
+        0.45,
+        0.15,
+        0.4994
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Buerozubehoer/TFT_Bildschirm_mit_Tastatur.m3d",
+      "name": "电脑屏幕+键盘 (TFT_Bildschirm_mit_Tastatur)",
+      "short_name": "TFT_Bildschirm_mit_Tastatur",
+      "group": "办公设备",
+      "mesh_kind": "screen",
+      "ir_kind": "equipment",
+      "category": "Buerozubehoer",
+      "subcategory": "",
+      "file": "TFT_Bildschirm_mit_Tastatur.m3d",
+      "dims_m": [
+        0.45,
+        0.4052,
+        0.4994
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        -0.1298
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Buerozubehoer/Telefon_t.m3d",
+      "name": "电话 (Telefon_t)",
+      "short_name": "Telefon_t",
+      "group": "办公设备",
+      "mesh_kind": "box",
+      "ir_kind": "equipment",
+      "category": "Buerozubehoer",
+      "subcategory": "",
+      "file": "Telefon_t.m3d",
+      "dims_m": [
+        0.2,
+        0.2,
+        0.02
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0449
+      ],
+      "min_z_m": -0.0003,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Betten/Bett1_breit.m3d",
+      "name": "宽床 1 (Bett1_breit)",
+      "short_name": "Bett1_breit",
+      "group": "工作台/其他",
+      "mesh_kind": "bed",
+      "ir_kind": "bed",
+      "category": "Moebel",
+      "subcategory": "Betten",
+      "file": "Bett1_breit.m3d",
+      "dims_m": [
+        2.08,
+        2.08,
+        0.68
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.4327
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Betten/Bett1_schmal.m3d",
+      "name": "窄床 1 (Bett1_schmal)",
+      "short_name": "Bett1_schmal",
+      "group": "工作台/其他",
+      "mesh_kind": "bed",
+      "ir_kind": "bed",
+      "category": "Moebel",
+      "subcategory": "Betten",
+      "file": "Bett1_schmal.m3d",
+      "dims_m": [
+        2.08,
+        1.28,
+        0.68
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.3906
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Betten/Bett2_breit.m3d",
+      "name": "宽床 2 (Bett2_breit)",
+      "short_name": "Bett2_breit",
+      "group": "工作台/其他",
+      "mesh_kind": "bed",
+      "ir_kind": "bed",
+      "category": "Moebel",
+      "subcategory": "Betten",
+      "file": "Bett2_breit.m3d",
+      "dims_m": [
+        2.08,
+        1.84,
+        0.64
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Betten/Bett2_schmal.m3d",
+      "name": "窄床 2 (Bett2_schmal)",
+      "short_name": "Bett2_schmal",
+      "group": "工作台/其他",
+      "mesh_kind": "bed",
+      "ir_kind": "bed",
+      "category": "Moebel",
+      "subcategory": "Betten",
+      "file": "Bett2_schmal.m3d",
+      "dims_m": [
+        2.08,
+        1.04,
+        0.64
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Betten/Klinikbett.m3d",
+      "name": "病床 (Klinikbett)",
+      "short_name": "Klinikbett",
+      "group": "工作台/其他",
+      "mesh_kind": "bed",
+      "ir_kind": "bed",
+      "category": "Moebel",
+      "subcategory": "Betten",
+      "file": "Klinikbett.m3d",
+      "dims_m": [
+        2.18,
+        0.96,
+        0.8424
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Alvar Aalto/Aalto Pamio Armchair.m3d",
+      "name": "Aalto Pamio 造型扶手椅 (Aalto Pamio Armchair)",
+      "short_name": "Aalto Pamio Armchair",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Alvar Aalto",
+      "file": "Aalto Pamio Armchair.m3d",
+      "dims_m": [
+        0.6,
+        0.8681,
+        0.64
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.4999
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Alvar Aalto/Aalto Stool 1.m3d",
+      "name": "Aalto 板凳 (Aalto Stool 1)",
+      "short_name": "Aalto Stool 1",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Alvar Aalto",
+      "file": "Aalto Stool 1.m3d",
+      "dims_m": [
+        0.34,
+        0.34,
+        0.45
+      ],
+      "pivot_frac_xy": [
+        0.3535,
+        0.3535
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Gerri T. Rietveld/RED AND BLUE Chair.m3d",
+      "name": "红蓝色椅子 (RED AND BLUE Chair)",
+      "short_name": "RED AND BLUE Chair",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Gerri T. Rietveld",
+      "file": "RED AND BLUE Chair.m3d",
+      "dims_m": [
+        0.665,
+        0.8275,
+        0.8793
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Gerri T. Rietveld/RED AND BLUE Table.m3d",
+      "name": "红蓝色桌子 (RED AND BLUE Table)",
+      "short_name": "RED AND BLUE Table",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Gerri T. Rietveld",
+      "file": "RED AND BLUE Table.m3d",
+      "dims_m": [
+        0.5,
+        0.5123,
+        0.6066
+      ],
+      "pivot_frac_xy": [
+        -0.0018,
+        -0.004
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Gerri T. Rietveld/ZIGZAG Chair.m3d",
+      "name": "ZIGZAG 椅子 (ZIGZAG Chair)",
+      "short_name": "ZIGZAG Chair",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Gerri T. Rietveld",
+      "file": "ZIGZAG Chair.m3d",
+      "dims_m": [
+        0.37,
+        0.4858,
+        0.7692
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.3995
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Le Corbusier/Armchair LC2 Hide.m3d",
+      "name": "扶手椅，LC2皮制 (Armchair LC2 Hide)",
+      "short_name": "Armchair LC2 Hide",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Le Corbusier",
+      "file": "Armchair LC2 Hide.m3d",
+      "dims_m": [
+        0.76,
+        0.7,
+        0.67
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Le Corbusier/Armchair LC2.m3d",
+      "name": "扶手椅，C2 (Armchair LC2)",
+      "short_name": "Armchair LC2",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Le Corbusier",
+      "file": "Armchair LC2.m3d",
+      "dims_m": [
+        0.76,
+        0.7,
+        0.67
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Le Corbusier/Armchair LC3 Hide.m3d",
+      "name": "扶手椅，LC3皮制 (Armchair LC3 Hide)",
+      "short_name": "Armchair LC3 Hide",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Le Corbusier",
+      "file": "Armchair LC3 Hide.m3d",
+      "dims_m": [
+        0.99,
+        0.73,
+        0.6
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Le Corbusier/Armchair LC3.m3d",
+      "name": "扶手椅，LC3 (Armchair LC3)",
+      "short_name": "Armchair LC3",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Le Corbusier",
+      "file": "Armchair LC3.m3d",
+      "dims_m": [
+        0.99,
+        0.73,
+        0.6
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Le Corbusier/Sofa LC2 2 Hide.m3d",
+      "name": "沙发 LC2 2皮制 (Sofa LC2 2 Hide)",
+      "short_name": "Sofa LC2 2 Hide",
+      "group": "沙发",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Le Corbusier",
+      "file": "Sofa LC2 2 Hide.m3d",
+      "dims_m": [
+        1.3,
+        0.7,
+        0.67
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Le Corbusier/Sofa LC2 2.m3d",
+      "name": "沙发 LC2 2 (Sofa LC2 2)",
+      "short_name": "Sofa LC2 2",
+      "group": "沙发",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Le Corbusier",
+      "file": "Sofa LC2 2.m3d",
+      "dims_m": [
+        1.3,
+        0.7,
+        0.67
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Le Corbusier/Sofa LC2 3 Hide.m3d",
+      "name": "沙发 LC2 3 皮制 (Sofa LC2 3 Hide)",
+      "short_name": "Sofa LC2 3 Hide",
+      "group": "沙发",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Le Corbusier",
+      "file": "Sofa LC2 3 Hide.m3d",
+      "dims_m": [
+        1.8,
+        0.7,
+        0.67
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Le Corbusier/Sofa LC2 3.m3d",
+      "name": "沙发 LC2 3 (Sofa LC2 3)",
+      "short_name": "Sofa LC2 3",
+      "group": "沙发",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Le Corbusier",
+      "file": "Sofa LC2 3.m3d",
+      "dims_m": [
+        1.8,
+        0.7,
+        0.67
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Le Corbusier/Sofa LC3 Hide.m3d",
+      "name": "沙发 LC3 皮制 (Sofa LC3 Hide)",
+      "short_name": "Sofa LC3 Hide",
+      "group": "沙发",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Le Corbusier",
+      "file": "Sofa LC3 Hide.m3d",
+      "dims_m": [
+        1.68,
+        0.73,
+        0.6
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Le Corbusier/Sofa LC3.m3d",
+      "name": "沙发 LC3 (Sofa LC3)",
+      "short_name": "Sofa LC3",
+      "group": "沙发",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Le Corbusier",
+      "file": "Sofa LC3.m3d",
+      "dims_m": [
+        1.68,
+        0.73,
+        0.6
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Marcel Breuer/Armchair Wassily.m3d",
+      "name": "瓦西里椅 (Armchair Wassily)",
+      "short_name": "Armchair Wassily",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Marcel Breuer",
+      "file": "Armchair Wassily.m3d",
+      "dims_m": [
+        0.7632,
+        0.7066,
+        0.7564
+      ],
+      "pivot_frac_xy": [
+        0.4973,
+        0.4943
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Marcel Breuer/Low table LACCIO1 Black.m3d",
+      "name": "黑色矮桌LACCIO1 (Low table LACCIO1 Black)",
+      "short_name": "Low table LACCIO1 Black",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Marcel Breuer",
+      "file": "Low table LACCIO1 Black.m3d",
+      "dims_m": [
+        0.45,
+        0.55,
+        0.48
+      ],
+      "pivot_frac_xy": [
+        -0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Marcel Breuer/Low table LACCIO1 White.m3d",
+      "name": "白色矮桌LACCIO1 (Low table LACCIO1 White)",
+      "short_name": "Low table LACCIO1 White",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Marcel Breuer",
+      "file": "Low table LACCIO1 White.m3d",
+      "dims_m": [
+        0.45,
+        0.55,
+        0.48
+      ],
+      "pivot_frac_xy": [
+        -0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Marcel Breuer/Low table LACCIO2 Black.m3d",
+      "name": "黑色矮桌LACCIO2 (Low table LACCIO2 Black)",
+      "short_name": "Low table LACCIO2 Black",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Marcel Breuer",
+      "file": "Low table LACCIO2 Black.m3d",
+      "dims_m": [
+        1.36,
+        0.48,
+        0.34
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.4999
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Marcel Breuer/Low table LACCIO2 White.m3d",
+      "name": "白色矮桌LACCIO2 (Low table LACCIO2 White)",
+      "short_name": "Low table LACCIO2 White",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Marcel Breuer",
+      "file": "Low table LACCIO2 White.m3d",
+      "dims_m": [
+        1.36,
+        0.48,
+        0.34
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.4999
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Mies van der Rohe/Barcelona Chair.m3d",
+      "name": "Barcelona 椅子 (Barcelona Chair)",
+      "short_name": "Barcelona Chair",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Mies van der Rohe",
+      "file": "Barcelona Chair.m3d",
+      "dims_m": [
+        0.7674,
+        0.7521,
+        0.7446
+      ],
+      "pivot_frac_xy": [
+        0.4998,
+        0.4998
+      ],
+      "min_z_m": 0.0019,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Mies van der Rohe/Barcelona Low Table.m3d",
+      "name": "巴塞隆那矮桌 (Barcelona Low Table)",
+      "short_name": "Barcelona Low Table",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Mies van der Rohe",
+      "file": "Barcelona Low Table.m3d",
+      "dims_m": [
+        1.02,
+        1.02,
+        0.465
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Designklassiker/Mies van der Rohe/Barcelona Stool.m3d",
+      "name": "巴塞隆那凳 (Barcelona Stool)",
+      "short_name": "Barcelona Stool",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Designklassiker\\Mies van der Rohe",
+      "file": "Barcelona Stool.m3d",
+      "dims_m": [
+        0.5954,
+        0.53,
+        0.3673
+      ],
+      "pivot_frac_xy": [
+        0.4928,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Polstermoebel/1er_Sofa.m3d",
+      "name": "单人沙发 (1er_Sofa)",
+      "short_name": "1er_Sofa",
+      "group": "沙发",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Polstermoebel",
+      "file": "1er_Sofa.m3d",
+      "dims_m": [
+        0.9143,
+        0.9,
+        0.7306
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Polstermoebel/2er_Sofa.m3d",
+      "name": "双人沙发 (2er_Sofa)",
+      "short_name": "2er_Sofa",
+      "group": "沙发",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Polstermoebel",
+      "file": "2er_Sofa.m3d",
+      "dims_m": [
+        0.9143,
+        1.8,
+        0.7306
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Polstermoebel/3er_Sofa.m3d",
+      "name": "三人沙发 (3er_Sofa)",
+      "short_name": "3er_Sofa",
+      "group": "沙发",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Polstermoebel",
+      "file": "3er_Sofa.m3d",
+      "dims_m": [
+        0.9143,
+        2.7,
+        0.7306
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Polstermoebel/Blocksofa_links.m3d",
+      "name": "左侧长沙发 (Blocksofa_links)",
+      "short_name": "Blocksofa_links",
+      "group": "沙发",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Polstermoebel",
+      "file": "Blocksofa_links.m3d",
+      "dims_m": [
+        0.9,
+        0.9,
+        0.56
+      ],
+      "pivot_frac_xy": [
+        0.5006,
+        0.5017
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Polstermoebel/Blocksofa_mitte.m3d",
+      "name": "中间长沙发 (Blocksofa_mitte)",
+      "short_name": "Blocksofa_mitte",
+      "group": "沙发",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Polstermoebel",
+      "file": "Blocksofa_mitte.m3d",
+      "dims_m": [
+        0.9,
+        0.9,
+        0.56
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.4996
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Polstermoebel/Blocksofa_rechts.m3d",
+      "name": "右侧长沙发 (Blocksofa_rechts)",
+      "short_name": "Blocksofa_rechts",
+      "group": "沙发",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Polstermoebel",
+      "file": "Blocksofa_rechts.m3d",
+      "dims_m": [
+        0.9,
+        0.9,
+        0.56
+      ],
+      "pivot_frac_xy": [
+        0.4998,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Polstermoebel/Chilloutstuhl.m3d",
+      "name": "保暖椅 (Chilloutstuhl)",
+      "short_name": "Chilloutstuhl",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Polstermoebel",
+      "file": "Chilloutstuhl.m3d",
+      "dims_m": [
+        0.6412,
+        0.6517,
+        0.6964
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Polstermoebel/Polsterstuhl.m3d",
+      "name": "软垫椅 (Polsterstuhl)",
+      "short_name": "Polsterstuhl",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Polstermoebel",
+      "file": "Polsterstuhl.m3d",
+      "dims_m": [
+        0.51,
+        0.7329,
+        0.9216
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Polstermoebel/Sessel_kubisch.m3d",
+      "name": "立体沙发 (Sessel_kubisch)",
+      "short_name": "Sessel_kubisch",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Polstermoebel",
+      "file": "Sessel_kubisch.m3d",
+      "dims_m": [
+        0.62,
+        0.6799,
+        0.76
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Polstermoebel/Sofa_breit.m3d",
+      "name": "宽沙发 (Sofa_breit)",
+      "short_name": "Sofa_breit",
+      "group": "沙发",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Polstermoebel",
+      "file": "Sofa_breit.m3d",
+      "dims_m": [
+        2.04,
+        0.8617,
+        0.8006
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        -0.0074
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Polstermoebel/Sofa_schmal.m3d",
+      "name": "窄沙发 (Sofa_schmal)",
+      "short_name": "Sofa_schmal",
+      "group": "沙发",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Polstermoebel",
+      "file": "Sofa_schmal.m3d",
+      "dims_m": [
+        1.9403,
+        0.7802,
+        0.8035
+      ],
+      "pivot_frac_xy": [
+        -0.0007,
+        0.0168
+      ],
+      "min_z_m": -0.0003,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Regale/100x200_Quadrat.m3d",
+      "name": "100x200 正方形 (100x200_Quadrat)",
+      "short_name": "100x200_Quadrat",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "100x200_Quadrat.m3d",
+      "dims_m": [
+        1.0,
+        0.32,
+        2.0
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/100x30_haengend.m3d",
+      "name": "100x30 挂架 (100x30_haengend)",
+      "short_name": "100x30_haengend",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "100x30_haengend.m3d",
+      "dims_m": [
+        1.0,
+        0.3,
+        0.5
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 1.2,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/110x120_Bueroregal.m3d",
+      "name": "110x120 办公书柜 (110x120_Bueroregal)",
+      "short_name": "110x120_Bueroregal",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "110x120_Bueroregal.m3d",
+      "dims_m": [
+        1.1,
+        0.45,
+        1.2
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5003
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/110x200_Bueroregal.m3d",
+      "name": "110x200 办公书柜 (110x200_Bueroregal)",
+      "short_name": "110x200_Bueroregal",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "110x200_Bueroregal.m3d",
+      "dims_m": [
+        1.1,
+        0.65,
+        2.0
+      ],
+      "pivot_frac_xy": [
+        0.4998,
+        -0.5008
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/120x120_einseitig.m3d",
+      "name": "120x120 书架 (120x120_einseitig)",
+      "short_name": "120x120_einseitig",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "120x120_einseitig.m3d",
+      "dims_m": [
+        1.2,
+        0.4,
+        1.19
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.501
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/120x120_zweiseitig.m3d",
+      "name": "120x120 中空书架 (120x120_zweiseitig)",
+      "short_name": "120x120_zweiseitig",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "120x120_zweiseitig.m3d",
+      "dims_m": [
+        1.2,
+        0.4,
+        1.19
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5004
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/120x230_einseitig.m3d",
+      "name": "120x230 书架 (120x230_einseitig)",
+      "short_name": "120x230_einseitig",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "120x230_einseitig.m3d",
+      "dims_m": [
+        1.2,
+        0.4,
+        2.3
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.4998
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/120x230_zweiseitig.m3d",
+      "name": "120x230 中空书架 (120x230_zweiseitig)",
+      "short_name": "120x230_zweiseitig",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "120x230_zweiseitig.m3d",
+      "dims_m": [
+        1.2,
+        0.4,
+        2.3
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.4988
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/130x130_Bueroregal.m3d",
+      "name": "130x130 办公书柜 (130x130_Bueroregal)",
+      "short_name": "130x130_Bueroregal",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "130x130_Bueroregal.m3d",
+      "dims_m": [
+        1.3,
+        0.61,
+        1.3
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/130x200_Bueroregal.m3d",
+      "name": "130x200 办公书柜 (130x200_Bueroregal)",
+      "short_name": "130x200_Bueroregal",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "130x200_Bueroregal.m3d",
+      "dims_m": [
+        1.3,
+        0.61,
+        2.0
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.4996
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/160x220_Designregal.m3d",
+      "name": "160x220 设计架 (160x220_Designregal)",
+      "short_name": "160x220_Designregal",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "160x220_Designregal.m3d",
+      "dims_m": [
+        1.6,
+        0.4,
+        2.2
+      ],
+      "pivot_frac_xy": [
+        0.4998,
+        -0.5029
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/200x120_Designraumteiler.m3d",
+      "name": "200x120 中空分隔架 (200x120_Designraumteiler)",
+      "short_name": "200x120_Designraumteiler",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "200x120_Designraumteiler.m3d",
+      "dims_m": [
+        2.0,
+        0.4,
+        1.2
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/200x30_haengend.m3d",
+      "name": "200x30 挂架 (200x30_haengend)",
+      "short_name": "200x30_haengend",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "200x30_haengend.m3d",
+      "dims_m": [
+        2.0,
+        0.3,
+        0.5
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 1.2,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/80x120_einseitig.m3d",
+      "name": "80x120 书架 (80x120_einseitig)",
+      "short_name": "80x120_einseitig",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "80x120_einseitig.m3d",
+      "dims_m": [
+        0.8,
+        0.4,
+        1.19
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5009
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/80x120_zweiseitig.m3d",
+      "name": "80x120 中空书架 (80x120_zweiseitig)",
+      "short_name": "80x120_zweiseitig",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "80x120_zweiseitig.m3d",
+      "dims_m": [
+        0.8,
+        0.4,
+        1.19
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.499
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/80x230_einseitig.m3d",
+      "name": "80x230 书架 (80x230_einseitig)",
+      "short_name": "80x230_einseitig",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "80x230_einseitig.m3d",
+      "dims_m": [
+        0.8,
+        0.4,
+        2.3
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5005
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/80x230_zweiseitig.m3d",
+      "name": "80x230 中空书架 (80x230_zweiseitig)",
+      "short_name": "80x230_zweiseitig",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "80x230_zweiseitig.m3d",
+      "dims_m": [
+        0.8,
+        0.4,
+        2.3
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5003
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Regale/80x30_haengend.m3d",
+      "name": "80x30 挂架 (80x30_haengend)",
+      "short_name": "80x30_haengend",
+      "group": "文件柜/书架",
+      "mesh_kind": "shelf",
+      "ir_kind": "shelf",
+      "category": "Moebel",
+      "subcategory": "Regale",
+      "file": "80x30_haengend.m3d",
+      "dims_m": [
+        0.8,
+        0.3,
+        0.5
+      ],
+      "pivot_frac_xy": [
+        0.475,
+        -0.5
+      ],
+      "min_z_m": 1.18,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/110x200_2Tueren.m3d",
+      "name": "110x200 双门柜 (110x200_2Tueren)",
+      "short_name": "110x200_2Tueren",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "110x200_2Tueren.m3d",
+      "dims_m": [
+        1.1,
+        0.52,
+        2.0
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5297
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/120x200_2Tueren.m3d",
+      "name": "120x200 双门柜 (120x200_2Tueren)",
+      "short_name": "120x200_2Tueren",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "120x200_2Tueren.m3d",
+      "dims_m": [
+        1.2,
+        0.5,
+        2.0
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/160x110_Schiebetueren.m3d",
+      "name": "160x110 滑门柜 (160x110_Schiebetueren)",
+      "short_name": "160x110_Schiebetueren",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "160x110_Schiebetueren.m3d",
+      "dims_m": [
+        1.6,
+        0.47,
+        1.1
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/160x75_Schiebetueren.m3d",
+      "name": "160x75 滑门柜 (160x75_Schiebetueren)",
+      "short_name": "160x75_Schiebetueren",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "160x75_Schiebetueren.m3d",
+      "dims_m": [
+        1.6,
+        0.47,
+        0.75
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/40x60_Graphis.m3d",
+      "name": "40x60 抽屉柜 (40x60_Graphis)",
+      "short_name": "40x60_Graphis",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "40x60_Graphis.m3d",
+      "dims_m": [
+        0.4,
+        0.6,
+        0.64
+      ],
+      "pivot_frac_xy": [
+        0.4999,
+        -0.5001
+      ],
+      "min_z_m": 0.0002,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/40x60_Nomos.m3d",
+      "name": "40x60 拉杆抽屉柜 (40x60_Nomos)",
+      "short_name": "40x60_Nomos",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "40x60_Nomos.m3d",
+      "dims_m": [
+        0.4,
+        0.6,
+        0.64
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0002,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/50x110_offen.m3d",
+      "name": "50x110 三层柜 (50x110_offen)",
+      "short_name": "50x110_offen",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "50x110_offen.m3d",
+      "dims_m": [
+        0.5,
+        0.58,
+        1.07
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/50x210_Tuer_li.m3d",
+      "name": "50x210 左门柜 (50x210_Tuer_li)",
+      "short_name": "50x210_Tuer_li",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "50x210_Tuer_li.m3d",
+      "dims_m": [
+        0.5,
+        0.64,
+        2.1
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/50x210_Tuer_re.m3d",
+      "name": "50x210 右门柜 (50x210_Tuer_re)",
+      "short_name": "50x210_Tuer_re",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "50x210_Tuer_re.m3d",
+      "dims_m": [
+        0.5,
+        0.64,
+        2.1
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/50x210_offen.m3d",
+      "name": "50x210 直立柜 (50x210_offen)",
+      "short_name": "50x210_offen",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "50x210_offen.m3d",
+      "dims_m": [
+        0.5,
+        0.58,
+        2.1
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/94x107_Graphis.m3d",
+      "name": "94x107 三层柜 (94x107_Graphis)",
+      "short_name": "94x107_Graphis",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "94x107_Graphis.m3d",
+      "dims_m": [
+        0.94,
+        0.51,
+        1.07
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.4999
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/94x107_Nomos.m3d",
+      "name": "94x107 拉杆抽屉柜 (94x107_Nomos)",
+      "short_name": "94x107_Nomos",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "94x107_Nomos.m3d",
+      "dims_m": [
+        0.94,
+        0.51,
+        1.07
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/94x140_2Tueren.m3d",
+      "name": "94x140 双门柜 (94x140_2Tueren)",
+      "short_name": "94x140_2Tueren",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "94x140_2Tueren.m3d",
+      "dims_m": [
+        0.94,
+        0.47,
+        1.4
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/94x140_Graphis.m3d",
+      "name": "94x140 四层柜 (94x140_Graphis)",
+      "short_name": "94x140_Graphis",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "94x140_Graphis.m3d",
+      "dims_m": [
+        0.94,
+        0.51,
+        1.4
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.4999
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/94x140_Nomos.m3d",
+      "name": "94x140 拉杆抽屉柜 (94x140_Nomos)",
+      "short_name": "94x140_Nomos",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "94x140_Nomos.m3d",
+      "dims_m": [
+        0.94,
+        0.51,
+        1.4
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/94x51_Nomos.m3d",
+      "name": "94x51 拉杆抽屉柜 (94x51_Nomos)",
+      "short_name": "94x51_Nomos",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "94x51_Nomos.m3d",
+      "dims_m": [
+        0.94,
+        0.51,
+        0.75
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Schraenke/94x75_Graphis.m3d",
+      "name": "94x75 双层柜 (94x75_Graphis)",
+      "short_name": "94x75_Graphis",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Schraenke",
+      "file": "94x75_Graphis.m3d",
+      "dims_m": [
+        0.94,
+        0.51,
+        0.75
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.4999
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Stuehle/Barstuhl.m3d",
+      "name": "酒吧椅 (Barstuhl)",
+      "short_name": "Barstuhl",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Stuehle",
+      "file": "Barstuhl.m3d",
+      "dims_m": [
+        0.4424,
+        0.4864,
+        0.9359
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Stuehle/Buerostuhl1.m3d",
+      "name": "办公椅 1 (Buerostuhl1)",
+      "short_name": "Buerostuhl1",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Stuehle",
+      "file": "Buerostuhl1.m3d",
+      "dims_m": [
+        0.6133,
+        0.5298,
+        0.888
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Stuehle/Buerostuhl2.m3d",
+      "name": "办公椅 2 (Buerostuhl2)",
+      "short_name": "Buerostuhl2",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Stuehle",
+      "file": "Buerostuhl2.m3d",
+      "dims_m": [
+        0.5704,
+        0.57,
+        0.93
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": -0.0001,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Stuehle/Drehstuhl1.m3d",
+      "name": "回転椅子１ (Drehstuhl1)",
+      "short_name": "Drehstuhl1",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Stuehle",
+      "file": "Drehstuhl1.m3d",
+      "dims_m": [
+        0.6428,
+        0.6113,
+        1.1098
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        -0.0456
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Stuehle/Drehstuhl2.m3d",
+      "name": "回転椅子２ (Drehstuhl2)",
+      "short_name": "Drehstuhl2",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Stuehle",
+      "file": "Drehstuhl2.m3d",
+      "dims_m": [
+        0.569,
+        0.6213,
+        0.9214
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Stuehle/Drehstuhl3.m3d",
+      "name": "回転椅子３ (Drehstuhl3)",
+      "short_name": "Drehstuhl3",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Stuehle",
+      "file": "Drehstuhl3.m3d",
+      "dims_m": [
+        0.569,
+        0.6213,
+        0.9214
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Stuehle/Freischwinger.m3d",
+      "name": "悬臂椅 (Freischwinger)",
+      "short_name": "Freischwinger",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Stuehle",
+      "file": "Freischwinger.m3d",
+      "dims_m": [
+        0.41,
+        0.497,
+        0.7988
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0094,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Stuehle/Lounge.m3d",
+      "name": "休闲椅 (Lounge)",
+      "short_name": "Lounge",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Stuehle",
+      "file": "Lounge.m3d",
+      "dims_m": [
+        0.6701,
+        1.5339,
+        0.8575
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0001,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Stuehle/Warten_2fach.m3d",
+      "name": "两人座椅 (Warten_2fach)",
+      "short_name": "Warten_2fach",
+      "group": "座椅",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Stuehle",
+      "file": "Warten_2fach.m3d",
+      "dims_m": [
+        0.9984,
+        0.5787,
+        0.7892
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.0438
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Stuehle/Warten_3fach.m3d",
+      "name": "三人座椅 (Warten_3fach)",
+      "short_name": "Warten_3fach",
+      "group": "座椅",
+      "mesh_kind": "sofa",
+      "ir_kind": "sofa",
+      "category": "Moebel",
+      "subcategory": "Stuehle",
+      "file": "Warten_3fach.m3d",
+      "dims_m": [
+        1.4984,
+        0.5787,
+        0.7892
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.0438
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Stuehle/einfacher_Stuhl.m3d",
+      "name": "简单椅子 (einfacher_Stuhl)",
+      "short_name": "einfacher_Stuhl",
+      "group": "座椅",
+      "mesh_kind": "chair",
+      "ir_kind": "chair",
+      "category": "Moebel",
+      "subcategory": "Stuehle",
+      "file": "einfacher_Stuhl.m3d",
+      "dims_m": [
+        0.42,
+        0.5008,
+        0.886
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/100x60_standard.m3d",
+      "name": "100x60 标准桌 (100x60_standard)",
+      "short_name": "100x60_standard",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "100x60_standard.m3d",
+      "dims_m": [
+        1.0,
+        0.6,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/100x80_standard.m3d",
+      "name": "100x80 标准桌 (100x80_standard)",
+      "short_name": "100x80_standard",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "100x80_standard.m3d",
+      "dims_m": [
+        1.0,
+        0.8,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/120x140_delta.m3d",
+      "name": "120x140 桌 (120x140_delta)",
+      "short_name": "120x140_delta",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "120x140_delta.m3d",
+      "dims_m": [
+        1.4,
+        1.2,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/120x60_delta.m3d",
+      "name": "120x60 桌 (120x60_delta)",
+      "short_name": "120x60_delta",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "120x60_delta.m3d",
+      "dims_m": [
+        0.6,
+        1.2,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/120x60_standard.m3d",
+      "name": "120x60 标准桌 (120x60_standard)",
+      "short_name": "120x60_standard",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "120x60_standard.m3d",
+      "dims_m": [
+        1.2,
+        0.6,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/120x80_delta.m3d",
+      "name": "120x80 桌 (120x80_delta)",
+      "short_name": "120x80_delta",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "120x80_delta.m3d",
+      "dims_m": [
+        0.8,
+        1.2,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/120x80_standard.m3d",
+      "name": "120x80 标准桌 (120x80_standard)",
+      "short_name": "120x80_standard",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "120x80_standard.m3d",
+      "dims_m": [
+        1.2,
+        0.8,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/140x60_delta.m3d",
+      "name": "140x60 桌 (140x60_delta)",
+      "short_name": "140x60_delta",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "140x60_delta.m3d",
+      "dims_m": [
+        0.6,
+        1.4,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/140x60_kubisch.m3d",
+      "name": "140x60 立方 (140x60_kubisch)",
+      "short_name": "140x60_kubisch",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "140x60_kubisch.m3d",
+      "dims_m": [
+        0.6,
+        1.4,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/140x60_standard.m3d",
+      "name": "140x60 标准桌 (140x60_standard)",
+      "short_name": "140x60_standard",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "140x60_standard.m3d",
+      "dims_m": [
+        1.4,
+        0.6,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/140x80_delta.m3d",
+      "name": "140x80 桌 (140x80_delta)",
+      "short_name": "140x80_delta",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "140x80_delta.m3d",
+      "dims_m": [
+        0.8,
+        1.4,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/140x80_kubisch.m3d",
+      "name": "140x80 立方 (140x80_kubisch)",
+      "short_name": "140x80_kubisch",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "140x80_kubisch.m3d",
+      "dims_m": [
+        0.8,
+        1.4,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/140x80_standard.m3d",
+      "name": "140x80 标准桌 (140x80_standard)",
+      "short_name": "140x80_standard",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "140x80_standard.m3d",
+      "dims_m": [
+        1.4,
+        0.8,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/160x60_delta.m3d",
+      "name": "160x60 桌 (160x60_delta)",
+      "short_name": "160x60_delta",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "160x60_delta.m3d",
+      "dims_m": [
+        0.6,
+        1.6,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/160x60_kubisch.m3d",
+      "name": "160x60 立方 (160x60_kubisch)",
+      "short_name": "160x60_kubisch",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "160x60_kubisch.m3d",
+      "dims_m": [
+        0.6,
+        1.6,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/160x60_standard.m3d",
+      "name": "160x60 标准桌 (160x60_standard)",
+      "short_name": "160x60_standard",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "160x60_standard.m3d",
+      "dims_m": [
+        1.6,
+        0.6,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/160x80_a_beine.m3d",
+      "name": "160x80 脚 (160x80_a_beine)",
+      "short_name": "160x80_a_beine",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "160x80_a_beine.m3d",
+      "dims_m": [
+        0.8,
+        1.5992,
+        0.75
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/160x80_delta.m3d",
+      "name": "160x80 桌 (160x80_delta)",
+      "short_name": "160x80_delta",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "160x80_delta.m3d",
+      "dims_m": [
+        0.8,
+        1.6,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/160x80_kubisch.m3d",
+      "name": "160x80 立方 (160x80_kubisch)",
+      "short_name": "160x80_kubisch",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "160x80_kubisch.m3d",
+      "dims_m": [
+        0.8,
+        1.6,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/160x80_standard.m3d",
+      "name": "160x80 标准桌 (160x80_standard)",
+      "short_name": "160x80_standard",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "160x80_standard.m3d",
+      "dims_m": [
+        1.6,
+        0.8,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/180x60_delta.m3d",
+      "name": "180x60 桌 (180x60_delta)",
+      "short_name": "180x60_delta",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "180x60_delta.m3d",
+      "dims_m": [
+        0.6,
+        1.8,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/180x60_kubisch.m3d",
+      "name": "180x60 立方 (180x60_kubisch)",
+      "short_name": "180x60_kubisch",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "180x60_kubisch.m3d",
+      "dims_m": [
+        0.6,
+        1.8,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/180x60_standard.m3d",
+      "name": "180x60 标准桌 (180x60_standard)",
+      "short_name": "180x60_standard",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "180x60_standard.m3d",
+      "dims_m": [
+        1.8,
+        0.6,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/180x80_delta.m3d",
+      "name": "180x80 桌 (180x80_delta)",
+      "short_name": "180x80_delta",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "180x80_delta.m3d",
+      "dims_m": [
+        0.8,
+        1.8,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/180x80_kubisch.m3d",
+      "name": "180x80 立方 (180x80_kubisch)",
+      "short_name": "180x80_kubisch",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "180x80_kubisch.m3d",
+      "dims_m": [
+        0.8,
+        1.8,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/180x80_standard.m3d",
+      "name": "180x80 标准桌 (180x80_standard)",
+      "short_name": "180x80_standard",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "180x80_standard.m3d",
+      "dims_m": [
+        1.8,
+        0.8,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/200x100_Konferenz.m3d",
+      "name": "200x100 会议桌 (200x100_Konferenz)",
+      "short_name": "200x100_Konferenz",
+      "group": "会议/办公桌",
+      "mesh_kind": "conference_table",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "200x100_Konferenz.m3d",
+      "dims_m": [
+        2.0,
+        1.0,
+        0.715
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/200x100_a_beine.m3d",
+      "name": "200x100 脚 (200x100_a_beine)",
+      "short_name": "200x100_a_beine",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "200x100_a_beine.m3d",
+      "dims_m": [
+        0.8,
+        1.9992,
+        0.75
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/200x80_a_beine.m3d",
+      "name": "200x80 脚 (200x80_a_beine)",
+      "short_name": "200x80_a_beine",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "200x80_a_beine.m3d",
+      "dims_m": [
+        0.8,
+        1.9992,
+        0.75
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/200x80_delta.m3d",
+      "name": "200x80 桌 (200x80_delta)",
+      "short_name": "200x80_delta",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "200x80_delta.m3d",
+      "dims_m": [
+        0.8,
+        2.0,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/45x55_oval.m3d",
+      "name": "45x55 楕円形 (45x55_oval)",
+      "short_name": "45x55_oval",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "45x55_oval.m3d",
+      "dims_m": [
+        0.546,
+        0.4253,
+        0.5145
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/60x120_couch.m3d",
+      "name": "60x120 矮桌 (60x120_couch)",
+      "short_name": "60x120_couch",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "60x120_couch.m3d",
+      "dims_m": [
+        0.6001,
+        1.2,
+        0.318
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/60x60_couch.m3d",
+      "name": "60x60 矮桌 (60x60_couch)",
+      "short_name": "60x60_couch",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "60x60_couch.m3d",
+      "dims_m": [
+        0.6001,
+        0.6,
+        0.318
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/60x60_standard.m3d",
+      "name": "60x60 标准桌 (60x60_standard)",
+      "short_name": "60x60_standard",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "60x60_standard.m3d",
+      "dims_m": [
+        0.6,
+        0.6,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/60x90_couch.m3d",
+      "name": "60x90 矮桌 (60x90_couch)",
+      "short_name": "60x90_couch",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "60x90_couch.m3d",
+      "dims_m": [
+        0.6001,
+        0.9,
+        0.318
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/62x80_oval.m3d",
+      "name": "62x80 楕円形 (62x80_oval)",
+      "short_name": "62x80_oval",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "62x80_oval.m3d",
+      "dims_m": [
+        0.8026,
+        0.6252,
+        0.52
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/75_bistro_rund.m3d",
+      "name": "75 圆形小桌 (75_bistro_rund)",
+      "short_name": "75_bistro_rund",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "75_bistro_rund.m3d",
+      "dims_m": [
+        0.75,
+        0.7693,
+        0.725
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/75x75_bistro_quadrat.m3d",
+      "name": "75x75 方形小桌 (75x75_bistro_quadrat)",
+      "short_name": "75x75_bistro_quadrat",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "75x75_bistro_quadrat.m3d",
+      "dims_m": [
+        0.75,
+        0.75,
+        0.725
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/80x80_standard.m3d",
+      "name": "80x80 标准桌 (80x80_standard)",
+      "short_name": "80x80_standard",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "80x80_standard.m3d",
+      "dims_m": [
+        0.8,
+        0.8,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Container_gross.m3d",
+      "name": "大收纳柜 (Container_gross)",
+      "short_name": "Container_gross",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "Container_gross.m3d",
+      "dims_m": [
+        0.44,
+        0.82,
+        0.7
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Tische/Container_klein.m3d",
+      "name": "小收纳柜 (Container_klein)",
+      "short_name": "Container_klein",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Tische",
+      "file": "Container_klein.m3d",
+      "dims_m": [
+        0.44,
+        0.82,
+        0.5
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Tische/Eckschreibtische/Eckschreibtisch links.m3d",
+      "name": "左侧转角桌 (Eckschreibtisch links)",
+      "short_name": "Eckschreibtisch links",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Eckschreibtische",
+      "file": "Eckschreibtisch links.m3d",
+      "dims_m": [
+        2.4,
+        1.6,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        -0.0586,
+        0.0664
+      ],
+      "min_z_m": 0.0005,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Eckschreibtische/Eckschreibtisch rechts.m3d",
+      "name": "右侧转角桌 (Eckschreibtisch rechts)",
+      "short_name": "Eckschreibtisch rechts",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Eckschreibtische",
+      "file": "Eckschreibtisch rechts.m3d",
+      "dims_m": [
+        2.4,
+        1.6,
+        0.72
+      ],
+      "pivot_frac_xy": [
+        -0.0573,
+        -0.0625
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Graphis/Tisch_P1+3quarters.m3d",
+      "name": "桌子P1+ 圆边桌 1 (Tisch_P1+3quarters)",
+      "short_name": "Tisch_P1+3quarters",
+      "group": "会议/办公桌",
+      "mesh_kind": "conference_table",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Graphis",
+      "file": "Tisch_P1+3quarters.m3d",
+      "dims_m": [
+        2.8,
+        1.6,
+        0.7503
+      ],
+      "pivot_frac_xy": [
+        -0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Graphis/Tisch_P1+3quartersdx.m3d",
+      "name": "桌子P1+ 圆边桌 2 (Tisch_P1+3quartersdx)",
+      "short_name": "Tisch_P1+3quartersdx",
+      "group": "会议/办公桌",
+      "mesh_kind": "conference_table",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Graphis",
+      "file": "Tisch_P1+3quartersdx.m3d",
+      "dims_m": [
+        2.8,
+        1.6,
+        0.7503
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Graphis/Tisch_P1+M1dx.m3d",
+      "name": "桌子P1+ 长边桌 1 (Tisch_P1+M1dx)",
+      "short_name": "Tisch_P1+M1dx",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Graphis",
+      "file": "Tisch_P1+M1dx.m3d",
+      "dims_m": [
+        2.0,
+        1.9999,
+        0.7499
+      ],
+      "pivot_frac_xy": [
+        -0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Graphis/Tisch_P1.m3d",
+      "name": "桌子P1 (Tisch_P1)",
+      "short_name": "Tisch_P1",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Graphis",
+      "file": "Tisch_P1.m3d",
+      "dims_m": [
+        2.0,
+        0.8,
+        0.7499
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Graphis/Tisch_P14.m3d",
+      "name": "桌子P14 (Tisch_P14)",
+      "short_name": "Tisch_P14",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Graphis",
+      "file": "Tisch_P14.m3d",
+      "dims_m": [
+        2.2,
+        0.8,
+        0.7497
+      ],
+      "pivot_frac_xy": [
+        0.3182,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Graphis/Tisch_P15.m3d",
+      "name": "桌子P15 (Tisch_P15)",
+      "short_name": "Tisch_P15",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Graphis",
+      "file": "Tisch_P15.m3d",
+      "dims_m": [
+        1.6,
+        0.8,
+        0.75
+      ],
+      "pivot_frac_xy": [
+        0.25,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Graphis/Tisch_P2+3quarters.m3d",
+      "name": "桌子P2+ 圆边桌 1 (Tisch_P2+3quarters)",
+      "short_name": "Tisch_P2+3quarters",
+      "group": "会议/办公桌",
+      "mesh_kind": "conference_table",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Graphis",
+      "file": "Tisch_P2+3quarters.m3d",
+      "dims_m": [
+        2.4,
+        1.6,
+        0.75
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Graphis/Tisch_P2+3quartersdx.m3d",
+      "name": "桌子P2+ 圆边桌 2 (Tisch_P2+3quartersdx)",
+      "short_name": "Tisch_P2+3quartersdx",
+      "group": "会议/办公桌",
+      "mesh_kind": "conference_table",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Graphis",
+      "file": "Tisch_P2+3quartersdx.m3d",
+      "dims_m": [
+        2.4,
+        1.6,
+        0.75
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Graphis/Tisch_P2+M2.m3d",
+      "name": "桌子P2+ 长边桌 2 (Tisch_P2+M2)",
+      "short_name": "Tisch_P2+M2",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Graphis",
+      "file": "Tisch_P2+M2.m3d",
+      "dims_m": [
+        1.6,
+        1.6,
+        0.75
+      ],
+      "pivot_frac_xy": [
+        0.4999,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Graphis/Tisch_P2+M2dx.m3d",
+      "name": "桌子P2+ 长边桌 3 (Tisch_P2+M2dx)",
+      "short_name": "Tisch_P2+M2dx",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Graphis",
+      "file": "Tisch_P2+M2dx.m3d",
+      "dims_m": [
+        1.6001,
+        1.5999,
+        0.75
+      ],
+      "pivot_frac_xy": [
+        -0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Graphis/Tisch_P2.m3d",
+      "name": "桌子P2 (Tisch_P2)",
+      "short_name": "Tisch_P2",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Graphis",
+      "file": "Tisch_P2.m3d",
+      "dims_m": [
+        1.6,
+        0.8,
+        0.75
+      ],
+      "pivot_frac_xy": [
+        0.4999,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Graphis/Tisch_P4+P1.m3d",
+      "name": "桌子P4+P1 (Tisch_P4+P1)",
+      "short_name": "Tisch_P4+P1",
+      "group": "会议/办公桌",
+      "mesh_kind": "conference_table",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Graphis",
+      "file": "Tisch_P4+P1.m3d",
+      "dims_m": [
+        1.6,
+        3.6,
+        0.7505
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Graphis/Tisch_P4+P2.m3d",
+      "name": "桌子P4+P2 (Tisch_P4+P2)",
+      "short_name": "Tisch_P4+P2",
+      "group": "会议/办公桌",
+      "mesh_kind": "conference_table",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Graphis",
+      "file": "Tisch_P4+P2.m3d",
+      "dims_m": [
+        1.6,
+        3.2001,
+        0.7505
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Nomos_detailliert/200X100_linker_Container.m3d",
+      "name": "200x100 左侧抽屉桌 (200X100_linker_Container)",
+      "short_name": "200X100_linker_Container",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Tische\\Nomos_detailliert",
+      "file": "200X100_linker_Container.m3d",
+      "dims_m": [
+        2.0,
+        1.0071,
+        0.758
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        -0.0035
+      ],
+      "min_z_m": -0.0003,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Tische/Nomos_detailliert/200X100_rechter_Container.m3d",
+      "name": "200x100 右侧抽屉桌 (200X100_rechter_Container)",
+      "short_name": "200X100_rechter_Container",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Tische\\Nomos_detailliert",
+      "file": "200X100_rechter_Container.m3d",
+      "dims_m": [
+        2.0,
+        1.0071,
+        0.758
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0035
+      ],
+      "min_z_m": -0.0003,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Tische/Nomos_detailliert/200X60_linker_Container.m3d",
+      "name": "200X60 左侧抽屉桌 (200X60_linker_Container)",
+      "short_name": "200X60_linker_Container",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Tische\\Nomos_detailliert",
+      "file": "200X60_linker_Container.m3d",
+      "dims_m": [
+        2.0,
+        0.605,
+        0.758
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        -0.0041
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Tische/Nomos_detailliert/200X80_linker_Container.m3d",
+      "name": "200X80 左侧抽屉桌 (200X80_linker_Container)",
+      "short_name": "200X80_linker_Container",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Tische\\Nomos_detailliert",
+      "file": "200X80_linker_Container.m3d",
+      "dims_m": [
+        2.0,
+        0.804,
+        0.758
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        -0.0025
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Tische/Nomos_detailliert/200X80_rechter_Container.m3d",
+      "name": "200X80 右侧抽屉桌 (200X80_rechter_Container)",
+      "short_name": "200X80_rechter_Container",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Tische\\Nomos_detailliert",
+      "file": "200X80_rechter_Container.m3d",
+      "dims_m": [
+        2.0,
+        0.804,
+        0.758
+      ],
+      "pivot_frac_xy": [
+        0.0005,
+        -0.0025
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Tische/Nomos_detailliert/Container_Nomos.m3d",
+      "name": "拉杆抽屉柜 (Container_Nomos)",
+      "short_name": "Container_Nomos",
+      "group": "文件柜/书架",
+      "mesh_kind": "cabinet",
+      "ir_kind": "cabinet",
+      "category": "Moebel",
+      "subcategory": "Tische\\Nomos_detailliert",
+      "file": "Container_Nomos.m3d",
+      "dims_m": [
+        0.4,
+        0.585,
+        0.698
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        -0.0214
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": true
+    },
+    {
+      "id": "Moebel/Tische/Zeichentische/160x80_technisch.m3d",
+      "name": "160x80 建筑用立画板 (160x80_technisch)",
+      "short_name": "160x80_technisch",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Zeichentische",
+      "file": "160x80_technisch.m3d",
+      "dims_m": [
+        0.6,
+        1.6,
+        1.7139
+      ],
+      "pivot_frac_xy": [
+        0.5,
+        -0.4999
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Zeichentische/200x100_ohne_Lineal.m3d",
+      "name": "200x100 无标尺建筑用画板 (200x100_ohne_Lineal)",
+      "short_name": "200x100_ohne_Lineal",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Zeichentische",
+      "file": "200x100_ohne_Lineal.m3d",
+      "dims_m": [
+        0.6,
+        1.9992,
+        1.8357
+      ],
+      "pivot_frac_xy": [
+        0.487,
+        -0.5001
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Zeichentische/200x100_technisch.m3d",
+      "name": "200x100 建筑用立画板 (200x100_technisch)",
+      "short_name": "200x100_technisch",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Zeichentische",
+      "file": "200x100_technisch.m3d",
+      "dims_m": [
+        0.6,
+        2.0,
+        1.8988
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        -0.5
+      ],
+      "min_z_m": -0.0004,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Tische/Zeichentische/200x80_technisch.m3d",
+      "name": "200x80 建筑用立画板 (200x80_technisch)",
+      "short_name": "200x80_technisch",
+      "group": "会议/办公桌",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Tische\\Zeichentische",
+      "file": "200x80_technisch.m3d",
+      "dims_m": [
+        0.6,
+        2.0,
+        1.7147
+      ],
+      "pivot_frac_xy": [
+        0.4993,
+        -0.5
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Werkbaenke/Modell1_150x75.m3d",
+      "name": "150x75 书桌 1 (Modell1_150x75)",
+      "short_name": "Modell1_150x75",
+      "group": "工作台/其他",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Werkbaenke",
+      "file": "Modell1_150x75.m3d",
+      "dims_m": [
+        1.5,
+        0.75,
+        0.85
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Werkbaenke/Modell2_200x75.m3d",
+      "name": "200x75 书桌 2 (Modell2_200x75)",
+      "short_name": "Modell2_200x75",
+      "group": "工作台/其他",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Werkbaenke",
+      "file": "Modell2_200x75.m3d",
+      "dims_m": [
+        2.0,
+        0.75,
+        0.85
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Werkbaenke/Modell3_150x75.m3d",
+      "name": "150x75 书桌 3 (Modell3_150x75)",
+      "short_name": "Modell3_150x75",
+      "group": "工作台/其他",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Werkbaenke",
+      "file": "Modell3_150x75.m3d",
+      "dims_m": [
+        1.5,
+        0.75,
+        0.85
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Werkbaenke/Modell4_200x75.m3d",
+      "name": "200x75 书桌 4 (Modell4_200x75)",
+      "short_name": "Modell4_200x75",
+      "group": "工作台/其他",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Werkbaenke",
+      "file": "Modell4_200x75.m3d",
+      "dims_m": [
+        2.0,
+        0.75,
+        0.85
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Werkbaenke/Modell5_270x110.m3d",
+      "name": "270x110 书桌 5 (Modell5_270x110)",
+      "short_name": "Modell5_270x110",
+      "group": "工作台/其他",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Werkbaenke",
+      "file": "Modell5_270x110.m3d",
+      "dims_m": [
+        2.7,
+        1.1,
+        1.0
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.2273
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Werkbaenke/Schraubstock.m3d",
+      "name": "万力 (Schraubstock)",
+      "short_name": "Schraubstock",
+      "group": "工作台/其他",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Werkbaenke",
+      "file": "Schraubstock.m3d",
+      "dims_m": [
+        0.1872,
+        0.4,
+        0.45
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    },
+    {
+      "id": "Moebel/Werkbaenke/Werkstatt.m3d",
+      "name": "工房 (Werkstatt)",
+      "short_name": "Werkstatt",
+      "group": "工作台/其他",
+      "mesh_kind": "desk",
+      "ir_kind": "table",
+      "category": "Moebel",
+      "subcategory": "Werkbaenke",
+      "file": "Werkstatt.m3d",
+      "dims_m": [
+        2.378,
+        1.1,
+        2.15
+      ],
+      "pivot_frac_xy": [
+        0.0,
+        0.0
+      ],
+      "min_z_m": 0.0,
+      "wall_facing": false
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 // ── v1.12.0 Magpie/BetterGI 固定左栏 4 页工作台 + 家具三级命中徽章 ──────────
 const LAYOUT_KEY = 'gs_layout';
 const PAGE_KEY = 'gs_page';
-const VALID_PAGES = ['start', 'drawing', 'lighting', 'delivery'];
+const VALID_PAGES = ['start', 'drawing', 'room3d', 'lighting', 'delivery'];
 
 function _normalizeTier(raw) {
   const s = String(raw || '').trim().toUpperCase();
@@ -71,7 +71,10 @@ function setSidebarPage(page) {
     b.setAttribute('aria-selected', on ? 'true' : 'false');
   });
   if (root.dataset.layout === 'sidebar') {
-    if (p === 'drawing') {
+    if ($('gs-room3d-page')) $('gs-room3d-page').hidden = (p !== 'room3d');
+    if (p === 'room3d') {
+      if (typeof window.__gsOpenRoom3dHost === 'function') window.__gsOpenRoom3dHost();
+    } else if (p === 'drawing') {
       if (typeof setActiveStep === 'function') setActiveStep(1, { noScroll: true });
       if ($('pane-step3')) $('pane-step3').hidden = true;
       if (typeof setPlanView === 'function' && planView !== 'overlay') setPlanView('overlay');

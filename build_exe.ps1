@@ -199,6 +199,7 @@ if ($LASTEXITCODE -ne 0) { throw "scrub_snapshot 失败 exit=$LASTEXITCODE" }
     --paths $SA `
     --runtime-hook "$SA\_pyi_runtime_hook.py" `
     --add-data "$SA\ui.html;." `
+    --add-data "$SA\room3d;room3d" `
     --add-data "$SA\tools;tools" `
     --add-data "$SA\samples;samples" `
     --add-data "$SA\criteria;criteria" `
