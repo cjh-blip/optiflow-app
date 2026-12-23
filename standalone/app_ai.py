@@ -420,6 +420,116 @@ def _ai_vision_review(b: dict) -> tuple[int, dict]:
     return 200, res
 
 
+def _pick_best_run_svg(rid: str | None, preference: str = "auto") -> tuple[str | None, str, Path | None]:
+    """按偏好解析可附带的运行图（auto 优先 isolux_predicted.svg，其次 overlay.svg）。"""
+    pref = (preference or "auto").strip().lower()
+    if pref == "none":
+        return rid, "", None
+    candidates = ("isolux", "overlay") if pref == "auto" else (pref,)
+    for key in candidates:
+        if key not in _VISION_ARTIFACTS:
+            continue
+        svg_name, lbl = _VISION_ARTIFACTS[key]
+        if rid:
+            p = _ap._run_artifact_file(rid, svg_name)
+            if p is not None and p.is_file():
+                return rid, lbl, p
+        fb_rid, fb_path = _resolve_latest_svg_artifact(svg_name)
+        if fb_path is not None and fb_path.is_file():
+            return (rid or fb_rid), lbl, fb_path
+    return rid, "", None
+
+
+def _decode_vision_upload(b: dict) -> tuple[dict | None, str, tuple[int, dict] | None]:
+    """解析可选的上传图片 / PDF Base64，成功返回 (attachment, label, None)。"""
+    raw_b64 = str(b.get("file_base64") or b.get("image_base64") or "").strip()
+    if not raw_b64:
+        return None, "", None
+    mime = str(b.get("mime_type") or "").strip().lower()
+    if raw_b64.startswith("data:") and "," in raw_b64:
+        header, raw_b64 = raw_b64.split(",", 1)
+        if not mime and ";" in header:
+            mime = header[5:].split(";", 1)[0].strip().lower()
+    if mime not in _VISION_ALLOWED_MIMES:
+        return None, "", (400, _ap._fail(
+            "unsupported_mime_type",
+            f"不支持的文件类型：{mime or '未知'}（仅支持 PNG / JPEG / WebP / PDF）",
+        ))
+    try:
+        decoded = base64.b64decode(raw_b64, validate=True)
+    except Exception:  # noqa: BLE001
+        return None, "", (400, _ap._fail("invalid_base64", "上传内容不是有效的 Base64 编码"))
+    if len(decoded) > _VISION_MAX_BYTES:
+        return None, "", (400, _ap._fail("file_too_large", "上传文件超过 10 MB 限制，请压缩后重试"))
+    att_type = "document" if mime == "application/pdf" else "image"
+    filename = str(b.get("filename") or "").strip()
+    label = filename or ("PDF 报表/文档" if att_type == "document" else "上传图像")
+    return {"type": att_type, "mime_type": mime, "data_b64": base64.b64encode(decoded).decode("ascii")}, label, None
+
+
+def _ai_chat(b: dict) -> tuple[int, dict]:
+    """POST /api/ai/chat — 极简统一对话入口（自动附上下文/国标/运行图，受控人审 diff）。"""
+    _ap.core._ensure_optiflow_summary()
+    from optiflow.assistant_chat import run_assistant_chat
+    from optiflow.gb_rag import search_gb_clauses
+
+    message = str(b.get("message") or b.get("text") or b.get("question") or "").strip()
+    rid = str(b.get("run_id") or "").strip() or None
+    prev_id = str(b.get("previous_interaction_id") or "").strip() or None
+    attach_view = str(b.get("attach_view") or "auto").strip().lower()
+
+    att, att_label, att_err = _decode_vision_upload(b)
+    if att_err is not None:
+        return att_err
+    if not message and att is None:
+        return 400, _ap._fail("missing_message", "先输入一句话，或上传一张图纸/照片/PDF")
+
+    attachments: list[dict] = []
+    if att is not None:
+        attachments.append(att)
+    elif attach_view != "none" and (not prev_id or attach_view != "auto"):
+        picked_rid, picked_lbl, svg_path = _pick_best_run_svg(rid, attach_view)
+        if svg_path is not None and svg_path.is_file():
+            try:
+                png_b64 = _rasterize_svg_to_png_b64(svg_path)
+            except Exception:  # noqa: BLE001
+                png_b64 = ""
+            if png_b64:
+                rid = picked_rid
+                att_label = picked_lbl
+                attachments.append({"type": "image", "mime_type": "image/png", "data_b64": png_b64})
+
+    run_context = _collect_run_visual_context(rid)
+    cur_state = dict(b.get("current_state") or {})
+    if "criteria" not in cur_state:
+        rules, _ = _ap.criteria_mod.effective(_ap.WORK)
+        cur_state["criteria"] = {k: (v.get("value") if isinstance(v, dict) else v) for k, v in rules.items()}
+    if cur_state.get("target_lux") is not None and "target_lux" not in run_context:
+        run_context["target_lux"] = cur_state["target_lux"]
+
+    gb_hits: list[dict] = []
+    if message:
+        try:
+            lib_dir = Path(_ap.WORK) / "criteria_lib"
+            gb_hits = list(search_gb_clauses(message, lib_dir=lib_dir, top_k=3).get("hits") or [])
+        except Exception:  # noqa: BLE001
+            gb_hits = []
+
+    res = run_assistant_chat(
+        message,
+        attachments=attachments,
+        run_context=run_context,
+        current_state=cur_state,
+        gb_hits=gb_hits,
+        previous_interaction_id=prev_id,
+        llm_config=_load_raw_ai_cfg(),
+    )
+    if rid:
+        res["run_id"] = rid
+    res["attached_label"] = att_label
+    return 200, res
+
+
 def _load_ws_meta() -> dict:
     p = _ws_meta_path()
     if not p.is_file():

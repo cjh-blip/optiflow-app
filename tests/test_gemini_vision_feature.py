@@ -268,3 +268,104 @@ def test_ui_bundle_and_server_module_limits() -> None:
         lines = len((STANDALONE / py).read_text(encoding="utf-8").splitlines())
         assert lines <= 800, f"{py} exceeds 800 lines ({lines})"
     assert "bindEnterSubmit('ai-vision-prompt'" in ui
+
+
+def test_ai_chat_unified_endpoint_and_ui(srv, monkeypatch: pytest.MonkeyPatch) -> None:
+    s, _, app = srv
+    port = s.server_address[1]
+
+    # Empty request -> 400
+    c_err, _ = _req(port, "/api/ai/chat", {"message": "   "})
+    assert c_err == 400
+
+    # Offline onboarding question without any drawing loaded
+    c_off, off = _req(port, "/api/ai/chat", {"message": "我不知道从哪开始"})
+    assert c_off == 200 and off["ok"] is True and off["mode"] == "offline_deterministic"
+    assert off["reply"] and off["follow_ups"]
+
+    # Seed run with overlay.svg and verify auto-attach + Gemini mock multi-turn
+    rid = app._ensure_run({}, kind="chat_test")
+    art = app._run_artifact_dir(rid)
+    (art / "ir.json").write_text(
+        json.dumps({"storeys": [{"name": "F1", "spaces": [{"name": "办公区", "luminaires": [{"x": 1, "y": 1}]}]}]}),
+        encoding="utf-8",
+    )
+    (art / "overlay.svg").write_text(_tiny_svg(), encoding="utf-8")
+
+    _req(
+        port,
+        "/api/ai/config",
+        {"action": "save", "provider": "gemini", "model": "gemini-helium", "api_key": "fake-key", "enabled": True},
+    )
+    app.core._ensure_optiflow_summary()
+    from optiflow import llm_client
+
+    seen: list[Dict[str, Any]] = []
+
+    class _FakeResp:
+        def __init__(self, payload: Dict[str, Any]) -> None:
+            self._b = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+        def read(self) -> bytes:
+            return self._b
+
+        def __enter__(self) -> "_FakeResp":
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            return None
+
+    class _FakeOpener:
+        def open(self, req, timeout=60.0):  # noqa: ARG002
+            seen.append(json.loads(req.data.decode("utf-8")))
+            return _FakeResp(
+                {
+                    "id": f"chat-{len(seen)}",
+                    "steps": [
+                        {
+                            "type": "model_output",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": json.dumps(
+                                        {
+                                            "reply": "我看到当前核对图有 1 盏灯。",
+                                            "recommended_actions": [],
+                                            "gb_references": [],
+                                            "follow_ups": ["查看照度标准"],
+                                        },
+                                        ensure_ascii=False,
+                                    ),
+                                }
+                            ],
+                        }
+                    ],
+                }
+            )
+
+    monkeypatch.setattr(llm_client, "_build_opener", lambda url: _FakeOpener())
+
+    c1, r1 = _req(port, "/api/ai/chat", {"message": "帮我看看", "run_id": rid})
+    assert c1 == 200 and r1["ok"] is True and r1["mode"] == "gemini_multimodal"
+    assert r1["attached_label"] == "核对图 (overlay.svg)"
+    assert seen[0]["input"][1]["type"] == "image"
+
+    c2, r2 = _req(port, "/api/ai/chat", {"message": "那照度够吗", "run_id": rid, "previous_interaction_id": r1["interaction_id"]})
+    assert c2 == 200 and r2["interaction_id"] == "chat-2"
+    assert seen[1]["previous_interaction_id"] == "chat-1"
+    assert isinstance(seen[1]["input"], str)
+
+    ui = (STANDALONE / "ui.html").read_text(encoding="utf-8-sig")
+    for eid in (
+        "ai-pane-chat",
+        "ai-chat-stream",
+        "ai-chat-empty",
+        "ai-chat-input",
+        "ai-chat-send",
+        "ai-chat-new",
+        "ai-cfg-toggle",
+        "ai-advanced-tools",
+    ):
+        assert f'id="{eid}"' in ui
+    for py in ("app.py", "app_ai.py", "app_routes_ext.py"):
+        assert len((STANDALONE / py).read_text(encoding="utf-8").splitlines()) <= 800

@@ -571,6 +571,48 @@ body.gs-resizing-drawer iframe{pointer-events:none}
 .wb-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .wb-acts{display:flex;gap:6px;flex-wrap:wrap}
 .ai-box{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.ai-drawer-body{overflow:hidden;padding:0;gap:0}
+.ai-chat-pane{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding-top:4px}
+.ai-chat-stream{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:4px 2px 8px}
+.ai-chat-empty{margin:auto 0;padding:14px 8px;display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center}
+.ai-chat-title{font-size:15px;font-weight:700;color:var(--fg)}
+.ai-chat-ctx{padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg-soft);font-size:11px}
+.ai-chat-starters{display:flex;flex-direction:column;gap:6px;width:100%;max-width:340px;margin-top:4px}
+.ai-chat-starter{width:100%;text-align:left;border:1px solid var(--line);background:var(--bg-soft);color:var(--fg);
+  border-radius:10px;padding:8px 10px;font-size:12px;cursor:pointer;transition:border-color .15s,background .15s}
+.ai-chat-starter:hover{border-color:var(--accent-deep);background:var(--tint)}
+.ai-chat-list{display:flex;flex-direction:column;gap:10px}
+.ai-msg{display:flex;flex-direction:column;gap:4px;max-width:92%}
+.ai-msg.user{align-self:flex-end;align-items:flex-end}
+.ai-msg.assistant{align-self:flex-start;align-items:flex-start;width:100%;max-width:100%}
+.ai-msg-bubble{border-radius:12px;padding:8px 11px;font-size:12.5px;line-height:1.55;word-break:break-word}
+.ai-msg.user .ai-msg-bubble{background:var(--accent);color:var(--ink);border-bottom-right-radius:4px}
+.ai-msg.assistant .ai-msg-bubble{background:var(--bg-soft);border:1px solid var(--line);color:var(--fg);border-bottom-left-radius:4px;width:100%}
+.ai-msg-bubble ul{margin:4px 0 0;padding-left:18px}
+.ai-msg-bubble li{margin:2px 0}
+.ai-msg-meta{font-size:10.5px;color:var(--fg-dim);padding:0 2px}
+.ai-msg-err{border-color:var(--warn,#c2410c)!important;color:var(--warn,#c2410c)!important}
+.ai-msg-fus{display:flex;gap:5px;flex-wrap:wrap;margin-top:2px}
+.ai-msg-fu{border:1px solid var(--line);background:var(--surface);color:var(--fg-dim);border-radius:999px;
+  padding:3px 9px;font-size:11px;cursor:pointer;transition:border-color .15s,color .15s}
+.ai-msg-fu:hover{border-color:var(--accent-deep);color:var(--fg)}
+.ai-chat-composer{flex:0 0 auto;border:1px solid var(--line-strong);border-radius:12px;background:var(--bg-soft);
+  padding:6px 8px;display:flex;flex-direction:column;gap:5px}
+.ai-chat-composer.dragover{border-color:var(--accent-deep);background:var(--tint)}
+.ai-chat-attach-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px}
+.ai-chat-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;
+  border:1px solid var(--accent-deep);background:var(--tint);color:var(--fg);font-size:11px}
+.ai-chat-chip button{border:none;background:none;color:inherit;cursor:pointer;padding:0 2px;font-size:12px;line-height:1}
+.ai-chat-input-row{display:flex;align-items:flex-end;gap:6px}
+.ai-chat-input-row textarea{flex:1 1 auto;min-width:0;resize:none;border:none;background:transparent;
+  color:var(--fg);font:inherit;font-size:12.5px;line-height:1.45;padding:4px 2px;max-height:120px;outline:none}
+.ai-chat-icon-btn{padding:4px 7px;min-width:0}
+.ai-chat-view-toggle{white-space:nowrap;font-size:11px;padding:4px 7px}
+.ai-chat-view-toggle.on{border-color:var(--accent-deep);background:var(--tint);color:var(--fg);font-weight:600}
+.ai-cfg-pane{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-top:4px}
+.ai-adv-tools{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+.ai-adv-tools>summary{cursor:pointer;font-size:12px;color:var(--fg-dim);user-select:none}
+.ai-cfg-pane[hidden],.ai-chat-pane[hidden]{display:none}
 .ai-diff-card{margin-top:8px;border:1px solid var(--accent-deep);border-radius:8px;background:var(--tint);padding:8px 10px;font-size:11.5px}
 .ai-diff-tbl{width:100%;border-collapse:collapse;font-size:11px;margin:4px 0}
 .ai-diff-tbl th,.ai-diff-tbl td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:left}
@@ -1229,55 +1271,40 @@ html[data-layout="sidebar"][data-page="delivery"] .plan .ov-legend{display:none!
 
 <aside class="drawer drawer-right" id="ai-drawer" aria-label="AI 助手与国标检索" hidden>
   <div class="drawer-head">
-    <b>AI 助手（受控人审 · 无模型自足）</b>
+    <b>AI 助手</b>
+    <button class="btn sm" id="ai-chat-new" type="button" title="开始新对话">新对话</button>
+    <button class="btn sm" id="ai-cfg-toggle" type="button" title="模型设置与高级工具">设置</button>
     <button class="btn sm drawer-wide-btn" id="ai-wide" type="button" title="切换宽屏/默认宽度">加宽</button>
     <button class="btn sm" id="ai-close" type="button">关闭</button>
   </div>
-  <div class="drawer-tabs">
-    <button class="btn sm on" id="ai-tab-intent" type="button" data-pane="intent">对话改参</button>
-    <button class="btn sm" id="ai-tab-purpose" type="button" data-pane="purpose">用途识别</button>
-    <button class="btn sm" id="ai-tab-vision" type="button" data-pane="vision">视觉审图</button>
-    <button class="btn sm" id="ai-tab-gb" type="button" data-pane="gb">国标 RAG</button>
-    <button class="btn sm" id="ai-tab-cfg" type="button" data-pane="cfg">模型设置</button>
-  </div>
-  <div class="drawer-body">
-    <div id="ai-pane-intent">
-      <p class="hint">输入指令（仅生成参数 diff 预览，确认后才生效）：如「把目标照度改成 750」「筛选 4000K、35W 以下面板灯」</p>
-      <div class="row"><input id="ai-intent-input" class="path" placeholder="输入改参或筛选指令…"><button class="btn sm primary" id="ai-intent-run" type="button">解析</button></div>
-      <div id="ai-intent-preview" class="ai-box"></div>
-    </div>
-    <div id="ai-pane-purpose" hidden>
-      <p class="hint">识别当前图纸房间国标类别与圆桌/模糊家具用途（高置信建议＋低置信追问）：</p>
-      <div class="row"><input id="ai-purpose-hint" class="path" placeholder="补充用途线索（如：远程视频会议、圆桌讨论）"><button class="btn sm primary" id="ai-purpose-run" type="button">识别</button></div>
-      <div id="ai-purpose-out" class="ai-box"></div>
-    </div>
-    <div id="ai-pane-vision" hidden>
-      <p class="hint">使用 Google Gemini 多模态分析当前核对图 / 热力图 / C0 / UGR，或上传现场照片 / 平面截图 / DIALux 报表 PDF（支持多轮追问与受控 diff 人审）。</p>
-      <div class="row">
-        <select id="ai-vision-source" class="path" aria-label="审图来源">
-          <option value="overlay">当前核对图 (overlay.svg)</option>
-          <option value="isolux">当前等照度热力图</option>
-          <option value="c0">当前 C0 朝向图</option>
-          <option value="ugr">当前 UGR 眩光图</option>
-          <option value="upload">上传现场照片 / 截图 / PDF</option>
-        </select>
+  <div class="drawer-body ai-drawer-body">
+    <div id="ai-pane-chat" class="ai-chat-pane">
+      <div id="ai-chat-stream" class="ai-chat-stream">
+        <div id="ai-chat-empty" class="ai-chat-empty">
+          <div class="ai-chat-title">有什么可以帮你？</div>
+          <p class="hint">不用先选功能，直接打字、贴图或上传 PDF。不知道从哪开始也没关系，点下面任一句试试。</p>
+          <div id="ai-chat-ctx" class="ai-chat-ctx hint">当前未载入图纸</div>
+          <div id="ai-chat-starters" class="ai-chat-starters"></div>
+        </div>
+        <div id="ai-chat-list" class="ai-chat-list"></div>
       </div>
-      <div class="row" id="ai-vision-file-row" hidden>
-        <input id="ai-vision-file" type="file" accept="image/png,image/jpeg,image/webp,application/pdf">
+      <div id="ai-chat-composer" class="ai-chat-composer">
+        <div id="ai-chat-attach-bar" class="ai-chat-attach-bar" hidden></div>
+        <div class="ai-chat-input-row">
+          <input id="ai-chat-file" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" hidden>
+          <button class="btn sm ai-chat-icon-btn" id="ai-chat-pick" type="button" title="上传图片或 PDF">📎</button>
+          <button class="btn sm ai-chat-view-toggle" id="ai-chat-attach-view" type="button" title="自动附带当前运行图" hidden>附当前图</button>
+          <textarea id="ai-chat-input" rows="1" placeholder="直接问我任何问题，或粘贴/拖入图纸与照片…"></textarea>
+          <button class="btn sm primary" id="ai-chat-send" type="button">发送</button>
+        </div>
       </div>
-      <div class="row">
-        <input id="ai-vision-prompt" class="path" placeholder="可选提问：如「暗区在哪？哪些灯位需要调整？」">
-        <button class="btn sm primary" id="ai-vision-run" type="button">视觉审图</button>
-        <button class="btn sm" id="ai-vision-reset" type="button">新对话</button>
+    </div>
+
+    <div id="ai-pane-cfg" class="ai-cfg-pane" hidden>
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <b>模型设置</b>
+        <button class="btn sm" id="ai-cfg-back" type="button">返回对话</button>
       </div>
-      <div id="ai-vision-out" class="ai-box"></div>
-    </div>
-    <div id="ai-pane-gb" hidden>
-      <p class="hint">检索 GB/T 50034-2024 核验条文（带 PDF 页码溯源，支持一键套用判据）：</p>
-      <div class="row"><input id="ai-gb-input" class="path" placeholder="搜索场所或条文（如：视频会议室、维护系数、LPD）"><button class="btn sm primary" id="ai-gb-run" type="button">检索</button></div>
-      <div id="ai-gb-out" class="ai-box"></div>
-    </div>
-    <div id="ai-pane-cfg" hidden>
       <p class="hint">可选连接 Google Gemini（Interactions API，默认 <code>gemini-helium</code>，支持 <code>gemini-4-neon</code> / <code>gemini-4-carbon</code>，可设环境变量 <code>GEMINI_API_KEY</code>）或本机 Magpie（<code>http://127.0.0.1:3425/v1</code>）；关闭时所有主流程 100% 离线确定性可用。</p>
       <div class="row">
         <label class="lbl" for="ai-cfg-provider">服务提供商</label>
@@ -1295,6 +1322,52 @@ html[data-layout="sidebar"][data-page="delivery"] .plan .ov-legend{display:none!
         <button class="btn sm" id="ai-cfg-test" type="button">测试连通</button>
       </div>
       <p class="hint" id="ai-cfg-status">当前：离线确定性模式</p>
+
+      <details id="ai-advanced-tools" class="ai-adv-tools">
+        <summary>高级单项工具（改参 / 用途 / 审图 / 国标）</summary>
+        <div class="drawer-tabs" style="margin-top:8px">
+          <button class="btn sm on" id="ai-tab-intent" type="button" data-pane="intent">对话改参</button>
+          <button class="btn sm" id="ai-tab-purpose" type="button" data-pane="purpose">用途识别</button>
+          <button class="btn sm" id="ai-tab-vision" type="button" data-pane="vision">视觉审图</button>
+          <button class="btn sm" id="ai-tab-gb" type="button" data-pane="gb">国标 RAG</button>
+        </div>
+        <div id="ai-pane-intent">
+          <p class="hint">输入指令（仅生成参数 diff 预览，确认后才生效）：如「把目标照度改成 750」「筛选 4000K、35W 以下面板灯」</p>
+          <div class="row"><input id="ai-intent-input" class="path" placeholder="输入改参或筛选指令…"><button class="btn sm primary" id="ai-intent-run" type="button">解析</button></div>
+          <div id="ai-intent-preview" class="ai-box"></div>
+        </div>
+        <div id="ai-pane-purpose" hidden>
+          <p class="hint">识别当前图纸房间国标类别与圆桌/模糊家具用途（高置信建议＋低置信追问）：</p>
+          <div class="row"><input id="ai-purpose-hint" class="path" placeholder="补充用途线索（如：远程视频会议、圆桌讨论）"><button class="btn sm primary" id="ai-purpose-run" type="button">识别</button></div>
+          <div id="ai-purpose-out" class="ai-box"></div>
+        </div>
+        <div id="ai-pane-vision" hidden>
+          <p class="hint">使用 Google Gemini 多模态分析当前核对图 / 热力图 / C0 / UGR，或上传现场照片 / 平面截图 / DIALux 报表 PDF。</p>
+          <div class="row">
+            <select id="ai-vision-source" class="path" aria-label="审图来源">
+              <option value="overlay">当前核对图 (overlay.svg)</option>
+              <option value="isolux">当前等照度热力图</option>
+              <option value="c0">当前 C0 朝向图</option>
+              <option value="ugr">当前 UGR 眩光图</option>
+              <option value="upload">上传现场照片 / 截图 / PDF</option>
+            </select>
+          </div>
+          <div class="row" id="ai-vision-file-row" hidden>
+            <input id="ai-vision-file" type="file" accept="image/png,image/jpeg,image/webp,application/pdf">
+          </div>
+          <div class="row">
+            <input id="ai-vision-prompt" class="path" placeholder="可选提问：如「暗区在哪？哪些灯位需要调整？」">
+            <button class="btn sm primary" id="ai-vision-run" type="button">视觉审图</button>
+            <button class="btn sm" id="ai-vision-reset" type="button">新对话</button>
+          </div>
+          <div id="ai-vision-out" class="ai-box"></div>
+        </div>
+        <div id="ai-pane-gb" hidden>
+          <p class="hint">检索 GB/T 50034-2024 核验条文（带 PDF 页码溯源，支持一键套用判据）：</p>
+          <div class="row"><input id="ai-gb-input" class="path" placeholder="搜索场所或条文（如：视频会议室、维护系数、LPD）"><button class="btn sm primary" id="ai-gb-run" type="button">检索</button></div>
+          <div id="ai-gb-out" class="ai-box"></div>
+        </div>
+      </details>
     </div>
   </div>
 </aside>
@@ -4624,6 +4697,212 @@ async function refreshAiConfigUi() {
     if ($('ai-cfg-status')) $('ai-cfg-status').textContent = r.configured ? `已启用大模型：${label}` : '当前：100% 离线确定性模式（未启用外部模型）';
     if ($('btn-ai-open')) $('btn-ai-open').textContent = r.configured ? `AI 助手 · ${prov === 'gemini' ? 'Gemini' : '已连模型'}` : 'AI 助手 · 离线';
   } catch { /* 静默保留离线态 */ }
+  refreshAiChatContext();
+}
+
+// ── 极简统一对话流（无需预选功能页签） ──────────────────────────────────────
+let AI_CHAT_INTERACTION_ID = null;
+let AI_CHAT_BUSY = false;
+let AI_CHAT_PENDING_FILE = null; // { name, mime, b64 }
+let AI_CHAT_USE_VIEW = true;
+
+function _aiHasRunView() {
+  return Boolean(LAST_RUN || (typeof RUN !== 'undefined' && RUN && RUN.job) || (typeof PHOTO_VIZ !== 'undefined' && PHOTO_VIZ && (PHOTO_VIZ.isoluxBeforeSvg || PHOTO_VIZ.overlaySvg)));
+}
+
+function _aiActiveRunId() {
+  return LAST_RUN || (typeof RUN !== 'undefined' && RUN && RUN.job) || '';
+}
+
+function _setAiDrawerView(mode) {
+  const showCfg = mode === 'cfg';
+  if ($('ai-pane-chat')) $('ai-pane-chat').hidden = showCfg;
+  if ($('ai-pane-cfg')) $('ai-pane-cfg').hidden = !showCfg;
+  if ($('ai-cfg-toggle')) $('ai-cfg-toggle').textContent = showCfg ? '对话' : '设置';
+}
+
+function _renderAiAttachBar() {
+  const bar = $('ai-chat-attach-bar');
+  const viewBtn = $('ai-chat-attach-view');
+  const hasView = _aiHasRunView();
+  if (viewBtn) {
+    viewBtn.hidden = !hasView || Boolean(AI_CHAT_PENDING_FILE);
+    viewBtn.classList.toggle('on', Boolean(AI_CHAT_USE_VIEW && !AI_CHAT_PENDING_FILE));
+  }
+  if (!bar) return;
+  if (AI_CHAT_PENDING_FILE) {
+    bar.hidden = false;
+    bar.innerHTML = `<span class="ai-chat-chip">${esc(AI_CHAT_PENDING_FILE.name)} <button type="button" id="ai-chat-clear-file" title="移除附件">×</button></span>`;
+    if ($('ai-chat-clear-file')) $('ai-chat-clear-file').onclick = () => {
+      AI_CHAT_PENDING_FILE = null;
+      if ($('ai-chat-file')) $('ai-chat-file').value = '';
+      _renderAiAttachBar();
+    };
+  } else {
+    bar.hidden = true;
+    bar.innerHTML = '';
+  }
+}
+
+function refreshAiChatContext() {
+  const ctxEl = $('ai-chat-ctx');
+  const startersEl = $('ai-chat-starters');
+  const hasView = _aiHasRunView();
+  const rid = _aiActiveRunId();
+  if (ctxEl) {
+    ctxEl.textContent = hasView
+      ? `已识别当前图纸${rid ? ' · ' + rid : ''}（提问会自动参考）`
+      : '尚未载入图纸 · 也可以直接问标准或聊需求';
+  }
+  if (startersEl && !startersEl.dataset.inited) {
+    startersEl.dataset.inited = '1';
+  }
+  if (startersEl) {
+    const prompts = hasView
+      ? ['看看当前图纸有什么问题或暗区？', '这间房按国标应该用多少照度？', '我不太懂灯光，下一步该做什么？']
+      : ['我不知道从哪一步开始，能带我走一遍吗？', '普通办公室和会议室的照度标准是多少？', '我有房间照片或平面图，该怎么开始设计？'];
+    startersEl.innerHTML = prompts.map((p) => `<button type="button" class="ai-chat-starter" data-q="${esc(p)}">${esc(p)}</button>`).join('');
+    startersEl.querySelectorAll('.ai-chat-starter').forEach((btn) => {
+      btn.onclick = () => sendAiChat(btn.dataset.q || '');
+    });
+  }
+  _renderAiAttachBar();
+}
+
+function _formatAiText(raw) {
+  const safe = esc(String(raw || '').trim());
+  const lines = safe.split(/\r?\n/);
+  const out = [];
+  let inList = false;
+  for (const line of lines) {
+    const t = line.trim();
+    if (/^[-•*]\s+/.test(t)) {
+      if (!inList) { out.push('<ul>'); inList = true; }
+      out.push(`<li>${t.replace(/^[-•*]\s+/, '').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')}</li>`);
+    } else {
+      if (inList) { out.push('</ul>'); inList = false; }
+      if (t) out.push(`<div>${t.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')}</div>`);
+    }
+  }
+  if (inList) out.push('</ul>');
+  return out.join('') || '<div>（无回复内容）</div>';
+}
+
+function _scrollAiChatBottom() {
+  const st = $('ai-chat-stream');
+  if (st) st.scrollTop = st.scrollHeight;
+}
+
+function _resetAiChat() {
+  AI_CHAT_INTERACTION_ID = null;
+  AI_CHAT_PENDING_FILE = null;
+  if ($('ai-chat-file')) $('ai-chat-file').value = '';
+  if ($('ai-chat-list')) $('ai-chat-list').innerHTML = '';
+  if ($('ai-chat-empty')) $('ai-chat-empty').hidden = false;
+  if ($('ai-chat-input')) { $('ai-chat-input').value = ''; $('ai-chat-input').style.height = ''; }
+  _setAiDrawerView('chat');
+  refreshAiChatContext();
+}
+
+async function _attachAiChatFile(file) {
+  if (!file) return;
+  const mime = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/png');
+  const b64 = await _readFileAsBase64(file);
+  AI_CHAT_PENDING_FILE = { name: file.name || 'image.png', mime, b64 };
+  _renderAiAttachBar();
+}
+
+async function sendAiChat(presetText) {
+  const inp = $('ai-chat-input');
+  const list = $('ai-chat-list');
+  const sendBtn = $('ai-chat-send');
+  if (!list || AI_CHAT_BUSY) return;
+  const msg = (presetText !== undefined ? String(presetText) : String(inp?.value || '')).trim();
+  const pending = AI_CHAT_PENDING_FILE;
+  if (!msg && !pending) return;
+
+  if ($('ai-chat-empty')) $('ai-chat-empty').hidden = true;
+  _setAiDrawerView('chat');
+
+  const userEl = document.createElement('div');
+  userEl.className = 'ai-msg user';
+  const userTag = pending ? `<div class="ai-msg-meta">📎 ${esc(pending.name)}</div>` : '';
+  userEl.innerHTML = `<div class="ai-msg-bubble">${esc(msg || '帮我看看这个附件')}</div>${userTag}`;
+  list.appendChild(userEl);
+
+  const botEl = document.createElement('div');
+  botEl.className = 'ai-msg assistant';
+  botEl.innerHTML = '<div class="ai-msg-bubble hint">思考中（0s）…</div>';
+  list.appendChild(botEl);
+  _scrollAiChatBottom();
+
+  if (inp && presetText === undefined) {
+    inp.value = '';
+    inp.style.height = '';
+  }
+  AI_CHAT_PENDING_FILE = null;
+  if ($('ai-chat-file')) $('ai-chat-file').value = '';
+  _renderAiAttachBar();
+
+  AI_CHAT_BUSY = true;
+  if (sendBtn) sendBtn.disabled = true;
+  const t0 = Date.now();
+  const timer = setInterval(() => {
+    const sec = Math.max(0, Math.floor((Date.now() - t0) / 1000));
+    const b = botEl.querySelector('.ai-msg-bubble');
+    if (b) b.textContent = `思考中（${sec}s）…`;
+  }, 1000);
+
+  try {
+    const rid = _aiActiveRunId();
+    const payload = {
+      message: msg,
+      attach_view: pending ? 'none' : (AI_CHAT_USE_VIEW ? 'auto' : 'none'),
+      current_state: {
+        target_lux: Number($('target')?.value || 300),
+        ceil_h: Number($('ceil')?.value || 4.0),
+        flux: Number($('flux')?.value || 3000),
+      },
+      ...(rid ? { run_id: rid } : {}),
+      ...(AI_CHAT_INTERACTION_ID ? { previous_interaction_id: AI_CHAT_INTERACTION_ID } : {}),
+      ...(pending ? { filename: pending.name, mime_type: pending.mime, file_base64: pending.b64 } : {}),
+    };
+    const r = await post('/ai/chat', payload);
+    clearInterval(timer);
+    if (!r || !r.ok) {
+      botEl.innerHTML = `<div class="ai-msg-bubble ai-msg-err">发送失败：${esc(why(r))}</div>`;
+      return;
+    }
+    AI_CHAT_INTERACTION_ID = r.interaction_id || AI_CHAT_INTERACTION_ID;
+    const actions = r.actions || [];
+    const diffRows = (r.diff || []).map((d) => `<tr><td>${esc(d.label)}</td><td>${esc(String(d.before ?? '—'))}</td><td><b>${esc(String(d.after))}</b></td></tr>`).join('');
+    const diffHtml = diffRows
+      ? `<div class="ai-diff-card"><table class="ai-diff-tbl"><thead><tr><th>参数</th><th>原值</th><th>建议值</th></tr></thead><tbody>${diffRows}</tbody></table><button class="btn sm primary ai-chat-apply" type="button">确认应用变更</button></div>`
+      : '';
+    const gbHtml = (r.gb_references || []).length
+      ? `<div class="ai-msg-meta">标准：${(r.gb_references || []).map((g) => esc(g)).join(' · ')}</div>`
+      : '';
+    const metaParts = [];
+    if (r.attached_label) metaParts.push(`已参考 ${r.attached_label}`);
+    metaParts.push(r.mode === 'gemini_multimodal' ? `Gemini · ${r.model}` : (r.mode === 'llm_multimodal' ? `${r.model}` : '离线规则'));
+    const fusHtml = (r.follow_ups || []).length
+      ? `<div class="ai-msg-fus">${(r.follow_ups || []).map((q) => `<button class="ai-msg-fu" type="button" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`
+      : '';
+    botEl.innerHTML = `<div class="ai-msg-bubble">${_formatAiText(r.reply)}${diffHtml}</div>${gbHtml}<div class="ai-msg-meta">${esc(metaParts.join(' · '))}</div>${fusHtml}`;
+    const applyBtn = botEl.querySelector('.ai-chat-apply');
+    if (applyBtn) applyBtn.onclick = () => applyControlledActions(actions);
+    botEl.querySelectorAll('.ai-msg-fu').forEach((btn) => {
+      btn.onclick = () => sendAiChat(btn.dataset.q || '');
+    });
+  } catch (e) {
+    clearInterval(timer);
+    botEl.innerHTML = `<div class="ai-msg-bubble ai-msg-err">发送异常：${esc(String((e && e.message) || e))}</div>`;
+  } finally {
+    clearInterval(timer);
+    AI_CHAT_BUSY = false;
+    if (sendBtn) sendBtn.disabled = false;
+    _scrollAiChatBottom();
+  }
 }
 
 let LAST_INTENT_ACTIONS = [];
@@ -4913,9 +5192,63 @@ if ($('btn-ai-open')) $('btn-ai-open').onclick = () => {
     if ($('gs-settings-drawer')) $('gs-settings-drawer').hidden = true;
   }
   d.hidden = !open;
-  if (open) refreshAiConfigUi();
+  if (open) {
+    refreshAiConfigUi();
+    setTimeout(() => $('ai-chat-input')?.focus(), 50);
+  }
 };
 if ($('ai-close')) $('ai-close').onclick = () => { if ($('ai-drawer')) $('ai-drawer').hidden = true; };
+if ($('ai-chat-new')) $('ai-chat-new').onclick = () => _resetAiChat();
+if ($('ai-cfg-toggle')) $('ai-cfg-toggle').onclick = () => {
+  const showingCfg = $('ai-pane-cfg') && !$('ai-pane-cfg').hidden;
+  _setAiDrawerView(showingCfg ? 'chat' : 'cfg');
+};
+if ($('ai-cfg-back')) $('ai-cfg-back').onclick = () => _setAiDrawerView('chat');
+if ($('ai-chat-send')) $('ai-chat-send').onclick = () => sendAiChat();
+if ($('ai-chat-pick')) $('ai-chat-pick').onclick = () => $('ai-chat-file')?.click();
+if ($('ai-chat-file')) $('ai-chat-file').onchange = async (e) => {
+  const f = e.target?.files?.[0];
+  if (f) await _attachAiChatFile(f);
+};
+if ($('ai-chat-attach-view')) $('ai-chat-attach-view').onclick = () => {
+  AI_CHAT_USE_VIEW = !AI_CHAT_USE_VIEW;
+  _renderAiAttachBar();
+};
+if ($('ai-chat-input')) {
+  const chatInp = $('ai-chat-input');
+  chatInp.addEventListener('input', () => {
+    chatInp.style.height = 'auto';
+    chatInp.style.height = `${Math.min(chatInp.scrollHeight, 120)}px`;
+  });
+  chatInp.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      sendAiChat();
+    }
+  });
+  chatInp.addEventListener('paste', async (e) => {
+    const items = e.clipboardData?.items || [];
+    for (const it of items) {
+      if (it.kind === 'file') {
+        const f = it.getAsFile();
+        if (f) { await _attachAiChatFile(f); e.preventDefault(); break; }
+      }
+    }
+  });
+}
+if ($('ai-chat-composer')) {
+  const comp = $('ai-chat-composer');
+  comp.addEventListener('dragover', (e) => { e.preventDefault(); comp.classList.add('dragover'); });
+  comp.addEventListener('dragleave', () => comp.classList.remove('dragover'));
+  comp.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    comp.classList.remove('dragover');
+    const f = e.dataTransfer?.files?.[0];
+    if (f) await _attachAiChatFile(f);
+  });
+}
 if ($('ai-intent-run')) $('ai-intent-run').onclick = () => runAiIntent();
 if ($('ai-purpose-run')) $('ai-purpose-run').onclick = () => runAiPurpose();
 if ($('ai-gb-run')) $('ai-gb-run').onclick = () => runAiGbSearch();
@@ -5951,6 +6284,15 @@ const ZH_TO_EN = {
   '关闭': 'Close',
   '视觉审图': 'Visual Review',
   '新对话': 'New Chat',
+  '发送': 'Send',
+  '返回对话': 'Back to Chat',
+  '附当前图': 'Attach View',
+  '有什么可以帮你？': 'How can I help?',
+  '当前未载入图纸': 'No drawing loaded yet',
+  '直接问我任何问题，或粘贴/拖入图纸与照片…': 'Ask anything, or paste/drop a drawing or photo…',
+  '上传图片或 PDF': 'Upload image or PDF',
+  '高级单项工具（改参 / 用途 / 审图 / 国标）': 'Advanced Tools (Params / Purpose / Vision / GB)',
+  '不用先选功能，直接打字、贴图或上传 PDF。不知道从哪开始也没关系，点下面任一句试试。': 'Just ask, paste an image, or drop a PDF—no need to pick a mode first.',
   '服务提供商': 'Provider',
   'Google Gemini（Interactions API）': 'Google Gemini (Interactions API)',
   'OpenAI 兼容网关（Magpie / DeepSeek）': 'OpenAI-Compatible Gateway (Magpie / DeepSeek)',

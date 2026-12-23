@@ -84,6 +84,212 @@ async function refreshAiConfigUi() {
     if ($('ai-cfg-status')) $('ai-cfg-status').textContent = r.configured ? `已启用大模型：${label}` : '当前：100% 离线确定性模式（未启用外部模型）';
     if ($('btn-ai-open')) $('btn-ai-open').textContent = r.configured ? `AI 助手 · ${prov === 'gemini' ? 'Gemini' : '已连模型'}` : 'AI 助手 · 离线';
   } catch { /* 静默保留离线态 */ }
+  refreshAiChatContext();
+}
+
+// ── 极简统一对话流（无需预选功能页签） ──────────────────────────────────────
+let AI_CHAT_INTERACTION_ID = null;
+let AI_CHAT_BUSY = false;
+let AI_CHAT_PENDING_FILE = null; // { name, mime, b64 }
+let AI_CHAT_USE_VIEW = true;
+
+function _aiHasRunView() {
+  return Boolean(LAST_RUN || (typeof RUN !== 'undefined' && RUN && RUN.job) || (typeof PHOTO_VIZ !== 'undefined' && PHOTO_VIZ && (PHOTO_VIZ.isoluxBeforeSvg || PHOTO_VIZ.overlaySvg)));
+}
+
+function _aiActiveRunId() {
+  return LAST_RUN || (typeof RUN !== 'undefined' && RUN && RUN.job) || '';
+}
+
+function _setAiDrawerView(mode) {
+  const showCfg = mode === 'cfg';
+  if ($('ai-pane-chat')) $('ai-pane-chat').hidden = showCfg;
+  if ($('ai-pane-cfg')) $('ai-pane-cfg').hidden = !showCfg;
+  if ($('ai-cfg-toggle')) $('ai-cfg-toggle').textContent = showCfg ? '对话' : '设置';
+}
+
+function _renderAiAttachBar() {
+  const bar = $('ai-chat-attach-bar');
+  const viewBtn = $('ai-chat-attach-view');
+  const hasView = _aiHasRunView();
+  if (viewBtn) {
+    viewBtn.hidden = !hasView || Boolean(AI_CHAT_PENDING_FILE);
+    viewBtn.classList.toggle('on', Boolean(AI_CHAT_USE_VIEW && !AI_CHAT_PENDING_FILE));
+  }
+  if (!bar) return;
+  if (AI_CHAT_PENDING_FILE) {
+    bar.hidden = false;
+    bar.innerHTML = `<span class="ai-chat-chip">${esc(AI_CHAT_PENDING_FILE.name)} <button type="button" id="ai-chat-clear-file" title="移除附件">×</button></span>`;
+    if ($('ai-chat-clear-file')) $('ai-chat-clear-file').onclick = () => {
+      AI_CHAT_PENDING_FILE = null;
+      if ($('ai-chat-file')) $('ai-chat-file').value = '';
+      _renderAiAttachBar();
+    };
+  } else {
+    bar.hidden = true;
+    bar.innerHTML = '';
+  }
+}
+
+function refreshAiChatContext() {
+  const ctxEl = $('ai-chat-ctx');
+  const startersEl = $('ai-chat-starters');
+  const hasView = _aiHasRunView();
+  const rid = _aiActiveRunId();
+  if (ctxEl) {
+    ctxEl.textContent = hasView
+      ? `已识别当前图纸${rid ? ' · ' + rid : ''}（提问会自动参考）`
+      : '尚未载入图纸 · 也可以直接问标准或聊需求';
+  }
+  if (startersEl && !startersEl.dataset.inited) {
+    startersEl.dataset.inited = '1';
+  }
+  if (startersEl) {
+    const prompts = hasView
+      ? ['看看当前图纸有什么问题或暗区？', '这间房按国标应该用多少照度？', '我不太懂灯光，下一步该做什么？']
+      : ['我不知道从哪一步开始，能带我走一遍吗？', '普通办公室和会议室的照度标准是多少？', '我有房间照片或平面图，该怎么开始设计？'];
+    startersEl.innerHTML = prompts.map((p) => `<button type="button" class="ai-chat-starter" data-q="${esc(p)}">${esc(p)}</button>`).join('');
+    startersEl.querySelectorAll('.ai-chat-starter').forEach((btn) => {
+      btn.onclick = () => sendAiChat(btn.dataset.q || '');
+    });
+  }
+  _renderAiAttachBar();
+}
+
+function _formatAiText(raw) {
+  const safe = esc(String(raw || '').trim());
+  const lines = safe.split(/\r?\n/);
+  const out = [];
+  let inList = false;
+  for (const line of lines) {
+    const t = line.trim();
+    if (/^[-•*]\s+/.test(t)) {
+      if (!inList) { out.push('<ul>'); inList = true; }
+      out.push(`<li>${t.replace(/^[-•*]\s+/, '').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')}</li>`);
+    } else {
+      if (inList) { out.push('</ul>'); inList = false; }
+      if (t) out.push(`<div>${t.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')}</div>`);
+    }
+  }
+  if (inList) out.push('</ul>');
+  return out.join('') || '<div>（无回复内容）</div>';
+}
+
+function _scrollAiChatBottom() {
+  const st = $('ai-chat-stream');
+  if (st) st.scrollTop = st.scrollHeight;
+}
+
+function _resetAiChat() {
+  AI_CHAT_INTERACTION_ID = null;
+  AI_CHAT_PENDING_FILE = null;
+  if ($('ai-chat-file')) $('ai-chat-file').value = '';
+  if ($('ai-chat-list')) $('ai-chat-list').innerHTML = '';
+  if ($('ai-chat-empty')) $('ai-chat-empty').hidden = false;
+  if ($('ai-chat-input')) { $('ai-chat-input').value = ''; $('ai-chat-input').style.height = ''; }
+  _setAiDrawerView('chat');
+  refreshAiChatContext();
+}
+
+async function _attachAiChatFile(file) {
+  if (!file) return;
+  const mime = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/png');
+  const b64 = await _readFileAsBase64(file);
+  AI_CHAT_PENDING_FILE = { name: file.name || 'image.png', mime, b64 };
+  _renderAiAttachBar();
+}
+
+async function sendAiChat(presetText) {
+  const inp = $('ai-chat-input');
+  const list = $('ai-chat-list');
+  const sendBtn = $('ai-chat-send');
+  if (!list || AI_CHAT_BUSY) return;
+  const msg = (presetText !== undefined ? String(presetText) : String(inp?.value || '')).trim();
+  const pending = AI_CHAT_PENDING_FILE;
+  if (!msg && !pending) return;
+
+  if ($('ai-chat-empty')) $('ai-chat-empty').hidden = true;
+  _setAiDrawerView('chat');
+
+  const userEl = document.createElement('div');
+  userEl.className = 'ai-msg user';
+  const userTag = pending ? `<div class="ai-msg-meta">📎 ${esc(pending.name)}</div>` : '';
+  userEl.innerHTML = `<div class="ai-msg-bubble">${esc(msg || '帮我看看这个附件')}</div>${userTag}`;
+  list.appendChild(userEl);
+
+  const botEl = document.createElement('div');
+  botEl.className = 'ai-msg assistant';
+  botEl.innerHTML = '<div class="ai-msg-bubble hint">思考中（0s）…</div>';
+  list.appendChild(botEl);
+  _scrollAiChatBottom();
+
+  if (inp && presetText === undefined) {
+    inp.value = '';
+    inp.style.height = '';
+  }
+  AI_CHAT_PENDING_FILE = null;
+  if ($('ai-chat-file')) $('ai-chat-file').value = '';
+  _renderAiAttachBar();
+
+  AI_CHAT_BUSY = true;
+  if (sendBtn) sendBtn.disabled = true;
+  const t0 = Date.now();
+  const timer = setInterval(() => {
+    const sec = Math.max(0, Math.floor((Date.now() - t0) / 1000));
+    const b = botEl.querySelector('.ai-msg-bubble');
+    if (b) b.textContent = `思考中（${sec}s）…`;
+  }, 1000);
+
+  try {
+    const rid = _aiActiveRunId();
+    const payload = {
+      message: msg,
+      attach_view: pending ? 'none' : (AI_CHAT_USE_VIEW ? 'auto' : 'none'),
+      current_state: {
+        target_lux: Number($('target')?.value || 300),
+        ceil_h: Number($('ceil')?.value || 4.0),
+        flux: Number($('flux')?.value || 3000),
+      },
+      ...(rid ? { run_id: rid } : {}),
+      ...(AI_CHAT_INTERACTION_ID ? { previous_interaction_id: AI_CHAT_INTERACTION_ID } : {}),
+      ...(pending ? { filename: pending.name, mime_type: pending.mime, file_base64: pending.b64 } : {}),
+    };
+    const r = await post('/ai/chat', payload);
+    clearInterval(timer);
+    if (!r || !r.ok) {
+      botEl.innerHTML = `<div class="ai-msg-bubble ai-msg-err">发送失败：${esc(why(r))}</div>`;
+      return;
+    }
+    AI_CHAT_INTERACTION_ID = r.interaction_id || AI_CHAT_INTERACTION_ID;
+    const actions = r.actions || [];
+    const diffRows = (r.diff || []).map((d) => `<tr><td>${esc(d.label)}</td><td>${esc(String(d.before ?? '—'))}</td><td><b>${esc(String(d.after))}</b></td></tr>`).join('');
+    const diffHtml = diffRows
+      ? `<div class="ai-diff-card"><table class="ai-diff-tbl"><thead><tr><th>参数</th><th>原值</th><th>建议值</th></tr></thead><tbody>${diffRows}</tbody></table><button class="btn sm primary ai-chat-apply" type="button">确认应用变更</button></div>`
+      : '';
+    const gbHtml = (r.gb_references || []).length
+      ? `<div class="ai-msg-meta">标准：${(r.gb_references || []).map((g) => esc(g)).join(' · ')}</div>`
+      : '';
+    const metaParts = [];
+    if (r.attached_label) metaParts.push(`已参考 ${r.attached_label}`);
+    metaParts.push(r.mode === 'gemini_multimodal' ? `Gemini · ${r.model}` : (r.mode === 'llm_multimodal' ? `${r.model}` : '离线规则'));
+    const fusHtml = (r.follow_ups || []).length
+      ? `<div class="ai-msg-fus">${(r.follow_ups || []).map((q) => `<button class="ai-msg-fu" type="button" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`
+      : '';
+    botEl.innerHTML = `<div class="ai-msg-bubble">${_formatAiText(r.reply)}${diffHtml}</div>${gbHtml}<div class="ai-msg-meta">${esc(metaParts.join(' · '))}</div>${fusHtml}`;
+    const applyBtn = botEl.querySelector('.ai-chat-apply');
+    if (applyBtn) applyBtn.onclick = () => applyControlledActions(actions);
+    botEl.querySelectorAll('.ai-msg-fu').forEach((btn) => {
+      btn.onclick = () => sendAiChat(btn.dataset.q || '');
+    });
+  } catch (e) {
+    clearInterval(timer);
+    botEl.innerHTML = `<div class="ai-msg-bubble ai-msg-err">发送异常：${esc(String((e && e.message) || e))}</div>`;
+  } finally {
+    clearInterval(timer);
+    AI_CHAT_BUSY = false;
+    if (sendBtn) sendBtn.disabled = false;
+    _scrollAiChatBottom();
+  }
 }
 
 let LAST_INTENT_ACTIONS = [];
@@ -373,9 +579,63 @@ if ($('btn-ai-open')) $('btn-ai-open').onclick = () => {
     if ($('gs-settings-drawer')) $('gs-settings-drawer').hidden = true;
   }
   d.hidden = !open;
-  if (open) refreshAiConfigUi();
+  if (open) {
+    refreshAiConfigUi();
+    setTimeout(() => $('ai-chat-input')?.focus(), 50);
+  }
 };
 if ($('ai-close')) $('ai-close').onclick = () => { if ($('ai-drawer')) $('ai-drawer').hidden = true; };
+if ($('ai-chat-new')) $('ai-chat-new').onclick = () => _resetAiChat();
+if ($('ai-cfg-toggle')) $('ai-cfg-toggle').onclick = () => {
+  const showingCfg = $('ai-pane-cfg') && !$('ai-pane-cfg').hidden;
+  _setAiDrawerView(showingCfg ? 'chat' : 'cfg');
+};
+if ($('ai-cfg-back')) $('ai-cfg-back').onclick = () => _setAiDrawerView('chat');
+if ($('ai-chat-send')) $('ai-chat-send').onclick = () => sendAiChat();
+if ($('ai-chat-pick')) $('ai-chat-pick').onclick = () => $('ai-chat-file')?.click();
+if ($('ai-chat-file')) $('ai-chat-file').onchange = async (e) => {
+  const f = e.target?.files?.[0];
+  if (f) await _attachAiChatFile(f);
+};
+if ($('ai-chat-attach-view')) $('ai-chat-attach-view').onclick = () => {
+  AI_CHAT_USE_VIEW = !AI_CHAT_USE_VIEW;
+  _renderAiAttachBar();
+};
+if ($('ai-chat-input')) {
+  const chatInp = $('ai-chat-input');
+  chatInp.addEventListener('input', () => {
+    chatInp.style.height = 'auto';
+    chatInp.style.height = `${Math.min(chatInp.scrollHeight, 120)}px`;
+  });
+  chatInp.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      sendAiChat();
+    }
+  });
+  chatInp.addEventListener('paste', async (e) => {
+    const items = e.clipboardData?.items || [];
+    for (const it of items) {
+      if (it.kind === 'file') {
+        const f = it.getAsFile();
+        if (f) { await _attachAiChatFile(f); e.preventDefault(); break; }
+      }
+    }
+  });
+}
+if ($('ai-chat-composer')) {
+  const comp = $('ai-chat-composer');
+  comp.addEventListener('dragover', (e) => { e.preventDefault(); comp.classList.add('dragover'); });
+  comp.addEventListener('dragleave', () => comp.classList.remove('dragover'));
+  comp.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    comp.classList.remove('dragover');
+    const f = e.dataTransfer?.files?.[0];
+    if (f) await _attachAiChatFile(f);
+  });
+}
 if ($('ai-intent-run')) $('ai-intent-run').onclick = () => runAiIntent();
 if ($('ai-purpose-run')) $('ai-purpose-run').onclick = () => runAiPurpose();
 if ($('ai-gb-run')) $('ai-gb-run').onclick = () => runAiGbSearch();

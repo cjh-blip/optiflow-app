@@ -512,55 +512,40 @@
 
 <aside class="drawer drawer-right" id="ai-drawer" aria-label="AI 助手与国标检索" hidden>
   <div class="drawer-head">
-    <b>AI 助手（受控人审 · 无模型自足）</b>
+    <b>AI 助手</b>
+    <button class="btn sm" id="ai-chat-new" type="button" title="开始新对话">新对话</button>
+    <button class="btn sm" id="ai-cfg-toggle" type="button" title="模型设置与高级工具">设置</button>
     <button class="btn sm drawer-wide-btn" id="ai-wide" type="button" title="切换宽屏/默认宽度">加宽</button>
     <button class="btn sm" id="ai-close" type="button">关闭</button>
   </div>
-  <div class="drawer-tabs">
-    <button class="btn sm on" id="ai-tab-intent" type="button" data-pane="intent">对话改参</button>
-    <button class="btn sm" id="ai-tab-purpose" type="button" data-pane="purpose">用途识别</button>
-    <button class="btn sm" id="ai-tab-vision" type="button" data-pane="vision">视觉审图</button>
-    <button class="btn sm" id="ai-tab-gb" type="button" data-pane="gb">国标 RAG</button>
-    <button class="btn sm" id="ai-tab-cfg" type="button" data-pane="cfg">模型设置</button>
-  </div>
-  <div class="drawer-body">
-    <div id="ai-pane-intent">
-      <p class="hint">输入指令（仅生成参数 diff 预览，确认后才生效）：如「把目标照度改成 750」「筛选 4000K、35W 以下面板灯」</p>
-      <div class="row"><input id="ai-intent-input" class="path" placeholder="输入改参或筛选指令…"><button class="btn sm primary" id="ai-intent-run" type="button">解析</button></div>
-      <div id="ai-intent-preview" class="ai-box"></div>
-    </div>
-    <div id="ai-pane-purpose" hidden>
-      <p class="hint">识别当前图纸房间国标类别与圆桌/模糊家具用途（高置信建议＋低置信追问）：</p>
-      <div class="row"><input id="ai-purpose-hint" class="path" placeholder="补充用途线索（如：远程视频会议、圆桌讨论）"><button class="btn sm primary" id="ai-purpose-run" type="button">识别</button></div>
-      <div id="ai-purpose-out" class="ai-box"></div>
-    </div>
-    <div id="ai-pane-vision" hidden>
-      <p class="hint">使用 Google Gemini 多模态分析当前核对图 / 热力图 / C0 / UGR，或上传现场照片 / 平面截图 / DIALux 报表 PDF（支持多轮追问与受控 diff 人审）。</p>
-      <div class="row">
-        <select id="ai-vision-source" class="path" aria-label="审图来源">
-          <option value="overlay">当前核对图 (overlay.svg)</option>
-          <option value="isolux">当前等照度热力图</option>
-          <option value="c0">当前 C0 朝向图</option>
-          <option value="ugr">当前 UGR 眩光图</option>
-          <option value="upload">上传现场照片 / 截图 / PDF</option>
-        </select>
+  <div class="drawer-body ai-drawer-body">
+    <div id="ai-pane-chat" class="ai-chat-pane">
+      <div id="ai-chat-stream" class="ai-chat-stream">
+        <div id="ai-chat-empty" class="ai-chat-empty">
+          <div class="ai-chat-title">有什么可以帮你？</div>
+          <p class="hint">不用先选功能，直接打字、贴图或上传 PDF。不知道从哪开始也没关系，点下面任一句试试。</p>
+          <div id="ai-chat-ctx" class="ai-chat-ctx hint">当前未载入图纸</div>
+          <div id="ai-chat-starters" class="ai-chat-starters"></div>
+        </div>
+        <div id="ai-chat-list" class="ai-chat-list"></div>
       </div>
-      <div class="row" id="ai-vision-file-row" hidden>
-        <input id="ai-vision-file" type="file" accept="image/png,image/jpeg,image/webp,application/pdf">
+      <div id="ai-chat-composer" class="ai-chat-composer">
+        <div id="ai-chat-attach-bar" class="ai-chat-attach-bar" hidden></div>
+        <div class="ai-chat-input-row">
+          <input id="ai-chat-file" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" hidden>
+          <button class="btn sm ai-chat-icon-btn" id="ai-chat-pick" type="button" title="上传图片或 PDF">📎</button>
+          <button class="btn sm ai-chat-view-toggle" id="ai-chat-attach-view" type="button" title="自动附带当前运行图" hidden>附当前图</button>
+          <textarea id="ai-chat-input" rows="1" placeholder="直接问我任何问题，或粘贴/拖入图纸与照片…"></textarea>
+          <button class="btn sm primary" id="ai-chat-send" type="button">发送</button>
+        </div>
       </div>
-      <div class="row">
-        <input id="ai-vision-prompt" class="path" placeholder="可选提问：如「暗区在哪？哪些灯位需要调整？」">
-        <button class="btn sm primary" id="ai-vision-run" type="button">视觉审图</button>
-        <button class="btn sm" id="ai-vision-reset" type="button">新对话</button>
+    </div>
+
+    <div id="ai-pane-cfg" class="ai-cfg-pane" hidden>
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <b>模型设置</b>
+        <button class="btn sm" id="ai-cfg-back" type="button">返回对话</button>
       </div>
-      <div id="ai-vision-out" class="ai-box"></div>
-    </div>
-    <div id="ai-pane-gb" hidden>
-      <p class="hint">检索 GB/T 50034-2024 核验条文（带 PDF 页码溯源，支持一键套用判据）：</p>
-      <div class="row"><input id="ai-gb-input" class="path" placeholder="搜索场所或条文（如：视频会议室、维护系数、LPD）"><button class="btn sm primary" id="ai-gb-run" type="button">检索</button></div>
-      <div id="ai-gb-out" class="ai-box"></div>
-    </div>
-    <div id="ai-pane-cfg" hidden>
       <p class="hint">可选连接 Google Gemini（Interactions API，默认 <code>gemini-helium</code>，支持 <code>gemini-4-neon</code> / <code>gemini-4-carbon</code>，可设环境变量 <code>GEMINI_API_KEY</code>）或本机 Magpie（<code>http://127.0.0.1:3425/v1</code>）；关闭时所有主流程 100% 离线确定性可用。</p>
       <div class="row">
         <label class="lbl" for="ai-cfg-provider">服务提供商</label>
@@ -578,6 +563,52 @@
         <button class="btn sm" id="ai-cfg-test" type="button">测试连通</button>
       </div>
       <p class="hint" id="ai-cfg-status">当前：离线确定性模式</p>
+
+      <details id="ai-advanced-tools" class="ai-adv-tools">
+        <summary>高级单项工具（改参 / 用途 / 审图 / 国标）</summary>
+        <div class="drawer-tabs" style="margin-top:8px">
+          <button class="btn sm on" id="ai-tab-intent" type="button" data-pane="intent">对话改参</button>
+          <button class="btn sm" id="ai-tab-purpose" type="button" data-pane="purpose">用途识别</button>
+          <button class="btn sm" id="ai-tab-vision" type="button" data-pane="vision">视觉审图</button>
+          <button class="btn sm" id="ai-tab-gb" type="button" data-pane="gb">国标 RAG</button>
+        </div>
+        <div id="ai-pane-intent">
+          <p class="hint">输入指令（仅生成参数 diff 预览，确认后才生效）：如「把目标照度改成 750」「筛选 4000K、35W 以下面板灯」</p>
+          <div class="row"><input id="ai-intent-input" class="path" placeholder="输入改参或筛选指令…"><button class="btn sm primary" id="ai-intent-run" type="button">解析</button></div>
+          <div id="ai-intent-preview" class="ai-box"></div>
+        </div>
+        <div id="ai-pane-purpose" hidden>
+          <p class="hint">识别当前图纸房间国标类别与圆桌/模糊家具用途（高置信建议＋低置信追问）：</p>
+          <div class="row"><input id="ai-purpose-hint" class="path" placeholder="补充用途线索（如：远程视频会议、圆桌讨论）"><button class="btn sm primary" id="ai-purpose-run" type="button">识别</button></div>
+          <div id="ai-purpose-out" class="ai-box"></div>
+        </div>
+        <div id="ai-pane-vision" hidden>
+          <p class="hint">使用 Google Gemini 多模态分析当前核对图 / 热力图 / C0 / UGR，或上传现场照片 / 平面截图 / DIALux 报表 PDF。</p>
+          <div class="row">
+            <select id="ai-vision-source" class="path" aria-label="审图来源">
+              <option value="overlay">当前核对图 (overlay.svg)</option>
+              <option value="isolux">当前等照度热力图</option>
+              <option value="c0">当前 C0 朝向图</option>
+              <option value="ugr">当前 UGR 眩光图</option>
+              <option value="upload">上传现场照片 / 截图 / PDF</option>
+            </select>
+          </div>
+          <div class="row" id="ai-vision-file-row" hidden>
+            <input id="ai-vision-file" type="file" accept="image/png,image/jpeg,image/webp,application/pdf">
+          </div>
+          <div class="row">
+            <input id="ai-vision-prompt" class="path" placeholder="可选提问：如「暗区在哪？哪些灯位需要调整？」">
+            <button class="btn sm primary" id="ai-vision-run" type="button">视觉审图</button>
+            <button class="btn sm" id="ai-vision-reset" type="button">新对话</button>
+          </div>
+          <div id="ai-vision-out" class="ai-box"></div>
+        </div>
+        <div id="ai-pane-gb" hidden>
+          <p class="hint">检索 GB/T 50034-2024 核验条文（带 PDF 页码溯源，支持一键套用判据）：</p>
+          <div class="row"><input id="ai-gb-input" class="path" placeholder="搜索场所或条文（如：视频会议室、维护系数、LPD）"><button class="btn sm primary" id="ai-gb-run" type="button">检索</button></div>
+          <div id="ai-gb-out" class="ai-box"></div>
+        </div>
+      </details>
     </div>
   </div>
 </aside>

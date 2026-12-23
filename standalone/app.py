@@ -370,7 +370,7 @@ from app_tune import (
     _lamp_tune,
 )
 from app_ai import (
-    _ai_config_get, _ai_config_post, _ai_infer_purpose, _ai_intent, _ai_gb_search, _ai_deep_optimize,
+    _ai_chat, _ai_config_get, _ai_config_post, _ai_infer_purpose, _ai_intent, _ai_gb_search, _ai_deep_optimize,
     _ai_vision_review, _workspace_projects, _workspace_archive,
 )
 import app_routes_ext  # noqa: F401
