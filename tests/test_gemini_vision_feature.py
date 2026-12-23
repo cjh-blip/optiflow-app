@@ -113,6 +113,14 @@ def test_gemini_config_and_vision_review_end_to_end(srv, monkeypatch: pytest.Mon
     assert off["applied"] is False and off["requires_confirmation"] is True
     assert len(off["findings"]) >= 2
 
+    # 1b) Missing run_id falls back to latest run containing overlay.svg
+    c_fb, fb = _req(port, "/api/ai/vision_review", {"artifact": "overlay", "question": "检查"})
+    assert c_fb == 200 and fb["ok"] is True and fb["source_label"] == "核对图 (overlay.svg)"
+
+    # 1c) Missing SVG artifact with text question falls back to text Q&A instead of 400
+    c_txt, txt_res = _req(port, "/api/ai/vision_review", {"run_id": rid, "artifact": "ugr", "question": "眩光怎么控制？"})
+    assert c_txt == 200 and txt_res["ok"] is True and "纯文本问答" in txt_res["source_label"]
+
     # 2) Validation errors
     c_empty, _ = _req(port, "/api/ai/vision_review", {})
     assert c_empty == 400
@@ -259,3 +267,4 @@ def test_ui_bundle_and_server_module_limits() -> None:
     for py in ("app.py", "app_ai.py", "app_routes_ext.py"):
         lines = len((STANDALONE / py).read_text(encoding="utf-8").splitlines())
         assert lines <= 800, f"{py} exceeds 800 lines ({lines})"
+    assert "bindEnterSubmit('ai-vision-prompt'" in ui

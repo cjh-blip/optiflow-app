@@ -250,7 +250,7 @@ def _ai_deep_optimize(b: dict) -> tuple[int, dict]:
     }
 
 
-def _rasterize_svg_to_png_b64(svg_path: Path, *, dpi: int = 150) -> str:
+def _rasterize_svg_to_png_b64(svg_path: Path, *, dpi: int = 110) -> str:
     """用已装 PyMuPDF (fitz) 将运行产物 SVG 光栅化为 PNG 并 base64 编码。"""
     import fitz  # type: ignore[import-not-found]
 
@@ -260,6 +260,25 @@ def _rasterize_svg_to_png_b64(svg_path: Path, *, dpi: int = 150) -> str:
         return base64.b64encode(pix.tobytes("png")).decode("ascii")
     finally:
         doc.close()
+
+
+def _resolve_latest_svg_artifact(svg_name: str) -> tuple[str | None, Path | None]:
+    """当请求未带 run_id 时，自动查找最近一次包含目标 SVG 的运行或工作目录副本。"""
+    try:
+        runs = _ap._workflow().list_runs(None)
+    except Exception:  # noqa: BLE001
+        runs = []
+    for r in runs:
+        cand_id = str(r.get("run_id") or "").strip()
+        if not cand_id:
+            continue
+        p = _ap._run_artifact_file(cand_id, svg_name)
+        if p is not None and p.is_file():
+            return cand_id, p
+    work_p = Path(_ap.WORK) / svg_name
+    if work_p.is_file():
+        return None, work_p
+    return None, None
 
 
 def _collect_run_visual_context(run_id: str | None) -> dict:
@@ -351,25 +370,33 @@ def _ai_vision_review(b: dict) -> tuple[int, dict]:
     elif artifact_key:
         if artifact_key not in _VISION_ARTIFACTS:
             return 400, _ap._fail("unknown_artifact", f"未知审图产物：{artifact_key}")
-        if not rid:
-            return 400, _ap._fail("missing_run_id", "请先在第 1 步解析图纸生成运行 ID")
         svg_name, lbl = _VISION_ARTIFACTS[artifact_key]
-        svg_path = _ap._run_artifact_file(rid, svg_name)
+        svg_path = _ap._run_artifact_file(rid, svg_name) if rid else None
         if svg_path is None or not svg_path.is_file():
-            return 400, _ap._fail("missing_artifact", f"当前运行尚未生成 {svg_name}，请先在工作台生成该图")
-        try:
-            png_b64 = _rasterize_svg_to_png_b64(svg_path)
-        except Exception as exc:  # noqa: BLE001
-            return 500, _ap._fail("svg_rasterize_failed", f"SVG 光栅化失败：{exc}")
-        attachments.append({"type": "image", "mime_type": "image/png", "data_b64": png_b64})
-        source_label = lbl
-    elif not prev_id:
+            fb_rid, fb_path = _resolve_latest_svg_artifact(svg_name)
+            if fb_path is not None and fb_path.is_file():
+                rid = rid or fb_rid
+                svg_path = fb_path
+        if svg_path is not None and svg_path.is_file():
+            try:
+                png_b64 = _rasterize_svg_to_png_b64(svg_path)
+            except Exception as exc:  # noqa: BLE001
+                return 500, _ap._fail("svg_rasterize_failed", f"SVG 光栅化失败：{exc}")
+            attachments.append({"type": "image", "mime_type": "image/png", "data_b64": png_b64})
+            source_label = lbl
+        elif question:
+            source_label = f"纯文本问答（未找到 {svg_name}）"
+        else:
+            return 400, _ap._fail("missing_artifact", f"当前运行尚未生成 {svg_name}，请先在工作台生成该图或直接输入问题")
+    elif prev_id:
+        source_label = "多轮追问"
+    elif question:
+        source_label = "纯文本问答"
+    else:
         return 400, _ap._fail(
             "missing_visual_input",
-            "请选择当前运行图纸产物、上传本地图像/PDF，或提供多轮追问的 previous_interaction_id",
+            "请选择当前运行图纸产物、上传本地图像/PDF，或直接输入问题 / previous_interaction_id",
         )
-    else:
-        source_label = "多轮追问"
 
     run_context = _collect_run_visual_context(rid)
     cur_state = dict(b.get("current_state") or {})

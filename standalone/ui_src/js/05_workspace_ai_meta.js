@@ -228,6 +228,7 @@ async function runAiDeepOptimize() {
 
 let LAST_VISION_INTERACTION_ID = null;
 let LAST_VISION_ACTIONS = [];
+let VISION_BUSY = false;
 
 function _readFileAsBase64(file) {
   return new Promise((resolve, reject) => {
@@ -242,11 +243,27 @@ function _readFileAsBase64(file) {
   });
 }
 
-function _renderVisionOut(r) {
+function bindEnterSubmit(inputId, fn) {
+  const el = $(inputId);
+  if (!el) return;
+  el.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      fn();
+    }
+  });
+}
+
+function _renderVisionOut(r, askedQuestion = '') {
   const box = $('ai-vision-out');
   if (!box) return;
   const sevCls = { high: 'warn', medium: 'info', low: 'ok' };
   const modeTag = r.mode === 'gemini_multimodal' ? `Gemini 多模态 · ${r.model}` : (r.mode === 'llm_multimodal' ? `多模态 · ${r.model}` : '离线确定性核查');
+  const qHtml = askedQuestion
+    ? `<div class="hint" style="margin-bottom:4px"><b>你问：</b>${esc(askedQuestion)}</div>`
+    : '';
   const fHtml = (r.findings || []).map((f) => `<div class="gb-hit">
     <div class="gb-head"><b>${esc(f.title || '')}</b><span class="meta-pill ${sevCls[f.severity] || 'info'}">${esc(f.category || f.severity)}</span></div>
     <div class="hint">${esc(f.detail || '')}</div>
@@ -263,7 +280,7 @@ function _renderVisionOut(r) {
     ? `<div class="wb-acts" style="margin-top:6px;flex-wrap:wrap">${(r.follow_up_questions || []).map((q) =>
         `<button class="btn sm ai-vision-fu" data-q="${esc(q)}" type="button">${esc(q)}</button>`).join('')}</div>`
     : '';
-  box.innerHTML = `<div class="hint">来源：${esc(r.source_label || '—')} · ${esc(modeTag)}${r.interaction_id ? ' · 可多轮追问' : ''}</div>
+  box.innerHTML = `${qHtml}<div class="hint">来源：${esc(r.source_label || '—')} · ${esc(modeTag)}${r.interaction_id ? ' · 可多轮追问' : ''}</div>
     <p class="gb-quote" style="margin:4px 0">${esc(r.summary || '')}</p>${fHtml}${gbHtml}${diffHtml}${fuHtml}`;
   if ($('ai-vision-apply')) $('ai-vision-apply').onclick = () => applyControlledActions(LAST_VISION_ACTIONS);
   box.querySelectorAll('.ai-vision-fu').forEach((btn) => {
@@ -276,9 +293,12 @@ function _renderVisionOut(r) {
 
 async function runAiVisionReview(followUpQuestion) {
   const box = $('ai-vision-out');
-  if (!box) return;
+  if (!box || VISION_BUSY) return;
+  const runBtn = $('ai-vision-run');
+  const promptEl = $('ai-vision-prompt');
   const src = $('ai-vision-source')?.value || 'overlay';
-  const promptText = (followUpQuestion !== undefined ? followUpQuestion : ($('ai-vision-prompt')?.value || '')).trim();
+  const promptText = (followUpQuestion !== undefined ? followUpQuestion : (promptEl?.value || '')).trim();
+  const activeRunId = LAST_RUN || (typeof RUN !== 'undefined' && RUN && RUN.job) || '';
   const payload = {
     question: promptText,
     current_state: {
@@ -286,31 +306,62 @@ async function runAiVisionReview(followUpQuestion) {
       ceil_h: Number($('ceil')?.value || 4.0),
       flux: Number($('flux')?.value || 3000),
     },
-    ...(LAST_RUN ? { run_id: LAST_RUN } : {}),
+    ...(activeRunId ? { run_id: activeRunId } : {}),
   };
-  if (followUpQuestion && LAST_VISION_INTERACTION_ID) {
-    payload.previous_interaction_id = LAST_VISION_INTERACTION_ID;
-  } else if (src === 'upload') {
-    const file = $('ai-vision-file')?.files?.[0];
-    if (!file && !LAST_VISION_INTERACTION_ID) {
-      box.innerHTML = '<p class="hint">请先选择一张 PNG / JPEG / WebP 图片或 PDF 文件。</p>';
+
+  VISION_BUSY = true;
+  if (runBtn) {
+    runBtn.disabled = true;
+    runBtn.dataset.origText = runBtn.dataset.origText || runBtn.textContent;
+    runBtn.textContent = '发送中…';
+  }
+  const startedAt = Date.now();
+  const tick = () => {
+    const sec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+    box.innerHTML = `<p class="hint">视觉审图分析中（${sec}s）…</p>`;
+  };
+  let timer = null;
+
+  try {
+    const isFollowUp = Boolean(LAST_VISION_INTERACTION_ID && promptText);
+    if (isFollowUp) {
+      payload.previous_interaction_id = LAST_VISION_INTERACTION_ID;
+    } else if (src === 'upload') {
+      const file = $('ai-vision-file')?.files?.[0];
+      if (!file && !promptText) {
+        box.innerHTML = '<p class="hint">请先选择一张 PNG / JPEG / WebP 图片或 PDF 文件，或直接输入问题。</p>';
+        return;
+      }
+      if (file) {
+        payload.filename = file.name;
+        payload.mime_type = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/png');
+        payload.file_base64 = await _readFileAsBase64(file);
+      }
+    } else {
+      payload.artifact = src;
+    }
+
+    tick();
+    timer = setInterval(tick, 1000);
+    const r = await post('/ai/vision_review', payload);
+    if (!r || !r.ok) {
+      box.innerHTML = `<p class="hint" style="color:var(--warn,#c2410c)">发送失败：${esc(why(r))}</p>`;
       return;
     }
-    if (file && !(followUpQuestion && LAST_VISION_INTERACTION_ID)) {
-      payload.filename = file.name;
-      payload.mime_type = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/png');
-      payload.file_base64 = await _readFileAsBase64(file);
+    LAST_VISION_INTERACTION_ID = r.interaction_id || LAST_VISION_INTERACTION_ID;
+    LAST_VISION_ACTIONS = r.actions || [];
+    if (promptEl && followUpQuestion === undefined && promptText) promptEl.value = '';
+    _renderVisionOut(r, promptText);
+  } catch (e) {
+    box.innerHTML = `<p class="hint" style="color:var(--warn,#c2410c)">发送异常：${esc(String((e && e.message) || e))}</p>`;
+  } finally {
+    if (timer) clearInterval(timer);
+    VISION_BUSY = false;
+    if (runBtn) {
+      runBtn.disabled = false;
+      runBtn.textContent = runBtn.dataset.origText || '视觉审图';
     }
-  } else {
-    payload.artifact = src;
-    if (LAST_VISION_INTERACTION_ID) payload.previous_interaction_id = LAST_VISION_INTERACTION_ID;
   }
-  box.innerHTML = '<p class="hint">视觉审图分析中…</p>';
-  const r = await post('/ai/vision_review', payload);
-  if (!r || !r.ok) { box.textContent = why(r); return; }
-  LAST_VISION_INTERACTION_ID = r.interaction_id || LAST_VISION_INTERACTION_ID;
-  LAST_VISION_ACTIONS = r.actions || [];
-  _renderVisionOut(r);
 }
 
 if ($('btn-ai-open')) $('btn-ai-open').onclick = () => {
@@ -329,6 +380,10 @@ if ($('ai-intent-run')) $('ai-intent-run').onclick = () => runAiIntent();
 if ($('ai-purpose-run')) $('ai-purpose-run').onclick = () => runAiPurpose();
 if ($('ai-gb-run')) $('ai-gb-run').onclick = () => runAiGbSearch();
 if ($('ai-vision-run')) $('ai-vision-run').onclick = () => runAiVisionReview();
+bindEnterSubmit('ai-vision-prompt', () => runAiVisionReview());
+bindEnterSubmit('ai-intent-input', () => runAiIntent());
+bindEnterSubmit('ai-purpose-hint', () => runAiPurpose());
+bindEnterSubmit('ai-gb-input', () => runAiGbSearch());
 if ($('ai-vision-reset')) $('ai-vision-reset').onclick = () => {
   LAST_VISION_INTERACTION_ID = null;
   LAST_VISION_ACTIONS = [];
