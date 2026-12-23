@@ -62,7 +62,7 @@ if ($('wb-filter-archived')) $('wb-filter-archived').onclick = () => {
 
 function switchAiTab(pane) {
   document.querySelectorAll('#ai-drawer .drawer-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.pane === pane));
-  ['intent', 'purpose', 'gb', 'cfg'].forEach((p) => {
+  ['intent', 'purpose', 'vision', 'gb', 'cfg'].forEach((p) => {
     const el = $('ai-pane-' + p);
     if (el) el.hidden = p !== pane;
   });
@@ -75,11 +75,14 @@ async function refreshAiConfigUi() {
   try {
     const r = await (await fetch('/api/ai/config')).json();
     if (!r || !r.ok) return;
+    const prov = r.provider || 'openai_compat';
+    if ($('ai-cfg-provider')) $('ai-cfg-provider').value = prov;
     if ($('ai-cfg-url')) $('ai-cfg-url').value = r.base_url || '';
-    if ($('ai-cfg-model')) $('ai-cfg-model').value = r.model || 'group/deepseek';
+    if ($('ai-cfg-model')) $('ai-cfg-model').value = r.model || (prov === 'gemini' ? 'gemini-helium' : 'group/deepseek');
     if ($('ai-cfg-enabled')) $('ai-cfg-enabled').checked = Boolean(r.enabled);
-    if ($('ai-cfg-status')) $('ai-cfg-status').textContent = r.configured ? `已启用大模型：${r.model}（${r.base_url}）` : '当前：100% 离线确定性模式（未启用外部模型）';
-    if ($('btn-ai-open')) $('btn-ai-open').textContent = r.configured ? 'AI 助手 · 已连模型' : 'AI 助手 · 离线';
+    const label = prov === 'gemini' ? `Gemini (${r.model})` : `${r.model}（${r.base_url}）`;
+    if ($('ai-cfg-status')) $('ai-cfg-status').textContent = r.configured ? `已启用大模型：${label}` : '当前：100% 离线确定性模式（未启用外部模型）';
+    if ($('btn-ai-open')) $('btn-ai-open').textContent = r.configured ? `AI 助手 · ${prov === 'gemini' ? 'Gemini' : '已连模型'}` : 'AI 助手 · 离线';
   } catch { /* 静默保留离线态 */ }
 }
 
@@ -223,6 +226,93 @@ async function runAiDeepOptimize() {
   hint($('act-hint'), '已生成 AI 深度优化 diff 预览，确认后才写入方案', 'ok');
 }
 
+let LAST_VISION_INTERACTION_ID = null;
+let LAST_VISION_ACTIONS = [];
+
+function _readFileAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const s = String(reader.result || '');
+      const idx = s.indexOf(',');
+      resolve(idx >= 0 ? s.slice(idx + 1) : s);
+    };
+    reader.onerror = () => reject(reader.error || new Error('读取文件失败'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function _renderVisionOut(r) {
+  const box = $('ai-vision-out');
+  if (!box) return;
+  const sevCls = { high: 'warn', medium: 'info', low: 'ok' };
+  const modeTag = r.mode === 'gemini_multimodal' ? `Gemini 多模态 · ${r.model}` : (r.mode === 'llm_multimodal' ? `多模态 · ${r.model}` : '离线确定性核查');
+  const fHtml = (r.findings || []).map((f) => `<div class="gb-hit">
+    <div class="gb-head"><b>${esc(f.title || '')}</b><span class="meta-pill ${sevCls[f.severity] || 'info'}">${esc(f.category || f.severity)}</span></div>
+    <div class="hint">${esc(f.detail || '')}</div>
+  </div>`).join('');
+  const gbHtml = (r.gb_references || []).length
+    ? `<div class="hint" style="margin-top:4px"><b>国标提示：</b>${(r.gb_references || []).map((g) => esc(g)).join('；')}</div>`
+    : '';
+  const diffRows = (r.diff || []).map((d) => `<tr><td>${esc(d.label)}</td><td>${esc(String(d.before ?? '—'))}</td><td><b>${esc(String(d.after))}</b></td></tr>`).join('');
+  const diffHtml = diffRows
+    ? `<table class="ai-diff-tbl"><thead><tr><th>参数</th><th>原值</th><th>建议值</th></tr></thead><tbody>${diffRows}</tbody></table>
+       <button class="btn sm primary" id="ai-vision-apply" type="button">确认应用建议变更</button>`
+    : '';
+  const fuHtml = (r.follow_up_questions || []).length
+    ? `<div class="wb-acts" style="margin-top:6px;flex-wrap:wrap">${(r.follow_up_questions || []).map((q) =>
+        `<button class="btn sm ai-vision-fu" data-q="${esc(q)}" type="button">${esc(q)}</button>`).join('')}</div>`
+    : '';
+  box.innerHTML = `<div class="hint">来源：${esc(r.source_label || '—')} · ${esc(modeTag)}${r.interaction_id ? ' · 可多轮追问' : ''}</div>
+    <p class="gb-quote" style="margin:4px 0">${esc(r.summary || '')}</p>${fHtml}${gbHtml}${diffHtml}${fuHtml}`;
+  if ($('ai-vision-apply')) $('ai-vision-apply').onclick = () => applyControlledActions(LAST_VISION_ACTIONS);
+  box.querySelectorAll('.ai-vision-fu').forEach((btn) => {
+    btn.onclick = () => {
+      if ($('ai-vision-prompt')) $('ai-vision-prompt').value = btn.dataset.q || '';
+      runAiVisionReview(btn.dataset.q || '');
+    };
+  });
+}
+
+async function runAiVisionReview(followUpQuestion) {
+  const box = $('ai-vision-out');
+  if (!box) return;
+  const src = $('ai-vision-source')?.value || 'overlay';
+  const promptText = (followUpQuestion !== undefined ? followUpQuestion : ($('ai-vision-prompt')?.value || '')).trim();
+  const payload = {
+    question: promptText,
+    current_state: {
+      target_lux: Number($('target')?.value || 300),
+      ceil_h: Number($('ceil')?.value || 4.0),
+      flux: Number($('flux')?.value || 3000),
+    },
+    ...(LAST_RUN ? { run_id: LAST_RUN } : {}),
+  };
+  if (followUpQuestion && LAST_VISION_INTERACTION_ID) {
+    payload.previous_interaction_id = LAST_VISION_INTERACTION_ID;
+  } else if (src === 'upload') {
+    const file = $('ai-vision-file')?.files?.[0];
+    if (!file && !LAST_VISION_INTERACTION_ID) {
+      box.innerHTML = '<p class="hint">请先选择一张 PNG / JPEG / WebP 图片或 PDF 文件。</p>';
+      return;
+    }
+    if (file && !(followUpQuestion && LAST_VISION_INTERACTION_ID)) {
+      payload.filename = file.name;
+      payload.mime_type = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/png');
+      payload.file_base64 = await _readFileAsBase64(file);
+    }
+  } else {
+    payload.artifact = src;
+    if (LAST_VISION_INTERACTION_ID) payload.previous_interaction_id = LAST_VISION_INTERACTION_ID;
+  }
+  box.innerHTML = '<p class="hint">视觉审图分析中…</p>';
+  const r = await post('/ai/vision_review', payload);
+  if (!r || !r.ok) { box.textContent = why(r); return; }
+  LAST_VISION_INTERACTION_ID = r.interaction_id || LAST_VISION_INTERACTION_ID;
+  LAST_VISION_ACTIONS = r.actions || [];
+  _renderVisionOut(r);
+}
+
 if ($('btn-ai-open')) $('btn-ai-open').onclick = () => {
   const d = $('ai-drawer');
   if (!d) return;
@@ -233,10 +323,42 @@ if ($('ai-close')) $('ai-close').onclick = () => { if ($('ai-drawer')) $('ai-dra
 if ($('ai-intent-run')) $('ai-intent-run').onclick = () => runAiIntent();
 if ($('ai-purpose-run')) $('ai-purpose-run').onclick = () => runAiPurpose();
 if ($('ai-gb-run')) $('ai-gb-run').onclick = () => runAiGbSearch();
+if ($('ai-vision-run')) $('ai-vision-run').onclick = () => runAiVisionReview();
+if ($('ai-vision-reset')) $('ai-vision-reset').onclick = () => {
+  LAST_VISION_INTERACTION_ID = null;
+  LAST_VISION_ACTIONS = [];
+  if ($('ai-vision-prompt')) $('ai-vision-prompt').value = '';
+  if ($('ai-vision-out')) $('ai-vision-out').innerHTML = '<p class="hint">已开启新对话，请选择图纸产物或上传文件后点击「视觉审图」。</p>';
+};
+if ($('ai-vision-source')) $('ai-vision-source').onchange = () => {
+  const isUp = $('ai-vision-source').value === 'upload';
+  if ($('ai-vision-file-row')) $('ai-vision-file-row').hidden = !isUp;
+  LAST_VISION_INTERACTION_ID = null;
+};
+if ($('ai-vision-file')) $('ai-vision-file').onchange = () => { LAST_VISION_INTERACTION_ID = null; };
+if ($('ai-cfg-provider')) $('ai-cfg-provider').onchange = () => {
+  const prov = $('ai-cfg-provider').value;
+  if (prov === 'gemini') {
+    if ($('ai-cfg-url') && (!$('ai-cfg-url').value || $('ai-cfg-url').value.includes('127.0.0.1:3425'))) {
+      $('ai-cfg-url').value = 'https://generativelanguage.googleapis.com';
+    }
+    if ($('ai-cfg-model') && (!$('ai-cfg-model').value || $('ai-cfg-model').value === 'group/deepseek')) {
+      $('ai-cfg-model').value = 'gemini-helium';
+    }
+  } else {
+    if ($('ai-cfg-url') && $('ai-cfg-url').value.includes('generativelanguage.googleapis.com')) {
+      $('ai-cfg-url').value = 'http://127.0.0.1:3425/v1';
+    }
+    if ($('ai-cfg-model') && $('ai-cfg-model').value.startsWith('gemini-')) {
+      $('ai-cfg-model').value = 'group/deepseek';
+    }
+  }
+};
 if ($('lamp-ai-opt-btn')) $('lamp-ai-opt-btn').onclick = () => runAiDeepOptimize();
 if ($('ai-cfg-save')) $('ai-cfg-save').onclick = async () => {
   await post('/ai/config', {
     action: 'save',
+    provider: $('ai-cfg-provider')?.value || 'openai_compat',
     base_url: ($('ai-cfg-url')?.value || '').trim(),
     model: ($('ai-cfg-model')?.value || '').trim(),
     enabled: Boolean($('ai-cfg-enabled')?.checked),
@@ -247,6 +369,7 @@ if ($('ai-cfg-save')) $('ai-cfg-save').onclick = async () => {
 if ($('ai-cfg-test')) $('ai-cfg-test').onclick = async () => {
   const r = await post('/ai/config', {
     action: 'test',
+    provider: $('ai-cfg-provider')?.value || 'openai_compat',
     base_url: ($('ai-cfg-url')?.value || '').trim(),
     model: ($('ai-cfg-model')?.value || '').trim(),
     enabled: true,

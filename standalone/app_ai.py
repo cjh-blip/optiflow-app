@@ -8,10 +8,21 @@
 """
 from __future__ import annotations
 
+import base64
 import json
 from pathlib import Path
 
 from app_ctx import _ap
+
+_VISION_ARTIFACTS = {
+    "overlay": ("overlay.svg", "核对图 (overlay.svg)"),
+    "isolux": ("isolux_predicted.svg", "等照度热力图 (isolux_predicted.svg)"),
+    "isolux_dimmed": ("isolux_dimmed.svg", "调光后热力图 (isolux_dimmed.svg)"),
+    "c0": ("c0_orientation.svg", "C0 朝向图 (c0_orientation.svg)"),
+    "ugr": ("ugr_lollipop.svg", "UGR 眩光分布图 (ugr_lollipop.svg)"),
+}
+_VISION_ALLOWED_MIMES = frozenset({"image/png", "image/jpeg", "image/webp", "application/pdf"})
+_VISION_MAX_BYTES = 10 * 1024 * 1024
 
 
 def _ai_cfg_path() -> Path:
@@ -40,11 +51,13 @@ def _public_ai_cfg(raw: dict) -> dict:
     cfg = resolve_llm_config(raw)
     return {
         "ok": True,
+        "provider": cfg["provider"],
         "configured": cfg["configured"],
         "enabled": cfg["enabled"],
         "base_url": cfg["base_url"],
         "model": cfg["model"],
         "has_api_key": cfg["has_api_key"],
+        "has_env_gemini_key": cfg["has_env_gemini_key"],
         "mode": "llm" if cfg["configured"] else "offline_deterministic",
     }
 
@@ -60,7 +73,7 @@ def _ai_config_post(b: dict) -> tuple[int, dict]:
     action = str(b.get("action") or "save").strip().lower()
     raw = _load_raw_ai_cfg()
     updated = dict(raw)
-    for k in ("enabled", "base_url", "model"):
+    for k in ("provider", "enabled", "base_url", "model"):
         if k in b and b[k] is not None:
             updated[k] = b[k]
     if b.get("clear_api_key"):
@@ -235,6 +248,149 @@ def _ai_deep_optimize(b: dict) -> tuple[int, dict]:
         "diff": diff,
         "rationale": rationale,
     }
+
+
+def _rasterize_svg_to_png_b64(svg_path: Path, *, dpi: int = 150) -> str:
+    """用已装 PyMuPDF (fitz) 将运行产物 SVG 光栅化为 PNG 并 base64 编码。"""
+    import fitz  # type: ignore[import-not-found]
+
+    doc = fitz.open(stream=svg_path.read_bytes(), filetype="svg")
+    try:
+        pix = doc[0].get_pixmap(dpi=dpi)
+        return base64.b64encode(pix.tobytes("png")).decode("ascii")
+    finally:
+        doc.close()
+
+
+def _collect_run_visual_context(run_id: str | None) -> dict:
+    """汇总当前运行的只读数值摘要，供视觉审图与离线确定性核查使用。"""
+    if not run_id:
+        return {}
+    ctx: dict = {"run_id": run_id}
+    ir_p = _ap._run_artifact_file(run_id, "ir.json")
+    if ir_p is not None and ir_p.is_file():
+        try:
+            ir_obj = json.loads(ir_p.read_text(encoding="utf-8"))
+            spaces = []
+            for st in ir_obj.get("storeys") or []:
+                if isinstance(st, dict):
+                    spaces.extend(sp for sp in (st.get("spaces") or []) if isinstance(sp, dict))
+            room = next((sp for sp in spaces if sp.get("luminaires")), spaces[0] if spaces else None)
+            if isinstance(room, dict):
+                ctx["room_name"] = str(room.get("name") or room.get("id") or "")
+                if room.get("area_m2") is not None:
+                    ctx["area_m2"] = room.get("area_m2")
+                if room.get("ceil_h") is not None:
+                    ctx["ceil_h"] = room.get("ceil_h")
+                ctx["luminaire_count"] = len(room.get("luminaires") or [])
+        except (OSError, ValueError):
+            pass
+
+    pe_p = _ap._run_artifact_file(run_id, "photometry_eval.json")
+    if pe_p is not None and pe_p.is_file():
+        try:
+            pe = json.loads(pe_p.read_text(encoding="utf-8"))
+            if isinstance(pe, dict):
+                for src_k, dst_k in (
+                    ("predicted_avg_lx", "predicted_avg_lx"),
+                    ("avg_lx", "predicted_avg_lx"),
+                    ("predicted_u0", "predicted_u0"),
+                    ("u0", "predicted_u0"),
+                    ("predicted_lpd_w_m2", "predicted_lpd_w_m2"),
+                    ("lpd_w_m2", "predicted_lpd_w_m2"),
+                    ("target_lx", "target_lux"),
+                ):
+                    if dst_k not in ctx and pe.get(src_k) is not None:
+                        ctx[dst_k] = pe.get(src_k)
+        except (OSError, ValueError):
+            pass
+    return ctx
+
+
+def _ai_vision_review(b: dict) -> tuple[int, dict]:
+    """POST /api/ai/vision_review — 多模态视觉审图（SVG 产物光栅化 / 上传图或 PDF / 多轮追问）。"""
+    _ap.core._ensure_optiflow_summary()
+    from optiflow.vision_review import review_lighting_visual
+
+    rid = str(b.get("run_id") or "").strip() or None
+    artifact_key = str(b.get("artifact") or "").strip().lower()
+    raw_b64 = str(b.get("file_base64") or b.get("image_base64") or "").strip()
+    prev_id = str(b.get("previous_interaction_id") or "").strip() or None
+    question = str(b.get("question") or b.get("prompt") or "").strip()
+    filename = str(b.get("filename") or "").strip()
+
+    attachments: list[dict] = []
+    source_label = ""
+
+    if raw_b64:
+        mime = str(b.get("mime_type") or "").strip().lower()
+        if raw_b64.startswith("data:") and "," in raw_b64:
+            header, raw_b64 = raw_b64.split(",", 1)
+            if not mime and ";" in header:
+                mime = header[5:].split(";", 1)[0].strip().lower()
+        if mime not in _VISION_ALLOWED_MIMES:
+            return 400, _ap._fail(
+                "unsupported_mime_type",
+                f"不支持的文件类型：{mime or '未知'}（仅支持 PNG / JPEG / WebP / PDF）",
+            )
+        try:
+            decoded = base64.b64decode(raw_b64, validate=True)
+        except Exception:  # noqa: BLE001
+            return 400, _ap._fail("invalid_base64", "上传内容不是有效的 Base64 编码")
+        if len(decoded) > _VISION_MAX_BYTES:
+            return 400, _ap._fail("file_too_large", "上传文件超过 10 MB 限制，请压缩后重试")
+        att_type = "document" if mime == "application/pdf" else "image"
+        attachments.append(
+            {
+                "type": att_type,
+                "mime_type": mime,
+                "data_b64": base64.b64encode(decoded).decode("ascii"),
+            }
+        )
+        source_label = filename or ("PDF 报表/文档" if att_type == "document" else "上传图像")
+    elif artifact_key:
+        if artifact_key not in _VISION_ARTIFACTS:
+            return 400, _ap._fail("unknown_artifact", f"未知审图产物：{artifact_key}")
+        if not rid:
+            return 400, _ap._fail("missing_run_id", "请先在第 1 步解析图纸生成运行 ID")
+        svg_name, lbl = _VISION_ARTIFACTS[artifact_key]
+        svg_path = _ap._run_artifact_file(rid, svg_name)
+        if svg_path is None or not svg_path.is_file():
+            return 400, _ap._fail("missing_artifact", f"当前运行尚未生成 {svg_name}，请先在工作台生成该图")
+        try:
+            png_b64 = _rasterize_svg_to_png_b64(svg_path)
+        except Exception as exc:  # noqa: BLE001
+            return 500, _ap._fail("svg_rasterize_failed", f"SVG 光栅化失败：{exc}")
+        attachments.append({"type": "image", "mime_type": "image/png", "data_b64": png_b64})
+        source_label = lbl
+    elif not prev_id:
+        return 400, _ap._fail(
+            "missing_visual_input",
+            "请选择当前运行图纸产物、上传本地图像/PDF，或提供多轮追问的 previous_interaction_id",
+        )
+    else:
+        source_label = "多轮追问"
+
+    run_context = _collect_run_visual_context(rid)
+    cur_state = dict(b.get("current_state") or {})
+    if "criteria" not in cur_state:
+        rules, _ = _ap.criteria_mod.effective(_ap.WORK)
+        cur_state["criteria"] = {k: (v.get("value") if isinstance(v, dict) else v) for k, v in rules.items()}
+    if cur_state.get("target_lux") is not None and "target_lux" not in run_context:
+        run_context["target_lux"] = cur_state["target_lux"]
+
+    res = review_lighting_visual(
+        attachments,
+        question=question,
+        source_label=source_label,
+        run_context=run_context,
+        current_state=cur_state,
+        previous_interaction_id=prev_id,
+        llm_config=_load_raw_ai_cfg(),
+    )
+    if rid:
+        res["run_id"] = rid
+    return 200, res
 
 
 def _load_ws_meta() -> dict:

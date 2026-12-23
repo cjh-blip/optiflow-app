@@ -198,6 +198,14 @@ def dispatch_post(handler, b: dict) -> bool:
             handler._json(_ap._fail("ai_deep_opt_failed", f"AI 深度优化失败：{exc}"[-300:]), 500)
         return True
 
+    if path == "/api/ai/vision_review":
+        try:
+            code, payload = _ap._ai_vision_review(b)
+            handler._json(payload, code)
+        except Exception as exc:  # noqa: BLE001
+            handler._json(_ap._fail("ai_vision_failed", f"视觉审图失败：{exc}"[-300:]), 500)
+        return True
+
     if path == "/api/workspace/archive":
         try:
             code, payload = _ap._workspace_archive(b)
