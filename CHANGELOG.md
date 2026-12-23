@@ -3,6 +3,17 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.15.0 — 2026-12-23
+
+**极简统一 AI 对话与 Gemini Interactions API 多模态审图 + 左右抽屉可拖拽调宽**：
+- **左右抽屉拖拽调宽与一键加宽（`standalone/ui_src/{app.css,index.html,js/05_workspace_ai_meta.js,js/08_i18n.js}` → `standalone/ui.html`，`tests/test_v100_llm_workbench.py`）**：
+  - 为左右抽屉（AI 助手、决策门、工作区、设置）新增边缘拖拽调宽手柄（`.drawer-resizer`，双击还原默认，支持键盘方向键与 `Home`/`0`）；
+  - 顶栏新增「加宽 / 还原」按钮（`#ai-wide` / `#meta-wide`），宽度偏好按抽屉 ID 持久化到 `localStorage`。
+- **接入原生 Google Gemini Interactions API 与极简统一 AI 对话（`OptiFlow v1.13.0` + `standalone/{app,app_ai,app_routes_ext}.py` + `standalone/ui_src/**`）**：
+  - 新增 `POST /api/ai/chat` 与 `POST /api/ai/vision_review`，支持原生 Google Gemini Interactions API（默认 `gemini-helium`，`thinking_level="low"`，60s 超时，兼容 `google-genai` SDK 与纯标准库 REST 零依赖回落，无模型配置时 100% 离线确定性兜底）；
+  - `#ai-drawer` 去掉顶层 5 页签表单，改为开箱即用的极简统一聊天流（自动参考当前运行图与 GB/T 50034-2024 条文，支持 `Enter` 发送 / `Shift+Enter` 换行 / 贴图 / 拖放 / PDF 上传、多轮 `previous_interaction_id` 追问与受控白名单 diff 人审确认卡）；原 4 个单项工具保留在「设置」页默认折叠区 `#ai-advanced-tools` 中，既有 ID 全量兼容。
+  - 修复输入框 `Enter` 无响应与 `Ctrl+Enter` 误触「解析并核对」问题，补齐发送中计时、防重入锁、`try/catch/finally` 报错展示及 `run_id` 缺失自动回退最近运行图。
+
 ## v1.14.0 — 2026-12-21
 
 **并入离线 Three.js 3D 房间与照明设计器（Room3D），支持零 CAD 建房与解析后 3D 拖拽纠偏，直写标准光枢 IR / STF**：
