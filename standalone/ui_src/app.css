@@ -537,12 +537,23 @@ html[data-theme="dark"]{
 .compare-tbl th{color:var(--fg-dim);font-weight:600}
 
 /* ── v1.0.0 多项目工作区抽屉 + AI 助手与受控 diff 预览（复用现有 token）────── */
-.drawer{position:fixed;top:0;bottom:30px;width:min(420px,92vw);background:var(--surface);
+.drawer{position:fixed;top:0;bottom:30px;width:min(420px,92vw);max-width:92vw;background:var(--surface);
   border:1px solid var(--line-strong);box-shadow:0 8px 28px rgba(0,0,0,.18);z-index:80;
   display:flex;flex-direction:column;padding:12px;gap:8px}
 .drawer[hidden]{display:none}
-.drawer-left{left:0;border-left:none;border-radius:0 12px 12px 0}
-.drawer-right{right:0;border-right:none;border-radius:12px 0 0 12px}
+.drawer-left{left:0;border-left:none;border-radius:0 12px 12px 0;padding-right:14px}
+.drawer-right{right:0;border-right:none;border-radius:12px 0 0 12px;padding-left:14px}
+.drawer-resizer{position:absolute;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:5;
+  touch-action:none;display:flex;align-items:center;justify-content:center}
+.drawer-right>.drawer-resizer{left:0;border-radius:12px 0 0 12px}
+.drawer-left>.drawer-resizer{right:0;border-radius:0 12px 12px 0}
+.drawer-resizer::after{content:"";width:3px;height:42px;border-radius:999px;
+  background:var(--line-strong);opacity:.55;transition:background .15s,opacity .15s,height .15s}
+.drawer-resizer:hover::after,.drawer-resizer:focus-visible::after,
+.drawer.resizing>.drawer-resizer::after{background:var(--accent-deep);opacity:1;height:72px}
+.drawer-resizer:focus-visible{outline:2px solid var(--accent-deep);outline-offset:-2px}
+body.gs-resizing-drawer{user-select:none;cursor:ew-resize!important}
+body.gs-resizing-drawer iframe{pointer-events:none}
 .drawer-head{display:flex;align-items:center;gap:6px}
 .drawer-head b{font-size:13.5px;margin-right:auto}
 .drawer-tabs{display:flex;gap:5px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:6px}

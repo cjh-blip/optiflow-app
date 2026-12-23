@@ -316,8 +316,13 @@ async function runAiVisionReview(followUpQuestion) {
 if ($('btn-ai-open')) $('btn-ai-open').onclick = () => {
   const d = $('ai-drawer');
   if (!d) return;
-  d.hidden = !d.hidden;
-  if (!d.hidden) refreshAiConfigUi();
+  const open = d.hidden;
+  if (open) {
+    if ($('meta-drawer')) $('meta-drawer').hidden = true;
+    if ($('gs-settings-drawer')) $('gs-settings-drawer').hidden = true;
+  }
+  d.hidden = !open;
+  if (open) refreshAiConfigUi();
 };
 if ($('ai-close')) $('ai-close').onclick = () => { if ($('ai-drawer')) $('ai-drawer').hidden = true; };
 if ($('ai-intent-run')) $('ai-intent-run').onclick = () => runAiIntent();
@@ -391,6 +396,7 @@ function openMetaDrawer(pane = 'g1') {
   const d = $('meta-drawer');
   if (!d) return;
   if ($('ai-drawer')) $('ai-drawer').hidden = true;
+  if ($('gs-settings-drawer')) $('gs-settings-drawer').hidden = true;
   d.hidden = false;
   switchMetaTab(pane);
   if (pane === 'mem') loadMetaLessons();
@@ -552,4 +558,139 @@ if ($('meta-mem-add')) $('meta-mem-add').onclick = async () => {
   if ($('meta-mem-content')) $('meta-mem-content').value = '';
   loadMetaLessons();
 };
+
+// ── 抽屉拖拽调宽 + 一键加宽/还原 + localStorage 持久化 ──────────────────────
+const DRAWER_W_KEY = 'gs.drawer.widths.v1';
+const DRAWER_MIN_W = 320;
+const drawerMaxW = () => Math.max(DRAWER_MIN_W, Math.floor(window.innerWidth * 0.92));
+const drawerWideW = () => Math.min(Math.max(680, Math.round(window.innerWidth * 0.56)), drawerMaxW());
+
+function _loadDrawerWidths() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DRAWER_W_KEY) || '{}');
+    return (raw && typeof raw === 'object') ? raw : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function _saveDrawerWidths(map) {
+  try {
+    localStorage.setItem(DRAWER_W_KEY, JSON.stringify(map));
+  } catch (e) { /* 隐私模式/配额满：静默忽略 */ }
+}
+
+function _syncDrawerWideBtn(drawer) {
+  const btn = drawer.querySelector('.drawer-wide-btn');
+  if (!btn) return;
+  const curW = drawer.style.width ? parseInt(drawer.style.width, 10) : 0;
+  const isWide = curW >= 560;
+  const flag = isWide ? '1' : '0';
+  if (btn.dataset.wide === flag) return;
+  btn.dataset.wide = flag;
+  btn.textContent = isWide ? '还原' : '加宽';
+  btn.setAttribute('aria-pressed', isWide ? 'true' : 'false');
+}
+
+function applyDrawerWidth(drawer, px, persist = false) {
+  if (!drawer) return;
+  const map = persist ? _loadDrawerWidths() : null;
+  if (px == null) {
+    drawer.style.width = '';
+    if (map && drawer.id) {
+      delete map[drawer.id];
+      _saveDrawerWidths(map);
+    }
+  } else {
+    const clamped = Math.max(DRAWER_MIN_W, Math.min(Math.round(px), drawerMaxW()));
+    drawer.style.width = `${clamped}px`;
+    if (map && drawer.id) {
+      map[drawer.id] = clamped;
+      _saveDrawerWidths(map);
+    }
+  }
+  _syncDrawerWideBtn(drawer);
+}
+
+function initDrawerResizers() {
+  const saved = _loadDrawerWidths();
+  document.querySelectorAll('.drawer').forEach((drawer) => {
+    if (drawer.querySelector(':scope > .drawer-resizer')) return;
+    if (drawer.id && typeof saved[drawer.id] === 'number' && Number.isFinite(saved[drawer.id])) {
+      applyDrawerWidth(drawer, saved[drawer.id], false);
+    } else {
+      _syncDrawerWideBtn(drawer);
+    }
+    const isLeft = drawer.classList.contains('drawer-left');
+    const handle = document.createElement('div');
+    handle.className = 'drawer-resizer';
+    handle.setAttribute('role', 'separator');
+    handle.setAttribute('aria-orientation', 'vertical');
+    handle.tabIndex = 0;
+    handle.title = '拖动边缘调整宽度（双击还原默认）';
+    drawer.prepend(handle);
+
+    let dragging = false;
+    let startX = 0;
+    let startW = 0;
+
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      dragging = true;
+      startX = e.clientX;
+      startW = Math.round(drawer.getBoundingClientRect().width) || 420;
+      drawer.classList.add('resizing');
+      document.body.classList.add('gs-resizing-drawer');
+      try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    handle.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const nextW = isLeft ? (startW + dx) : (startW - dx);
+      applyDrawerWidth(drawer, nextW, false);
+    });
+    const finishDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      drawer.classList.remove('resizing');
+      document.body.classList.remove('gs-resizing-drawer');
+      try { handle.releasePointerCapture(e.pointerId); } catch (err) {}
+      applyDrawerWidth(drawer, parseInt(drawer.style.width, 10) || startW, true);
+    };
+    handle.addEventListener('pointerup', finishDrag);
+    handle.addEventListener('pointercancel', finishDrag);
+    handle.addEventListener('dblclick', () => applyDrawerWidth(drawer, null, true));
+    handle.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 100 : 40;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const curW = parseInt(drawer.style.width, 10) || Math.round(drawer.getBoundingClientRect().width) || 420;
+        const delta = (e.key === 'ArrowRight' ? 1 : -1) * step * (isLeft ? 1 : -1);
+        applyDrawerWidth(drawer, curW + delta, true);
+        e.preventDefault();
+      } else if (e.key === 'Home' || e.key === '0') {
+        applyDrawerWidth(drawer, null, true);
+        e.preventDefault();
+      }
+    });
+
+    const wideBtn = drawer.querySelector('.drawer-wide-btn');
+    if (wideBtn) {
+      wideBtn.addEventListener('click', () => {
+        const curW = drawer.style.width ? parseInt(drawer.style.width, 10) : 0;
+        applyDrawerWidth(drawer, curW >= 560 ? null : drawerWideW(), true);
+      });
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    document.querySelectorAll('.drawer').forEach((drawer) => {
+      if (!drawer.style.width) return;
+      const curW = parseInt(drawer.style.width, 10);
+      if (Number.isFinite(curW)) applyDrawerWidth(drawer, curW, false);
+    });
+  });
+}
+
+initDrawerResizers();
 

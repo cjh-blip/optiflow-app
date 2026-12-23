@@ -544,12 +544,23 @@ html[data-theme="dark"]{
 .compare-tbl th{color:var(--fg-dim);font-weight:600}
 
 /* ── v1.0.0 多项目工作区抽屉 + AI 助手与受控 diff 预览（复用现有 token）────── */
-.drawer{position:fixed;top:0;bottom:30px;width:min(420px,92vw);background:var(--surface);
+.drawer{position:fixed;top:0;bottom:30px;width:min(420px,92vw);max-width:92vw;background:var(--surface);
   border:1px solid var(--line-strong);box-shadow:0 8px 28px rgba(0,0,0,.18);z-index:80;
   display:flex;flex-direction:column;padding:12px;gap:8px}
 .drawer[hidden]{display:none}
-.drawer-left{left:0;border-left:none;border-radius:0 12px 12px 0}
-.drawer-right{right:0;border-right:none;border-radius:12px 0 0 12px}
+.drawer-left{left:0;border-left:none;border-radius:0 12px 12px 0;padding-right:14px}
+.drawer-right{right:0;border-right:none;border-radius:12px 0 0 12px;padding-left:14px}
+.drawer-resizer{position:absolute;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:5;
+  touch-action:none;display:flex;align-items:center;justify-content:center}
+.drawer-right>.drawer-resizer{left:0;border-radius:12px 0 0 12px}
+.drawer-left>.drawer-resizer{right:0;border-radius:0 12px 12px 0}
+.drawer-resizer::after{content:"";width:3px;height:42px;border-radius:999px;
+  background:var(--line-strong);opacity:.55;transition:background .15s,opacity .15s,height .15s}
+.drawer-resizer:hover::after,.drawer-resizer:focus-visible::after,
+.drawer.resizing>.drawer-resizer::after{background:var(--accent-deep);opacity:1;height:72px}
+.drawer-resizer:focus-visible{outline:2px solid var(--accent-deep);outline-offset:-2px}
+body.gs-resizing-drawer{user-select:none;cursor:ew-resize!important}
+body.gs-resizing-drawer iframe{pointer-events:none}
 .drawer-head{display:flex;align-items:center;gap:6px}
 .drawer-head b{font-size:13.5px;margin-right:auto}
 .drawer-tabs{display:flex;gap:5px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:6px}
@@ -1219,6 +1230,7 @@ html[data-layout="sidebar"][data-page="delivery"] .plan .ov-legend{display:none!
 <aside class="drawer drawer-right" id="ai-drawer" aria-label="AI 助手与国标检索" hidden>
   <div class="drawer-head">
     <b>AI 助手（受控人审 · 无模型自足）</b>
+    <button class="btn sm drawer-wide-btn" id="ai-wide" type="button" title="切换宽屏/默认宽度">加宽</button>
     <button class="btn sm" id="ai-close" type="button">关闭</button>
   </div>
   <div class="drawer-tabs">
@@ -1290,6 +1302,7 @@ html[data-layout="sidebar"][data-page="delivery"] .plan .ov-legend{display:none!
 <aside class="drawer drawer-right meta-drawer" id="meta-drawer" aria-label="元认知三大黄金决策门" hidden>
   <div class="drawer-head">
     <b>元认知决策门（离线确定性 · 实测分轨）</b>
+    <button class="btn sm drawer-wide-btn" id="meta-wide" type="button" title="切换宽屏/默认宽度">加宽</button>
     <button class="btn sm" id="meta-close" type="button">关闭</button>
   </div>
   <div class="drawer-tabs">
@@ -4843,8 +4856,13 @@ async function runAiVisionReview(followUpQuestion) {
 if ($('btn-ai-open')) $('btn-ai-open').onclick = () => {
   const d = $('ai-drawer');
   if (!d) return;
-  d.hidden = !d.hidden;
-  if (!d.hidden) refreshAiConfigUi();
+  const open = d.hidden;
+  if (open) {
+    if ($('meta-drawer')) $('meta-drawer').hidden = true;
+    if ($('gs-settings-drawer')) $('gs-settings-drawer').hidden = true;
+  }
+  d.hidden = !open;
+  if (open) refreshAiConfigUi();
 };
 if ($('ai-close')) $('ai-close').onclick = () => { if ($('ai-drawer')) $('ai-drawer').hidden = true; };
 if ($('ai-intent-run')) $('ai-intent-run').onclick = () => runAiIntent();
@@ -4918,6 +4936,7 @@ function openMetaDrawer(pane = 'g1') {
   const d = $('meta-drawer');
   if (!d) return;
   if ($('ai-drawer')) $('ai-drawer').hidden = true;
+  if ($('gs-settings-drawer')) $('gs-settings-drawer').hidden = true;
   d.hidden = false;
   switchMetaTab(pane);
   if (pane === 'mem') loadMetaLessons();
@@ -5079,6 +5098,141 @@ if ($('meta-mem-add')) $('meta-mem-add').onclick = async () => {
   if ($('meta-mem-content')) $('meta-mem-content').value = '';
   loadMetaLessons();
 };
+
+// ── 抽屉拖拽调宽 + 一键加宽/还原 + localStorage 持久化 ──────────────────────
+const DRAWER_W_KEY = 'gs.drawer.widths.v1';
+const DRAWER_MIN_W = 320;
+const drawerMaxW = () => Math.max(DRAWER_MIN_W, Math.floor(window.innerWidth * 0.92));
+const drawerWideW = () => Math.min(Math.max(680, Math.round(window.innerWidth * 0.56)), drawerMaxW());
+
+function _loadDrawerWidths() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DRAWER_W_KEY) || '{}');
+    return (raw && typeof raw === 'object') ? raw : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function _saveDrawerWidths(map) {
+  try {
+    localStorage.setItem(DRAWER_W_KEY, JSON.stringify(map));
+  } catch (e) { /* 隐私模式/配额满：静默忽略 */ }
+}
+
+function _syncDrawerWideBtn(drawer) {
+  const btn = drawer.querySelector('.drawer-wide-btn');
+  if (!btn) return;
+  const curW = drawer.style.width ? parseInt(drawer.style.width, 10) : 0;
+  const isWide = curW >= 560;
+  const flag = isWide ? '1' : '0';
+  if (btn.dataset.wide === flag) return;
+  btn.dataset.wide = flag;
+  btn.textContent = isWide ? '还原' : '加宽';
+  btn.setAttribute('aria-pressed', isWide ? 'true' : 'false');
+}
+
+function applyDrawerWidth(drawer, px, persist = false) {
+  if (!drawer) return;
+  const map = persist ? _loadDrawerWidths() : null;
+  if (px == null) {
+    drawer.style.width = '';
+    if (map && drawer.id) {
+      delete map[drawer.id];
+      _saveDrawerWidths(map);
+    }
+  } else {
+    const clamped = Math.max(DRAWER_MIN_W, Math.min(Math.round(px), drawerMaxW()));
+    drawer.style.width = `${clamped}px`;
+    if (map && drawer.id) {
+      map[drawer.id] = clamped;
+      _saveDrawerWidths(map);
+    }
+  }
+  _syncDrawerWideBtn(drawer);
+}
+
+function initDrawerResizers() {
+  const saved = _loadDrawerWidths();
+  document.querySelectorAll('.drawer').forEach((drawer) => {
+    if (drawer.querySelector(':scope > .drawer-resizer')) return;
+    if (drawer.id && typeof saved[drawer.id] === 'number' && Number.isFinite(saved[drawer.id])) {
+      applyDrawerWidth(drawer, saved[drawer.id], false);
+    } else {
+      _syncDrawerWideBtn(drawer);
+    }
+    const isLeft = drawer.classList.contains('drawer-left');
+    const handle = document.createElement('div');
+    handle.className = 'drawer-resizer';
+    handle.setAttribute('role', 'separator');
+    handle.setAttribute('aria-orientation', 'vertical');
+    handle.tabIndex = 0;
+    handle.title = '拖动边缘调整宽度（双击还原默认）';
+    drawer.prepend(handle);
+
+    let dragging = false;
+    let startX = 0;
+    let startW = 0;
+
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      dragging = true;
+      startX = e.clientX;
+      startW = Math.round(drawer.getBoundingClientRect().width) || 420;
+      drawer.classList.add('resizing');
+      document.body.classList.add('gs-resizing-drawer');
+      try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    handle.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const nextW = isLeft ? (startW + dx) : (startW - dx);
+      applyDrawerWidth(drawer, nextW, false);
+    });
+    const finishDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      drawer.classList.remove('resizing');
+      document.body.classList.remove('gs-resizing-drawer');
+      try { handle.releasePointerCapture(e.pointerId); } catch (err) {}
+      applyDrawerWidth(drawer, parseInt(drawer.style.width, 10) || startW, true);
+    };
+    handle.addEventListener('pointerup', finishDrag);
+    handle.addEventListener('pointercancel', finishDrag);
+    handle.addEventListener('dblclick', () => applyDrawerWidth(drawer, null, true));
+    handle.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 100 : 40;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const curW = parseInt(drawer.style.width, 10) || Math.round(drawer.getBoundingClientRect().width) || 420;
+        const delta = (e.key === 'ArrowRight' ? 1 : -1) * step * (isLeft ? 1 : -1);
+        applyDrawerWidth(drawer, curW + delta, true);
+        e.preventDefault();
+      } else if (e.key === 'Home' || e.key === '0') {
+        applyDrawerWidth(drawer, null, true);
+        e.preventDefault();
+      }
+    });
+
+    const wideBtn = drawer.querySelector('.drawer-wide-btn');
+    if (wideBtn) {
+      wideBtn.addEventListener('click', () => {
+        const curW = drawer.style.width ? parseInt(drawer.style.width, 10) : 0;
+        applyDrawerWidth(drawer, curW >= 560 ? null : drawerWideW(), true);
+      });
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    document.querySelectorAll('.drawer').forEach((drawer) => {
+      if (!drawer.style.width) return;
+      const curW = parseInt(drawer.style.width, 10);
+      if (Number.isFinite(curW)) applyDrawerWidth(drawer, curW, false);
+    });
+  });
+}
+
+initDrawerResizers();
 
 
 // ── v1.9.0 纯前端零依赖 Canvas 2.5D/3D 空间轴测预览 ───────────────────────────
@@ -5987,6 +6141,10 @@ const ZH_TO_EN = {
   'B 内置库': 'Tier B Catalog',
   'A .3ds 导入': 'Tier A .3ds',
   'Cuboid 兜底': 'Cuboid Fallback',
+  '加宽': 'Widen',
+  '还原': 'Default',
+  '切换宽屏/默认宽度': 'Toggle wide / default width',
+  '拖动边缘调整宽度（双击还原默认）': 'Drag edge to resize (double-click to reset)',
 };
 
 const REGEX_EN = [

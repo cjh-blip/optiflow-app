@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
+import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -157,3 +160,130 @@ def test_workspace_projects_archive_and_ui_workbench_elements(srv) -> None:
         assert f'id="{eid}"' in ui
     for step_lbl in ("01 图纸与空间", "02 选灯与调光", "03 生成与交接", "04 真机复算", "05 验收与交付"):
         assert step_lbl in ui
+
+
+def test_drawers_resizable_and_wide_toggle() -> None:
+    browser_candidates = (
+        Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
+        Path(r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"),
+        Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
+        Path(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
+    )
+    browsers = [p for p in browser_candidates if p.exists()]
+    if not browsers:
+        pytest.skip("headless Chromium unavailable")
+
+    ui_src = (STANDALONE / "ui.html").read_text(encoding="utf-8-sig")
+    probe_js = """
+<script>
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => {
+    const ids = ['ai-drawer', 'meta-drawer', 'wb-drawer', 'gs-settings-drawer'];
+    const hasResizer = {};
+    ids.forEach((id) => {
+      hasResizer[id] = Boolean(document.querySelector(`#${id} > .drawer-resizer`));
+    });
+    const d = document.getElementById('ai-drawer');
+    const wide = document.getElementById('ai-wide');
+    const handle = d?.querySelector(':scope > .drawer-resizer');
+    d.hidden = false;
+    const defaultW = Math.round(d.getBoundingClientRect().width);
+    const defaultSW = document.documentElement.scrollWidth;
+    const defaultVW = document.documentElement.clientWidth;
+
+    wide.click();
+    const wideW = Math.round(d.getBoundingClientRect().width);
+    const wideSaved = JSON.parse(localStorage.getItem('gs.drawer.widths.v1') || '{}')['ai-drawer'];
+    const wideBtnText = wide.textContent;
+    const wideSW = document.documentElement.scrollWidth;
+
+    wide.click();
+    const restoredW = Math.round(d.getBoundingClientRect().width);
+    const restoredSaved = JSON.parse(localStorage.getItem('gs.drawer.widths.v1') || '{}')['ai-drawer'] ?? null;
+
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true }));
+    const keyW = Math.round(d.getBoundingClientRect().width);
+
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }));
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }));
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }));
+    const clampedMinW = Math.round(d.getBoundingClientRect().width);
+
+    handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    const dblResetW = Math.round(d.getBoundingClientRect().width);
+
+    // Simulate pointer drag leftward (wider) on right-hand drawer handle
+    handle.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 860, pointerId: 1, bubbles: true }));
+    handle.dispatchEvent(new PointerEvent('pointermove', { clientX: 660, pointerId: 1, bubbles: true }));
+    handle.dispatchEvent(new PointerEvent('pointerup', { clientX: 660, pointerId: 1, bubbles: true }));
+    const dragW = Math.round(d.getBoundingClientRect().width);
+    const dragSW = document.documentElement.scrollWidth;
+
+    // Clamp max at 92vw
+    handle.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 660, pointerId: 2, bubbles: true }));
+    handle.dispatchEvent(new PointerEvent('pointermove', { clientX: -2000, pointerId: 2, bubbles: true }));
+    handle.dispatchEvent(new PointerEvent('pointerup', { clientX: -2000, pointerId: 2, bubbles: true }));
+    const clampedMaxW = Math.round(d.getBoundingClientRect().width);
+    const maxAllowed = Math.floor(window.innerWidth * 0.92);
+
+    const out = {
+      hasResizer,
+      defaultW, defaultSW, defaultVW,
+      wideW, wideSaved, wideBtnText, wideSW,
+      restoredW, restoredSaved,
+      keyW, clampedMinW, dblResetW,
+      dragW, dragSW, clampedMaxW, maxAllowed,
+    };
+    const pre = document.createElement('pre');
+    pre.textContent = 'GSDRW' + JSON.stringify(out) + 'ENDGSDRW';
+    document.body.appendChild(pre);
+  }, 150);
+});
+</script></body>
+"""
+    with tempfile.TemporaryDirectory() as td:
+        probed = Path(td) / "drawer_probe.html"
+        probed.write_text(ui_src.replace("</body>", probe_js), encoding="utf-8")
+        r = None
+        for browser in browsers:
+            cand = subprocess.run(
+                [
+                    str(browser),
+                    "--headless=new",
+                    "--disable-gpu",
+                    "--no-sandbox",
+                    "--window-size=1280,800",
+                    "--virtual-time-budget=2500",
+                    "--dump-dom",
+                    probed.as_uri(),
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            if cand.returncode == 0 and cand.stdout.strip():
+                r = cand
+                break
+        if r is None:
+            pytest.skip("headless Chromium unavailable")
+        m = re.search(r"GSDRW(\{.*?\})ENDGSDRW", r.stdout)
+        assert m, "no GSDRW probe payload"
+        data = json.loads(m.group(1))
+
+    assert all(data["hasResizer"].values()), data["hasResizer"]
+    assert 410 <= data["defaultW"] <= 430, data
+    assert data["wideW"] >= 680, data
+    assert data["wideSaved"] == data["wideW"], data
+    assert data["wideBtnText"] == "还原", data
+    assert data["restoredW"] == data["defaultW"], data
+    assert data["restoredSaved"] is None, data
+    assert data["keyW"] == data["defaultW"] + 140, data
+    assert data["clampedMinW"] == 320, data
+    assert data["dblResetW"] == data["defaultW"], data
+    assert data["dragW"] == data["defaultW"] + 200, data
+    assert data["clampedMaxW"] == data["maxAllowed"], data
+    assert data["defaultSW"] <= data["defaultVW"], data
+    assert data["wideSW"] <= data["defaultVW"], data
+    assert data["dragSW"] <= data["defaultVW"], data

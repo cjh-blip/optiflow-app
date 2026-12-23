@@ -265,6 +265,10 @@ const ZH_TO_EN = {
   'B 内置库': 'Tier B Catalog',
   'A .3ds 导入': 'Tier A .3ds',
   'Cuboid 兜底': 'Cuboid Fallback',
+  '加宽': 'Widen',
+  '还原': 'Default',
+  '切换宽屏/默认宽度': 'Toggle wide / default width',
+  '拖动边缘调整宽度（双击还原默认）': 'Drag edge to resize (double-click to reset)',
 };
 
 const REGEX_EN = [
