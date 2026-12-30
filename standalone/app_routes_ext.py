@@ -43,35 +43,36 @@ def _agent_projects_get() -> tuple[int, dict[str, Any]]:
 
 def _agent_projects_post(b: dict[str, Any]) -> tuple[int, dict[str, Any]]:
     action = str(b.get("action") or "").strip().lower()
-    st = app_agent._load_projects_state()
-    by_id = {p["id"]: p for p in st["projects"]}
-    if action == "create":
-        name = str(b.get("name") or "").strip()[:60]
-        if not name:
-            return 400, _ap._fail("missing_name", "请输入工程项目名称")
-        proj = {"id": f"proj-{uuid.uuid4().hex[:8]}", "name": name, "created_at": app_agent._utc_now()}
-        st["projects"].append(proj)
-        st["active_project_id"] = proj["id"]
-        app_agent._write_json(app_agent._projects_file(), st)
-        return 200, {"ok": True, "project": {**proj, "run_count": 0}, "active_project_id": st["active_project_id"], "projects": _projects_with_counts(st)}
-    if action == "select":
-        pid = str(b.get("project_id") or "").strip()
-        if pid not in by_id:
-            return 404, _ap._fail("project_not_found", f"找不到工程：{pid}")
-        st["active_project_id"] = pid
-        app_agent._write_json(app_agent._projects_file(), st)
-        return 200, {"ok": True, "active_project_id": pid, "projects": _projects_with_counts(st)}
-    if action == "rename":
-        pid = str(b.get("project_id") or "").strip()
-        name = str(b.get("name") or "").strip()[:60]
-        if not name:
-            return 400, _ap._fail("missing_name", "请输入新的工程名称")
-        if pid not in by_id:
-            return 404, _ap._fail("project_not_found", f"找不到工程：{pid}")
-        by_id[pid]["name"] = name
-        app_agent._write_json(app_agent._projects_file(), st)
-        return 200, {"ok": True, "project": by_id[pid], "active_project_id": st["active_project_id"], "projects": _projects_with_counts(st)}
-    return 400, _ap._fail("invalid_action", f"不支持的工程操作：{action or '空'}")
+    with app_agent._PROJECTS_LOCK:
+        st = app_agent._load_projects_state()
+        by_id = {p["id"]: p for p in st["projects"]}
+        if action == "create":
+            name = str(b.get("name") or "").strip()[:60]
+            if not name:
+                return 400, _ap._fail("missing_name", "请输入工程项目名称")
+            proj = {"id": f"proj-{uuid.uuid4().hex[:8]}", "name": name, "created_at": app_agent._utc_now()}
+            st["projects"].append(proj)
+            st["active_project_id"] = proj["id"]
+            app_agent._write_json(app_agent._projects_file(), st)
+            return 200, {"ok": True, "project": {**proj, "run_count": 0}, "active_project_id": st["active_project_id"], "projects": _projects_with_counts(st)}
+        if action == "select":
+            pid = str(b.get("project_id") or "").strip()
+            if pid not in by_id:
+                return 404, _ap._fail("project_not_found", f"找不到工程：{pid}")
+            st["active_project_id"] = pid
+            app_agent._write_json(app_agent._projects_file(), st)
+            return 200, {"ok": True, "active_project_id": pid, "projects": _projects_with_counts(st)}
+        if action == "rename":
+            pid = str(b.get("project_id") or "").strip()
+            name = str(b.get("name") or "").strip()[:60]
+            if not name:
+                return 400, _ap._fail("missing_name", "请输入新的工程名称")
+            if pid not in by_id:
+                return 404, _ap._fail("project_not_found", f"找不到工程：{pid}")
+            by_id[pid]["name"] = name
+            app_agent._write_json(app_agent._projects_file(), st)
+            return 200, {"ok": True, "project": by_id[pid], "active_project_id": st["active_project_id"], "projects": _projects_with_counts(st)}
+        return 400, _ap._fail("invalid_action", f"不支持的工程操作：{action or '空'}")
 
 
 def _ai_presets_get() -> tuple[int, dict[str, Any]]:

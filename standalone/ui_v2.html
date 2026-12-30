@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>光枢 v2.1.0 — AI 原生照明设计智能体</title>
+<title>光枢 v2.1.1 — AI 原生照明设计智能体</title>
 <style>
   :root {
     --bg: #F6F4EF;
@@ -493,7 +493,7 @@
           </svg>
         </div>
         <span>光枢</span>
-        <span class="ver-tag" id="verTag">v2.1.0</span>
+        <span class="ver-tag" id="verTag">v2.1.1</span>
       </div>
       <button class="icon-btn" id="btnCloseSidebar" title="折叠侧栏">⟨</button>
     </div>
@@ -819,7 +819,7 @@ guangshu.cmd mcp --transport stdio</div>
       label: "Magpie 本地网关",
       provider: "openai_compat",
       base_url: "http://127.0.0.1:3425/v1",
-      model: "deepseek-chat",
+      model: "group/deepseek",
       description: "连接本机 Magpie 统一网关（127.0.0.1:3425），本地统一路由多模型。",
       needs_key: false
     },
@@ -855,7 +855,7 @@ guangshu.cmd mcp --transport stdio</div>
       label: "Gemini",
       provider: "gemini",
       base_url: "",
-      model: "gemini-2.5-flash",
+      model: "gemini-helium",
       description: "Google Gemini 原生接口，支持长上下文与视觉审图。",
       needs_key: true
     },
@@ -1665,7 +1665,7 @@ guangshu.cmd mcp --transport stdio</div>
     if (appO) appO.addEventListener("click", () => doApprove("accept"));
     const delBtn = card.querySelector("#btnDeliverNow");
     if (delBtn) delBtn.addEventListener("click", async () => {
-      const r = await apiFetch("/api/deliver", { method: "POST", json: { run_id: state.runId, note: "v2.1.0 交付" } });
+      const r = await apiFetch("/api/deliver", { method: "POST", json: { run_id: state.runId, note: "v2.1.1 交付" } });
       if (!r.ok) { toast(`打包失败：${r.data.error || r.data.message}`); return; }
       toast(`交付包已生成：${r.data.zip || r.data.path || "OK"}`);
       appendAiBlock(`交付包已生成：${r.data.zip || r.data.path || "见运行目录"}`, []);
@@ -1805,7 +1805,7 @@ guangshu.cmd mcp --transport stdio</div>
       </div>
     `;
     $("#btnReportDeliver").addEventListener("click", async () => {
-      const r = await apiFetch("/api/deliver", { method: "POST", json: { run_id: state.runId, note: "v2.1.0 报告交付" } });
+      const r = await apiFetch("/api/deliver", { method: "POST", json: { run_id: state.runId, note: "v2.1.1 报告交付" } });
       if (!r.ok) { toast(`打包失败：${r.data.error || r.data.message}`); return; }
       toast(`已生成交付包：${r.data.zip || r.data.path || "OK"}`);
     });
@@ -1838,11 +1838,13 @@ guangshu.cmd mcp --transport stdio</div>
       return;
     }
     const mcpObj = r.data.mcp_config || r.data.mcp || {};
+    const catalogTools = (r.data.catalog && Array.isArray(r.data.catalog.tools)) ? r.data.catalog.tools : (r.data.tools || []);
+    const toolsCount = (r.data.catalog && typeof r.data.catalog.count === "number") ? r.data.catalog.count : catalogTools.length;
     state.lastMcpJson = JSON.stringify(mcpObj, null, 2);
     box.textContent = JSON.stringify({
-      tools_count: (r.data.tools || []).length,
+      tools_count: toolsCount,
       mcp_config: mcpObj,
-      endpoints: r.data.endpoints || {}
+      endpoints: r.data.endpoints_hint || r.data.endpoints || {}
     }, null, 2);
   }
 

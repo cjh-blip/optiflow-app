@@ -3,6 +3,21 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v2.1.1 — 2026-12-30
+
+**对抗性审查全面修复：打包态 CLI/MCP 零依赖 stdio、退出码传播、PROPOSE_ONLY 门禁与三仓稳健性加固**：
+- **打包态 CLI / MCP 与退出码修复（`standalone/guangshu.cmd`、`standalone/guangshu_cli.py`、`standalone/app.py`、`OptiFlow v1.15.1`）**：
+  - 修复 `guangshu.cmd` 在括号 `if (...)` 块内读取 `%ERRORLEVEL%` 吞掉全部非零退出码的缺陷，改为顶层 `goto` 标签分派，真实透传 Python / `GuangshuBackend.exe` 退出码；
+  - `OptiFlow/mcp.py` 新增纯标准库 JSON-RPC 2.0 MCP stdio 回落（`initialize` / `ping` / `tools/list` / `tools/call`），独立打包 `GuangshuBackend.exe` 无需安装 `mcp`/`anyio` 即可运行 MCP 服务；
+  - `OptiFlow/ai_connect.py` 在打包态自动生成 `guangshu.cmd mcp --transport stdio` 配置（不再输出不可用的 `GuangshuBackend.exe -m optiflow.mcp`）；
+  - `guangshu_cli.py` 暴露壳侧 `app_commands` / `app_real`（工具数升至完整闭环，含 `dialux.real.*`），新增 `call`（默认 `PROPOSE_ONLY` 拦截写操作，显式 `--allow-write` 放行）与 `run-pipeline` 一键端到端流水线，移除硬编码开发机路径并兼容冻结态 `--tool parser/scripts/real_action.py`、超时保护、`child_env()`、`project_name` 防穿越、前置 IES 检查与失败诚实回传；
+  - `app.py` `--tool` 分发补充参数缺失检查与 `core.BUNDLE` 路径穿越校验。
+- **前端 / 审批 / 交付套件与仓库安全加固（`ui_v2.html`、`app_agent.py`、`app_collab.py`、`generate_delivery_kit.py`、`.gitignore`、`build_all.ps1`）**：
+  - 修复 `ui_v2.html` `loadMcpInfo()` 读取 `r.data.catalog.count` 与 `r.data.endpoints_hint`（此前恒显 `0` 与 `{}`），并对齐 `FALLBACK_AI_PRESETS` 默认模型名；
+  - 收紧 `force_override` 为严格布尔判断（`is True`，修复 `"false"` 字符串误判），修复 `accept_proposal_compat` 失败时原地篡改 `prop` 状态，清理 `_online_llm_plan_hint()` 死代码与纯问答误触发调参；
+  - `.gitignore` 忽略本地运行时文件 `standalone/ai_config.json` 与 `build/demo_room.stf`；`generate_delivery_kit.py` 补齐 `CREATE_NO_WINDOW` 与 CLI/数据目录说明；`build_all.ps1` 优先匹配当前版本号安装包；
+  - 联动 `dialux-compiler v0.13.3`（DXF `WALL`/`LIGHT` 防误判、家具 `TogglePattern`/旋转归零/批量熔断诚实保存、计算自动保存弹窗保护）与 `OptiFlow v1.15.1`（家具方向/高度/工作台、报告 CCT 防误报与多工作面回退、提案 diff、云端预设密钥守卫）。
+
 ## v2.1.0 — 2026-12-30
 
 **暖纸光学工作台升级、多工程项目隔离、6+1 模型预设、409 冲突并排 Diff、`guangshu.cmd` JSON CLI 与离线交付说明套件**：

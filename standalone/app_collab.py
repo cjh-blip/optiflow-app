@@ -226,14 +226,23 @@ def accept_proposal_compat(
         slot_key = prop["slot_key"]
         slot = proposals._data["slots"].get(slot_key)
         actual_rev = int(slot["rev"]) if isinstance(slot, dict) else 0
+        orig_status = prop.get("status")
+        orig_base_rev = prop.get("base_rev")
+        orig_base_rev_label = prop.get("base_rev_label")
         prop["status"] = "pending"
         prop["base_rev"] = actual_rev
         prop["base_rev_label"] = f"r{actual_rev}"
-        res = proposals.accept_proposal(
-            proposal_id,
-            expected_base_rev=actual_rev,
-            note=note or "force_override",
-        )
+        try:
+            res = proposals.accept_proposal(
+                proposal_id,
+                expected_base_rev=actual_rev,
+                note=note or "force_override",
+            )
+        except Exception:
+            prop["status"] = orig_status
+            prop["base_rev"] = orig_base_rev
+            prop["base_rev_label"] = orig_base_rev_label
+            raise
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         stored = proposals._data["proposals"][proposal_id]
         stored["forced_override"] = True
@@ -539,7 +548,7 @@ def dispatch_post(handler, b: dict) -> bool:
         proposal_id = unquote(parts[2])
         exp_raw = b.get("expected_base_rev") if b.get("expected_base_rev") is not None else b.get("expected_revision")
         expected_base_rev = int(exp_raw) if exp_raw is not None else None
-        force_override = bool(b.get("force_override", False))
+        force_override = b.get("force_override") is True
         try:
             res = accept_proposal_compat(
                 proposals,

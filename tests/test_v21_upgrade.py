@@ -337,7 +337,9 @@ def test_v21_ui_v2_theme_ids_and_node_syntax(tmp_path: Path) -> None:
     html_text = (SA / "ui_v2.html").read_text(encoding="utf-8")
     assert html_text.count("<style>") == 1
     assert html_text.count("<script>") == 1
-    assert "光枢 v2.1.0" in html_text
+    from version import VERSION as APP_VERSION
+
+    assert f"光枢 v{APP_VERSION}" in html_text
 
     # 零外链校验
     for banned in ("cdn.jsdelivr.net", "unpkg.com", "cdnjs.cloudflare.com", "fonts.googleapis.com"):
@@ -415,7 +417,9 @@ def test_v21_guangshu_cli_describe_overview_and_cmd_wrapper(tmp_path: Path) -> N
     desc = json.loads(r_desc.stdout)
     assert desc["ok"] is True
     assert desc["product"] == "guangshu"
-    assert desc["version"] == "2.1.0"
+    from version import VERSION as APP_VERSION
+
+    assert desc["version"] == APP_VERSION
     assert desc["approval_policy"] == "PROPOSE_ONLY"
     catalog = desc.get("catalog") or {}
     assert isinstance(catalog.get("tools"), list) and len(catalog["tools"]) >= 20
@@ -433,7 +437,9 @@ def test_v21_guangshu_cli_describe_overview_and_cmd_wrapper(tmp_path: Path) -> N
     assert r_ov.returncode == 0, r_ov.stderr
     ov = json.loads(r_ov.stdout)
     assert ov["ok"] is True
-    assert ov["version"] == "2.1.0"
+    from version import VERSION as APP_VERSION
+
+    assert ov["version"] == APP_VERSION
     assert ov["active_project_id"] == "default"
     assert isinstance(ov.get("projects"), list) and len(ov["projects"]) >= 1
     assert isinstance(ov.get("recent_runs"), list)
@@ -464,7 +470,9 @@ def test_v21_guangshu_cli_describe_overview_and_cmd_wrapper(tmp_path: Path) -> N
     )
     assert r_cmd.returncode == 0, r_cmd.stderr
     cmd_json = json.loads(r_cmd.stdout)
-    assert cmd_json["ok"] is True and cmd_json["version"] == "2.1.0"
+    from version import VERSION as APP_VERSION
+
+    assert cmd_json["ok"] is True and cmd_json["version"] == APP_VERSION
 
 
 def test_v21_generate_delivery_kit_manual_and_sha256(tmp_path: Path) -> None:

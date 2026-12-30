@@ -32,10 +32,50 @@ if str(HERE) not in sys.path:
 import core  # noqa: E402
 from version import VERSION as APP_VERSION  # noqa: E402
 
-_REAL_ACTION_DEFAULT = Path(r"D:\dev\dialux-compiler\scripts\real_action.py")
-_COMPILER_ROOT_DEFAULT = Path(r"D:\dev\dialux-compiler")
 _SHARED_STF_SYMBOL = "GS_SRC_SHARED_LUMINAIRE"
 _TRUTHY = ("1", "true", "yes", "on")
+
+
+def _default_compiler_root() -> Path:
+    if core.FROZEN:
+        return core.BUNDLE / "parser"
+    env_repo = (os.environ.get("GUANGSHU_REPO") or "").strip()
+    if env_repo:
+        return Path(env_repo).expanduser().resolve()
+    cands: list[Path] = [Path(core.REPO)]
+    if len(HERE.parents) > 1:
+        cands.append(HERE.parents[1] / "dialux-compiler")
+    if len(HERE.parents) > 2:
+        cands.append(HERE.parents[2] / "dialux-compiler")
+        cands.append(HERE.parents[2] / "dev" / "dialux-compiler")
+    if len(HERE.parents) > 3:
+        cands.append(HERE.parents[3] / "dialux-compiler")
+        cands.append(HERE.parents[3] / "dev" / "dialux-compiler")
+    for c in cands:
+        try:
+            if (c / "src" / "exporter" / "stf.py").is_file():
+                return c.resolve()
+        except OSError:
+            continue
+    return Path(core.REPO)
+
+
+def _default_real_action_py() -> Path:
+    return _default_compiler_root() / "scripts" / "real_action.py"
+
+
+def _sanitize_project_name(name: str, fallback: str = "room") -> str:
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(name or "")).strip()
+    cleaned = cleaned.strip(". ").replace("..", "_")
+    return cleaned[:80] or fallback
+
+
+def _ensure_within_dir(path: Path, root: Path) -> Path:
+    resolved_root = root.resolve()
+    resolved_path = path.resolve()
+    if not resolved_path.is_relative_to(resolved_root):
+        raise ValueError(f"输出路径越界：{resolved_path} 不在 {resolved_root} 内")
+    return resolved_path
 
 
 def _data_root() -> Path:
@@ -180,10 +220,18 @@ def _cmd_proposals(status: str, slot_key: str | None, room_id: str | None) -> di
     }
 
 
-def _cmd_call(action: str, params_json: str, params_file: str) -> dict[str, Any]:
+def _cmd_call(action: str, params_json: str, params_file: str, *, allow_write: bool = False) -> tuple[int, dict[str, Any]]:
     _ensure_platform()
+    from optiflow.ai_connect import is_read_only_command
     from optiflow.commands import call as cmd_call
 
+    if not is_read_only_command(action) and not allow_write:
+        return 2, {
+            "ok": False,
+            "code": "APPROVAL_REQUIRED",
+            "action": action,
+            "error": f"命令 {action} 为写操作/真机操作；默认遵循 PROPOSE_ONLY。如确认执行请显式附加 --allow-write。",
+        }
     if params_file:
         params = json.loads(Path(params_file).read_text(encoding="utf-8"))
     else:
@@ -192,8 +240,8 @@ def _cmd_call(action: str, params_json: str, params_file: str) -> dict[str, Any]
         raise ValueError("参数必须是 JSON 对象")
     result = cmd_call(action, params)
     if isinstance(result, dict):
-        return result
-    return {"ok": True, "action": action, "result": result}
+        return (0 if result.get("ok") is not False else 1), result
+    return 0, {"ok": True, "action": action, "result": result}
 
 
 def _inspect_evo_counts(evo_path: Path) -> dict[str, Any] | None:
@@ -215,15 +263,54 @@ def _inspect_evo_counts(evo_path: Path) -> dict[str, Any] | None:
         return None
 
 
-def _run_real_action(action: str, params: dict[str, Any], params_file: Path, real_action_py: Path) -> dict[str, Any]:
+def _run_real_action(
+    action: str,
+    params: dict[str, Any],
+    params_file: Path,
+    real_action_py: Path,
+    *,
+    timeout_s: int = 300,
+) -> dict[str, Any]:
     params_file.write_text(json.dumps(params, ensure_ascii=False, indent=2), encoding="utf-8")
     t0 = time.monotonic()
-    cmd = [sys.executable, str(real_action_py), action, "--params-file", str(params_file)]
-    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", **core.NO_WINDOW)
+    if core.FROZEN:
+        cmd = [sys.executable, "--tool", "parser/scripts/real_action.py", action, "--params-file", str(params_file)]
+    else:
+        py = str(core.PY) if getattr(core, "PY", None) else sys.executable
+        cmd = [py, str(real_action_py), action, "--params-file", str(params_file)]
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=core.child_env(),
+            timeout=max(30, int(timeout_s)),
+            **core.NO_WINDOW,
+        )
+        stdout_text = proc.stdout or ""
+        stderr_text = proc.stderr or ""
+        rc = int(proc.returncode)
+    except subprocess.TimeoutExpired:
+        elapsed = round(time.monotonic() - t0, 2)
+        return {
+            "action": action,
+            "returncode": -1,
+            "elapsed_s": elapsed,
+            "steps_count": 0,
+            "receipt": {
+                "type": "receipt",
+                "ok": False,
+                "action": action,
+                "data": {},
+                "err": f"timeout after {timeout_s}s",
+            },
+        }
     elapsed = round(time.monotonic() - t0, 2)
     steps: list[dict[str, Any]] = []
     receipt: dict[str, Any] = {}
-    for raw in (proc.stdout or "").splitlines():
+    for raw in stdout_text.splitlines():
         line = raw.strip()
         if not line:
             continue
@@ -236,14 +323,17 @@ def _run_real_action(action: str, params: dict[str, Any], params_file: Path, rea
         elif obj.get("type") == "receipt":
             receipt = obj
     if not receipt:
-        receipt = {"type": "receipt", "ok": proc.returncode == 0, "action": action, "data": {}, "err": (proc.stderr or "").strip()[:500]}
+        receipt = {"type": "receipt", "ok": rc == 0, "action": action, "data": {}, "err": stderr_text.strip()[:500]}
     return {
         "action": action,
-        "returncode": int(proc.returncode),
+        "returncode": rc,
         "elapsed_s": elapsed,
         "steps_count": len(steps),
         "receipt": receipt,
     }
+
+
+_TOC_DOTS_RE = re.compile(r"(?:\.\s*){4,}")
 
 
 def _render_pdf_key_pages(pdf_path: Path, out_dir: Path) -> list[str]:
@@ -253,11 +343,15 @@ def _render_pdf_key_pages(pdf_path: Path, out_dir: Path) -> list[str]:
     except ImportError:
         return images
     out_dir.mkdir(parents=True, exist_ok=True)
-    doc = fitz.open(str(pdf_path))
+    try:
+        doc = fitz.open(str(pdf_path))
+    except Exception as exc:  # noqa: BLE001 - corrupt/empty PDF must not crash pipeline
+        print(f"[guangshu_cli] PDF 渲染跳过（无法打开 {pdf_path.name}）：{exc}", file=sys.stderr)
+        return images
     try:
         for i, page in enumerate(doc, 1):
             txt = page.get_text()
-            if "内容" in txt and ". . ." in txt:
+            if ("内容" in txt or "Contents" in txt) and _TOC_DOTS_RE.search(txt):
                 continue  # skip TOC page
             if any(k in txt for k in ("摘要", "灯具位置图", "工作面 (")):
                 target = out_dir / f"page_{i:02d}.png"
@@ -281,23 +375,39 @@ def _run_pipeline(
     skip_furniture: bool = False,
     reuse_pid: int = 0,
     calc_timeout: int = 300,
-    real_action_py: Path = _REAL_ACTION_DEFAULT,
-    compiler_root: Path = _COMPILER_ROOT_DEFAULT,
+    real_action_py: Path | None = None,
+    compiler_root: Path | None = None,
     action_runner: Any = None,
 ) -> dict[str, Any]:
     _ensure_platform()
-    if str(compiler_root) not in sys.path:
-        sys.path.insert(0, str(compiler_root))
+    eff_compiler_root = Path(compiler_root) if compiler_root is not None else _default_compiler_root()
+    eff_real_action = Path(real_action_py) if real_action_py is not None else _default_real_action_py()
+    if str(eff_compiler_root) not in sys.path:
+        sys.path.insert(0, str(eff_compiler_root))
     from optiflow.commands import call as cmd_call
     from optiflow.furniture_catalog import plan_furniture_from_ir
     from src.exporter.stf import write_stf
     from src.validator import validate_ir
 
+    if not ir_path.is_file():
+        raise FileNotFoundError(f"找不到 IR 文件：{ir_path}")
+    if not ies_path.is_file():
+        raise FileNotFoundError(f"找不到 IES 文件：{ies_path}")
+
     out_dir.mkdir(parents=True, exist_ok=True)
     ir = json.loads(ir_path.read_text(encoding="utf-8"))
-    proj_name = str(project_name or (ir.get("project") or {}).get("name") or ir_path.stem).strip()
+    raw_proj_name = str(project_name or (ir.get("project") or {}).get("name") or ir_path.stem).strip()
+    proj_name = _sanitize_project_name(raw_proj_name, fallback=_sanitize_project_name(ir_path.stem))
     proto_name = str(prototype_name or ies_path.stem).strip()
-    runner = action_runner or (lambda act, params, pf: _run_real_action(act, params, pf, real_action_py))
+    runner = action_runner or (
+        lambda act, params, pf: _run_real_action(
+            act,
+            params,
+            pf,
+            eff_real_action,
+            timeout_s=600 if act == "place_furniture" else max(300, int(calc_timeout) + 60),
+        )
+    )
     log: list[dict[str, Any]] = []
 
     # 1. Validate IR & normalize luminaires to one shared prototype for 1-shot batch swap
@@ -315,12 +425,12 @@ def _run_pipeline(
     for lum in lums:
         lum["symbol"] = shared_sym
 
-    stf_path = out_dir / f"{proj_name}.stf"
+    stf_path = _ensure_within_dir(out_dir / f"{proj_name}.stf", out_dir)
     write_stf(ir_stf, stf_path, project_name=proj_name, close_polygon=True, encoding="gbk")
 
     # 2. Plan 3D furniture
     furn_plan = plan_furniture_from_ir(ir)
-    furn_path = out_dir / f"{proj_name}_家具3D清单.json"
+    furn_path = _ensure_within_dir(out_dir / f"{proj_name}_家具3D清单.json", out_dir)
     furn_path.write_text(json.dumps(furn_plan, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # 3. Launch DIALux via WMI (unless --reuse-pid provided)
@@ -331,6 +441,8 @@ def _run_pipeline(
         if not res_launch["receipt"].get("ok"):
             return {"ok": False, "failed_step": "launch_dialux", "log": log}
         pid = int((res_launch["receipt"].get("data") or {}).get("pid") or 0)
+        if pid <= 0:
+            return {"ok": False, "failed_step": "launch_dialux", "error": "launch_dialux 未返回有效 PID", "log": log}
 
     # 4. Import STF -> <project_name>.evo
     res_stf = runner("import_stf", {"stf": str(stf_path), "target_pid": pid}, out_dir / "_pipe_2_import_stf.json")
@@ -368,7 +480,15 @@ def _run_pipeline(
             out_dir / "_pipe_4_furniture.json",
         )
         log.append(res_furn)
-        furn_summary = res_furn["receipt"].get("data") or {"ok": False, "err": res_furn["receipt"].get("err")}
+        furn_data = res_furn["receipt"].get("data")
+        if isinstance(furn_data, dict):
+            furn_summary = dict(furn_data)
+            if not res_furn["receipt"].get("ok"):
+                furn_summary["ok"] = False
+                if res_furn["receipt"].get("err"):
+                    furn_summary.setdefault("err", res_furn["receipt"].get("err"))
+        else:
+            furn_summary = {"ok": bool(res_furn["receipt"].get("ok")), "err": res_furn["receipt"].get("err")}
 
     # 7. Calculate with SaveAfter
     evo_before_calc = _inspect_evo_counts(evo_path)
@@ -386,7 +506,7 @@ def _run_pipeline(
     )
 
     # 8. Export official PDF report
-    pdf_path = out_dir / f"{proj_name}_DIALux报告.pdf"
+    pdf_path = _ensure_within_dir(out_dir / f"{proj_name}_DIALux报告.pdf", out_dir)
     res_pdf = runner(
         "export_report",
         {"pdf": str(pdf_path), "mode": "auto", "render_full": True, "target_pid": pid},
@@ -402,9 +522,18 @@ def _run_pipeline(
         "report.assemble_from_pdf",
         {"report_pdf": str(pdf_path), "project_name": proj_name, "images": images},
     )
-    md_path = out_dir / f"{proj_name}_照明设计报告.md"
-    if isinstance(report_res, dict) and report_res.get("markdown"):
-        md_path.write_text(str(report_res["markdown"]), encoding="utf-8")
+    md_path = _ensure_within_dir(out_dir / f"{proj_name}_照明设计报告.md", out_dir)
+    if not (isinstance(report_res, dict) and report_res.get("markdown")):
+        return {
+            "ok": False,
+            "failed_step": "assemble_report",
+            "pid": pid,
+            "pdf_path": str(pdf_path),
+            "furniture": furn_summary,
+            "error": (report_res.get("error") if isinstance(report_res, dict) else "report.assemble_from_pdf 未返回 markdown"),
+            "log": log,
+        }
+    md_path.write_text(str(report_res["markdown"]), encoding="utf-8")
 
     summary = {
         "ok": True,
@@ -424,7 +553,7 @@ def _run_pipeline(
         "furniture": furn_summary,
         "log": log,
     }
-    receipt_path = out_dir / f"{proj_name}_pipeline_receipt.json"
+    receipt_path = _ensure_within_dir(out_dir / f"{proj_name}_pipeline_receipt.json", out_dir)
     receipt_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     summary["receipt_path"] = str(receipt_path)
     return summary
@@ -472,6 +601,7 @@ def main(argv: list[str] | None = None) -> int:
     p_call.add_argument("action", help="命令 id（例如 service.capabilities）")
     p_call.add_argument("--params-json", default="{}", help="JSON 参数对象")
     p_call.add_argument("--params-file", default="", help="UTF-8 JSON 参数文件路径")
+    p_call.add_argument("--allow-write", action="store_true", help="显式放行写操作/真机操作命令（默认 PROPOSE_ONLY 拦截）")
 
     p_pipe = sub.add_parser("run-pipeline", help="从 IR + IES 一键跑完 DIALux 建模、家具、计算、PDF 与中文报告")
     p_pipe.add_argument("--ir", required=True, help="IR JSON 文件绝对路径")
@@ -499,9 +629,12 @@ def main(argv: list[str] | None = None) -> int:
             _print_json(_cmd_proposals(args.status, args.slot_key, args.room_id))
             return 0
         if args.cmd == "call":
-            res = _cmd_call(args.action, args.params_json, args.params_file)
+            rc, res = _cmd_call(args.action, args.params_json, args.params_file, allow_write=bool(args.allow_write))
+            if rc == 2:
+                print(json.dumps(res, ensure_ascii=False, indent=2), file=sys.stderr)
+                return 2
             _print_json(res)
-            return 0 if not (isinstance(res, dict) and res.get("ok") is False) else 1
+            return rc
         if args.cmd == "run-pipeline":
             res = _run_pipeline(
                 ir_path=Path(args.ir),

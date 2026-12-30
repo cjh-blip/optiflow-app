@@ -43,15 +43,17 @@ def _default_version() -> str:
 def _default_commit() -> str:
     repo_root = Path(__file__).resolve().parent.parent.parent
     try:
-        res = subprocess.run(
-            ["git", "-C", str(repo_root), "rev-parse", "--short", "HEAD"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=5,
-            check=False,
-        )
+        kwargs: dict[str, Any] = {
+            "capture_output": True,
+            "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
+            "timeout": 5,
+            "check": False,
+        }
+        if sys.platform == "win32":
+            kwargs["creationflags"] = 0x08000000
+        res = subprocess.run(["git", "-C", str(repo_root), "rev-parse", "--short", "HEAD"], **kwargs)
         sha = res.stdout.strip()
         if res.returncode == 0 and sha:
             return sha
@@ -259,9 +261,9 @@ def render_manual_html(
     <dt>程序目录结构（保持顶层洁净）</dt>
     <dd><code>光枢.exe</code>（Rust WebView2 桌面壳）与 <code>backend\</code>（内含 <code>GuangshuBackend.exe</code>、内置依赖及 <code>backend\guangshu.cmd</code> 命令行入口）。</dd>
     <dt>独立用户数据目录</dt>
-    <dd><code>%LOCALAPPDATA%\Guangshu</code> —— 存放工程项目索引（<code>agent_projects.json</code>）、各次运行产物（<code>runs\</code>）、上传图纸（<code>work\uploads\</code>）、本地模型配置（<code>ai_config.json</code>）、经验账本（<code>memory\</code>）及 WebView2 运行缓存，与程序目录完全分离。</dd>
+    <dd><code>%APPDATA%\Guangshu</code>（或环境变量 <code>GUANGSHU_HOME</code> 指定目录；桌面 WebView2 缓存位于 <code>%LOCALAPPDATA%\Guangshu</code>）—— 存放工程项目索引（<code>agent_projects.json</code>）、各次运行产物（<code>runs\</code>）、上传图纸（<code>work\uploads\</code>）、本地模型配置（<code>ai_config.json</code>）与经验账本（<code>memory\</code>），与程序目录完全分离。</dd>
     <dt>升级与卸载保护</dt>
-    <dd>覆盖升级或卸载程序仅清理程序目录，默认<strong>保留</strong> <code>%LOCALAPPDATA%\Guangshu</code> 中的既有工程与交付成果。</dd>
+    <dd>覆盖升级或卸载程序仅清理程序目录，默认<strong>保留</strong>用户数据目录中的既有工程与交付成果。</dd>
   </dl>
 </section>
 
@@ -317,6 +319,9 @@ def render_manual_html(
   <pre><code>backend\guangshu.cmd describe
 backend\guangshu.cmd overview
 backend\guangshu.cmd proposals --status pending
+backend\guangshu.cmd call service.capabilities
+backend\guangshu.cmd call &lt;write_action&gt; --allow-write --params-file params.json
+backend\guangshu.cmd run-pipeline --ir room_ir.json --ies fixture.ies --out-dir out
 backend\guangshu.cmd mcp --transport stdio</code></pre>
   <ol start="3">
     <li><strong>随仓 <code>SKILL.md</code> 协作规范：</strong>工作台支持直接查阅与外部代理共享的照明工程操作规范、预估/实测口径约束与提案审批流程，让外部代理在调用工具时严格遵守光枢工程纪律。</li>

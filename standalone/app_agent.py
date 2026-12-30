@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+import threading
 import time
 import uuid
 from datetime import datetime, timezone
@@ -79,8 +80,12 @@ def _projects_file() -> Path:
     return Path(_ap.BASE) / "agent_projects.json"
 
 
+_PROJECTS_LOCK = threading.RLock()
+
+
 def _load_projects_state() -> dict[str, Any]:
-    raw = _safe_read_json(_projects_file())
+    with _PROJECTS_LOCK:
+        raw = _safe_read_json(_projects_file())
     projects, seen = [], set()
     for item in (raw.get("projects") if isinstance(raw, dict) and isinstance(raw.get("projects"), list) else []):
         if isinstance(item, dict):
@@ -110,8 +115,8 @@ def _record_run_project(run_id: str, project_id: str) -> str:
     return pid
 
 
-def _online_llm_plan_hint(msg: str, *, run_id: str | None = None) -> dict[str, Any] | None:
-    """Online LLM planning & glossary hook (only active when configured==True; never bypasses PROPOSE_ONLY)."""
+def _online_llm_plan_hint(msg: str) -> dict[str, Any] | None:
+    """Online LLM planning hook (only active when configured==True; never mutates official state)."""
     if not msg:
         return None
     try:
@@ -119,12 +124,7 @@ def _online_llm_plan_hint(msg: str, *, run_id: str | None = None) -> dict[str, A
         if not isinstance(cfg, dict) or not cfg.get("configured"):
             return None
         _ap.core._ensure_optiflow_summary()
-        try:
-            from optiflow.llm_client import get_lighting_glossary_prompt  # type: ignore[attr-defined]
-            glossary = str(get_lighting_glossary_prompt() or "").strip()
-        except Exception:  # noqa: BLE001
-            glossary = "照明术语：Eav(平均照度lx)、U0(均匀度)、LPD(功率密度W/m²)、UGR(眩光值)、DALI(分区调光)。"
-        hint: dict[str, Any] = {"glossary_used": bool(glossary), "model": cfg.get("model"), "provider": cfg.get("provider")}
+        hint: dict[str, Any] = {"glossary_used": False, "model": cfg.get("model"), "provider": cfg.get("provider")}
         _, intent_res = _ap._ai_intent({"text": msg})
         for act in ((intent_res or {}).get("actions") or [] if isinstance(intent_res, dict) else []):
             p = act.get("params") if isinstance(act, dict) and isinstance(act.get("params"), dict) else {}
@@ -132,10 +132,6 @@ def _online_llm_plan_hint(msg: str, *, run_id: str | None = None) -> dict[str, A
                 hint["target_lux"] = float(p["value"])
             elif act.get("action") == "set_ceil_h" and p.get("value") is not None:
                 hint["ceil_h"] = float(p["value"])
-        if run_id:
-            c_code, c_res = _ap._ai_chat({"run_id": run_id, "message": f"{msg}\n[{glossary[:240]}]", "attach_view": "none"})
-            if c_code == 200 and isinstance(c_res, dict) and c_res.get("reply"):
-                hint["note"] = str(c_res["reply"])[:260]
         return hint
     except Exception:  # noqa: BLE001
         return None
@@ -574,10 +570,6 @@ def _handle_agent_turn(b: dict[str, Any]) -> tuple[int, dict[str, Any]]:
             plan_idx, want_tune = int(m_plan.group(1)) - 1, True
         if new_lux is not None and any(w in msg for w in ("照度", "提到", "降到", "设为", "改为", "lx", "lux")):
             want_tune = True
-        if not want_tune and msg:
-            llm_hint = _online_llm_plan_hint(msg)
-            if llm_hint and llm_hint.get("target_lux") is not None:
-                new_lux, want_tune = float(llm_hint["target_lux"]), True
         if want_tune and ir_path.is_file():
             lux_val = float(new_lux if new_lux is not None else saved_cands.get("target_lux") or 500.0)
             steps = _safe_read_json(art_dir / "agent_steps.json")
@@ -634,7 +626,7 @@ def _handle_approve(handler, b: dict[str, Any]) -> tuple[int, dict[str, Any]] | 
     run_id = str(b.get("run_id") or "").strip()
     action = str(b.get("action") or "accept").strip().lower()
     exp_raw = b.get("expected_revision") if b.get("expected_revision") is not None else b.get("expected_base_rev")
-    force_override = bool(b.get("force_override", False))
+    force_override = b.get("force_override") is True
     if not proposal_id:
         return 400, _ap._fail("missing_proposal_id", "缺少 proposal_id")
     event_bus, _, proposals = app_collab._stores()

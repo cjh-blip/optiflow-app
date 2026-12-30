@@ -64,8 +64,12 @@ if (-not $SkipZip) {
     Write-Host "══ 3/4 跳过绿色版 zip（-SkipZip）══" -ForegroundColor DarkGray
 }
 
-$setup = Get-ChildItem $SETUPDIR -Filter "*.exe" -ErrorAction SilentlyContinue |
+$setup = Get-ChildItem $SETUPDIR -Filter "*${VERSION}*.exe" -ErrorAction SilentlyContinue |
          Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $setup) {
+    $setup = Get-ChildItem $SETUPDIR -Filter "*.exe" -ErrorAction SilentlyContinue |
+             Sort-Object LastWriteTime -Descending | Select-Object -First 1
+}
 
 Write-Host "══ 4/4 生成离线使用说明与交付校验 ══" -ForegroundColor Cyan
 $sw = [Diagnostics.Stopwatch]::StartNew()

@@ -547,8 +547,15 @@ def main() -> int:
     _trace("main_enter")
     if len(sys.argv) > 1 and sys.argv[1] == "--tool":     # 打包版子任务分发（exe 自己调自己）
         import runpy
+        if len(sys.argv) < 3:
+            print("[错误] --tool 缺少脚本相对路径", flush=True)
+            return 2
         rel = sys.argv[2]
-        target = core.BUNDLE / rel
+        bundle_root = core.BUNDLE.resolve()
+        target = (bundle_root / rel).resolve()
+        if not target.is_relative_to(bundle_root):
+            print(f"[错误] 非法的 --tool 路径：{rel}", flush=True)
+            return 2
         if not target.exists():
             print(f"[错误] 包内找不到 {rel}", flush=True)
             return 2

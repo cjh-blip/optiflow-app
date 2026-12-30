@@ -25,9 +25,156 @@ def test_describe_exposes_dialux_real_and_new_commands() -> None:
 
 
 def test_cli_call_service_capabilities() -> None:
-    res = guangshu_cli._cmd_call("service.capabilities", "{}", "")
+    rc, res = guangshu_cli._cmd_call("service.capabilities", "{}", "")
+    assert rc == 0
     assert isinstance(res, dict)
     assert "commands" in res or res.get("ok") is True
+
+
+def test_cli_call_blocks_write_command_without_allow_write() -> None:
+    rc, res = guangshu_cli._cmd_call("dialux.real.calculate", "{}", "")
+    assert rc == 2
+    assert res["ok"] is False
+    assert res["code"] == "APPROVAL_REQUIRED"
+
+
+def test_guangshu_cmd_propagates_nonzero_exit_code() -> None:
+    import subprocess
+
+    cmd_path = HERE / "guangshu.cmd"
+    res = subprocess.run(
+        ["cmd.exe", "/c", str(cmd_path), "badsubcmd"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=15,
+    )
+    assert res.returncode != 0
+
+    res2 = subprocess.run(
+        ["cmd.exe", "/c", str(cmd_path), "call", "dialux.real.calculate"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+    )
+    assert res2.returncode == 2
+    assert "APPROVAL_REQUIRED" in (res2.stderr or "")
+
+
+def test_run_pipeline_preflight_sanitization_and_furniture_failure(tmp_path: Path) -> None:
+    ir = {
+        "schema_version": "0.1",
+        "project": {"name": "..\\..\\escape_test", "source": {}, "units": "m"},
+        "storeys": [
+            {
+                "level": 0,
+                "elevation": 0.0,
+                "name": "1F",
+                "spaces": [
+                    {
+                        "id": "R1",
+                        "name": "测试间",
+                        "polygon": [[0, 0], [6, 0], [6, 4], [0, 4], [0, 0]],
+                        "ceil_h": 3.0,
+                        "luminaires": [{"symbol": "A", "x": 1.5, "y": 2.0, "z": 2.99, "catalog_match": False}],
+                        "furniture": [
+                            {
+                                "id": "F1",
+                                "room_id": "R1",
+                                "name": "桌",
+                                "kind": "table",
+                                "polygon": [[1, 1], [2, 1], [2, 2], [1, 2], [1, 1]],
+                                "bbox": [1, 1, 2, 2],
+                                "area_m2": 1.0,
+                                "height_m": 0.75,
+                                "rotation": 0.0,
+                                "confidence": 1.0,
+                            }
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    ir_path = tmp_path / "ir.json"
+    out_dir = tmp_path / "out"
+    ir_path.write_text(json.dumps(ir, ensure_ascii=False), encoding="utf-8")
+
+    # Missing IES must fail BEFORE launching DIALux
+    launched = False
+
+    def _no_launch(action: str, params: dict, pf: Path) -> dict:
+        nonlocal launched
+        launched = True
+        return {"action": action, "returncode": 0, "elapsed_s": 0.1, "steps_count": 1, "receipt": {"ok": True, "data": {"pid": 1}}}
+
+    try:
+        guangshu_cli._run_pipeline(
+            ir_path=ir_path,
+            ies_path=tmp_path / "missing.ies",
+            out_dir=out_dir,
+            action_runner=_no_launch,
+        )
+        raise AssertionError("expected FileNotFoundError")
+    except FileNotFoundError:
+        assert launched is False
+
+    # Existing IES: traversal project name sanitized inside out_dir, furniture failure preserved
+    ies_path = tmp_path / "panel.ies"
+    ies_path.write_text("IESNA91\n", encoding="utf-8")
+
+    def _runner_furn_fail(action: str, params: dict, pf: Path) -> dict:
+        if action == "launch_dialux":
+            return {"action": action, "returncode": 0, "elapsed_s": 0.1, "steps_count": 1, "receipt": {"ok": True, "data": {"pid": 99}}}
+        if action == "place_furniture":
+            return {
+                "action": action,
+                "returncode": 1,
+                "elapsed_s": 0.2,
+                "steps_count": 1,
+                "receipt": {"ok": False, "data": {"placed": 0, "failed": 1}, "err": "boom"},
+            }
+        return {"action": action, "returncode": 0, "elapsed_s": 0.1, "steps_count": 1, "receipt": {"ok": True, "data": {}}}
+
+    guangshu_cli.core._ensure_optiflow_summary()
+    import optiflow.commands as of_cmd
+    from dataclasses import replace
+
+    orig_entry = of_cmd.COMMANDS["report.assemble_from_pdf"]
+    of_cmd.COMMANDS["report.assemble_from_pdf"] = replace(
+        orig_entry,
+        handler=lambda **kwargs: {"ok": True, "markdown": "# ok\n"},
+    )
+    try:
+        res = guangshu_cli._run_pipeline(
+            ir_path=ir_path,
+            ies_path=ies_path,
+            out_dir=out_dir,
+            action_runner=_runner_furn_fail,
+        )
+    finally:
+        of_cmd.COMMANDS["report.assemble_from_pdf"] = orig_entry
+
+    assert Path(res["stf_path"]).resolve().is_relative_to(out_dir.resolve())
+    assert res["furniture"]["ok"] is False
+    assert res["furniture"]["failed"] == 1
+    assert res["furniture"]["err"] == "boom"
+
+
+def test_ui_v2_load_mcp_info_and_force_override_strict_bool() -> None:
+    ui_txt = (HERE / "ui_v2.html").read_text(encoding="utf-8")
+    assert "r.data.catalog.count" in ui_txt
+    assert "r.data.endpoints_hint" in ui_txt
+    assert 'model: "group/deepseek"' in ui_txt
+    assert 'model: "gemini-helium"' in ui_txt
+
+    agent_txt = (HERE / "app_agent.py").read_text(encoding="utf-8")
+    collab_txt = (HERE / "app_collab.py").read_text(encoding="utf-8")
+    assert 'b.get("force_override") is True' in agent_txt
+    assert 'b.get("force_override") is True' in collab_txt
 
 
 def test_run_pipeline_executes_ordered_steps_and_writes_receipt(tmp_path: Path) -> None:

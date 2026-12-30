@@ -39,3 +39,6 @@ trials/
 /shell/demo.out.txt
 dist_verify/
 .pyi-build_verify/
+# Local runtime/config files (must never be committed)
+standalone/ai_config.json
+build/demo_room.stf
