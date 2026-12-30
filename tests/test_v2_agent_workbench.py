@@ -116,10 +116,12 @@ def test_v2_static_guards_and_js_syntax(tmp_path: Path) -> None:
 
 
 def test_v2_index_vs_legacy_routing(v2_server) -> None:
+    from version import VERSION as APP_VERSION
+
     base, _ = v2_server
     c = _Client(with_cookies=True)
     html_v2 = c.bootstrap_human(base, "/")
-    assert "光枢 v2.0.1" in html_v2
+    assert f"光枢 v{APP_VERSION}" in html_v2
     assert 'id="heroView"' in html_v2
     assert 'id="gs-back-to-v2"' not in html_v2
 

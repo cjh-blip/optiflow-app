@@ -3,6 +3,25 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v2.1.0 — 2026-12-30
+
+**暖纸光学工作台升级、多工程项目隔离、6+1 模型预设、409 冲突并排 Diff、`guangshu.cmd` JSON CLI 与离线交付说明套件**：
+- **暖纸光学美学与工作台升级（`standalone/ui_v2.html`）**：
+  - 升级默认浅色暖纸（`#F6F4EF` / `#1F1E1C` / `#C24824`）与暗夜曜石双主题，并换装定制双凸透镜聚焦内联 SVG 品牌徽标；
+  - 左侧栏新增工程项目切换器（`#projectSelect` / `#btnNewProject`），支持新建、切换项目并按项目筛选历史任务；
+  - 引擎配置弹出层新增 6+1 一键模型预设卡（Magpie / DeepSeek / 通义千问 / OpenAI / Gemini / Ollama / 自定义）；
+  - 新增 `409 STALE_CONFLICT` 并排 Diff 冲突核对弹窗（`#conflictMask` / `#chkForceOverride` / `#btnConfirmOverride`），需人工勾选确认后才允许强制覆盖；
+  - `Ctrl+K` 命令面板升级为一键复制动态 `mcpServers` JSON 配置与 `guangshu.cmd` CLI 速查，保留全部既有 DOM 基线 ID 与旧版 `?t=` 令牌透传。
+- **多工程项目、6+1 预设、冲突 Diff 与 JSON CLI（`standalone/app_agent.py`、`standalone/app_collab.py`、`standalone/app_routes_ext.py`、`standalone/guangshu_cli.py`、`standalone/guangshu.cmd`）**：
+  - 新增 `GET/POST /api/agent/projects` 与 `GET /api/agent/runs?project_id=...`，任务元数据持久化 `project_id` 实现跨工程隔离；
+  - 新增 `GET /api/ai/presets` 并在在线对话回合注入光学专业术语上下文，同时维持 100% 离线确定性回退与 `PROPOSE_ONLY` 安全边界；
+  - 升级 `POST /api/agent/approve` 与 `POST /api/proposals/{id}/accept`，触发 `409 STALE_CONFLICT` 时返回 `current_state` / `proposal_patch` / `diff_rows` 并支持人类鉴权下显式 `force_override` 覆盖；
+  - 新增标准 JSON CLI（`guangshu_cli.py` + `guangshu.cmd`），提供 `describe` / `overview` / `proposals` / `mcp --transport stdio` 命令；`app_http.py` 保持零改动。
+- **平台层升级（`OptiFlow v1.15.0`）**：新增 `LLM_PRESETS`、`LIGHTING_GLOSSARY` / `get_lighting_glossary_prompt()`、增强 `StaleConflictError` 差异载荷与 `accept_proposal(..., force_override=...)`，以及统一 MCP 工具错误返回结构化 `ok: false` 与协议级 `isError: true`。
+- **离线使用说明与交付校验套件（`standalone/tools/generate_delivery_kit.py`、`build_exe.ps1`、`build_all.ps1`）**：
+  - 新增 `generate_delivery_kit.py`，一键生成零外链离线 `光枢使用说明.html`（暖纸风格、光学透镜 SVG、严格 CSP、暗色与打印样式、SHA-256 校验命令）及 `交付校验.json`；
+  - `build_exe.ps1` 打包 `guangshu_cli.py` 与 `guangshu.cmd`（并将 `guangshu.cmd` 置入 `backend\` 保持顶层目录仅含 `光枢.exe` + `backend\`）；`build_all.ps1` 在安装包与绿色版 zip 生成后自动产出 `dist\光枢使用说明.html` 与 `dist\交付校验.json`。
+
 ## v2.0.1 — 2026-12-30
 
 **修复桌面壳切入经典旧版后无法一键返回 v2.0 的交互死胡同**：

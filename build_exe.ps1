@@ -200,6 +200,8 @@ if ($LASTEXITCODE -ne 0) { throw "scrub_snapshot 失败 exit=$LASTEXITCODE" }
     --runtime-hook "$SA\_pyi_runtime_hook.py" `
     --add-data "$SA\ui.html;." `
     --add-data "$SA\ui_v2.html;." `
+    --add-data "$SA\guangshu_cli.py;." `
+    --add-data "$SA\guangshu.cmd;." `
     --add-data "$SA\room3d;room3d" `
     --add-data "$SA\tools;tools" `
     --add-data "$SA\samples;samples" `
@@ -233,6 +235,9 @@ New-Item -ItemType Directory -Force -Path $OUT | Out-Null
 Copy-Item -LiteralPath $SHELL_EXE -Destination "$OUT\$SHOWN.exe" -Force
 Move-Item -LiteralPath "$DIST\$BENAME" -Destination "$OUT\backend"
 if (-not (Test-Path "$OUT\backend\$BENAME.exe")) { throw "拼装后找不到 backend\$BENAME.exe" }
+if (Test-Path -LiteralPath "$SA\guangshu.cmd") {
+    Copy-Item -LiteralPath "$SA\guangshu.cmd" -Destination "$OUT\backend\guangshu.cmd" -Force
+}
 
 $exe = Get-Item "$OUT\$SHOWN.exe"
 

@@ -15,9 +15,10 @@ import json
 import re
 import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import app_collab
 import app_room3d
@@ -25,6 +26,8 @@ from app_ctx import _ap
 
 _ALLOWED_UPLOAD_EXTS = frozenset({".dxf", ".evo", ".pdf", ".ies", ".png", ".jpg", ".jpeg", ".webp"})
 _MAX_UPLOAD_BYTES = 30 * 1024 * 1024
+_DEFAULT_PROJECT_ID = "default"
+_DEFAULT_PROJECT_NAME = "默认工程"
 
 _ROOM_TYPES = {
     "会议室": ("meeting", "会议室", 500.0),
@@ -61,9 +64,81 @@ def _safe_read_json(path: Path) -> Any:
         return None
 
 
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
 def _write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp = path.with_suffix(path.suffix + f".{uuid.uuid4().hex[:6]}.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _projects_file() -> Path:
+    return Path(_ap.BASE) / "agent_projects.json"
+
+
+def _load_projects_state() -> dict[str, Any]:
+    raw = _safe_read_json(_projects_file())
+    projects, seen = [], set()
+    for item in (raw.get("projects") if isinstance(raw, dict) and isinstance(raw.get("projects"), list) else []):
+        if isinstance(item, dict):
+            pid = str(item.get("id") or "").strip()
+            if pid and pid not in seen:
+                seen.add(pid)
+                projects.append({"id": pid, "name": str(item.get("name") or (_DEFAULT_PROJECT_NAME if pid == _DEFAULT_PROJECT_ID else pid)).strip()[:60], "created_at": str(item.get("created_at") or _utc_now())})
+    if _DEFAULT_PROJECT_ID not in seen:
+        projects.insert(0, {"id": _DEFAULT_PROJECT_ID, "name": _DEFAULT_PROJECT_NAME, "created_at": _utc_now()})
+        seen.add(_DEFAULT_PROJECT_ID)
+    active = str((raw or {}).get("active_project_id") or _DEFAULT_PROJECT_ID).strip()
+    return {"active_project_id": active if active in seen else _DEFAULT_PROJECT_ID, "projects": projects}
+
+
+def _run_project_id(art_dir: Path) -> str:
+    meta = _safe_read_json(art_dir / "agent_meta.json")
+    return (str(meta.get("project_id") or "").strip() or _DEFAULT_PROJECT_ID) if isinstance(meta, dict) else _DEFAULT_PROJECT_ID
+
+
+def _record_run_project(run_id: str, project_id: str) -> str:
+    pid = project_id if (project_id and project_id != "all") else _load_projects_state()["active_project_id"]
+    art_dir = _ap._run_artifact_dir(run_id)
+    meta = _safe_read_json(art_dir / "agent_meta.json")
+    meta = dict(meta) if isinstance(meta, dict) else {}
+    meta.update({"project_id": pid, "updated_at": _utc_now()})
+    _write_json(art_dir / "agent_meta.json", meta)
+    return pid
+
+
+def _online_llm_plan_hint(msg: str, *, run_id: str | None = None) -> dict[str, Any] | None:
+    """Online LLM planning & glossary hook (only active when configured==True; never bypasses PROPOSE_ONLY)."""
+    if not msg:
+        return None
+    try:
+        _, cfg = _ap._ai_config_get()
+        if not isinstance(cfg, dict) or not cfg.get("configured"):
+            return None
+        _ap.core._ensure_optiflow_summary()
+        try:
+            from optiflow.llm_client import get_lighting_glossary_prompt  # type: ignore[attr-defined]
+            glossary = str(get_lighting_glossary_prompt() or "").strip()
+        except Exception:  # noqa: BLE001
+            glossary = "照明术语：Eav(平均照度lx)、U0(均匀度)、LPD(功率密度W/m²)、UGR(眩光值)、DALI(分区调光)。"
+        hint: dict[str, Any] = {"glossary_used": bool(glossary), "model": cfg.get("model"), "provider": cfg.get("provider")}
+        _, intent_res = _ap._ai_intent({"text": msg})
+        for act in ((intent_res or {}).get("actions") or [] if isinstance(intent_res, dict) else []):
+            p = act.get("params") if isinstance(act, dict) and isinstance(act.get("params"), dict) else {}
+            if act.get("action") == "set_target_lux" and p.get("value") is not None:
+                hint["target_lux"] = float(p["value"])
+            elif act.get("action") == "set_ceil_h" and p.get("value") is not None:
+                hint["ceil_h"] = float(p["value"])
+        if run_id:
+            c_code, c_res = _ap._ai_chat({"run_id": run_id, "message": f"{msg}\n[{glossary[:240]}]", "attach_view": "none"})
+            if c_code == 200 and isinstance(c_res, dict) and c_res.get("reply"):
+                hint["note"] = str(c_res["reply"])[:260]
+        return hint
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _emit_step(run_id: str | None, steps: list[dict[str, Any]], *, tool: str, title: str,
@@ -248,7 +323,7 @@ def _build_run_snapshot(run_id: str) -> dict[str, Any]:
     run_props = sorted([p for p in proposals.list_proposals() if p.get("run_id") == run_id],
                        key=lambda p: str(p.get("created_at") or ""), reverse=True)
     return {
-        "ok": True, "run_id": run_id, "stage": manifest.get("stage"), "created_at": manifest.get("created_at"),
+        "ok": True, "run_id": run_id, "project_id": _run_project_id(art_dir), "stage": manifest.get("stage"), "created_at": manifest.get("created_at"),
         "summary": summary, "metrics": {"track": "measured" if measured else "estimated", "estimated": estimated or None, "measured": measured},
         "assets": assets, "candidates": list(cands_data.get("plans") or []),
         "selected_plan_idx": int(cands_data.get("selected_plan_idx") or 0),
@@ -362,30 +437,37 @@ def _handle_upload(b: dict[str, Any]) -> tuple[int, dict[str, Any]]:
     return 200, {"ok": True, "path": str(dest), "filename": safe, "ext": ext, "size": len(raw)}
 
 
-def _handle_agent_runs() -> tuple[int, dict[str, Any]]:
+def _handle_agent_runs(project_id: str | None = None) -> tuple[int, dict[str, Any]]:
     # RunManifestStore.list() 已按 updated_at 倒序排列，最新在前
-    runs = (_ap._workflow().list_runs() or [])[:40]
+    all_runs = _ap._workflow().list_runs() or []
+    filter_pid = str(project_id or "").strip()
+    use_filter = bool(filter_pid and filter_pid != "all")
     _, _, proposals = app_collab._stores()
     props_by_run: dict[str, list[dict[str, Any]]] = {}
     for p in proposals.list_proposals():
         if p.get("run_id"):
             props_by_run.setdefault(str(p["run_id"]), []).append(p)
     items = []
-    for r in runs:
+    for r in all_runs:
         rid = str(r.get("run_id") or "")
         if not rid:
             continue
         art_dir = _ap._run_artifact_dir(rid)
+        r_pid = _run_project_id(art_dir)
+        if use_filter and r_pid != filter_pid:
+            continue
         rep = _safe_read_json(art_dir / "report.json")
         has_measured = isinstance(rep, dict) and rep.get("avg_lx") is not None
         rprops = props_by_run.get(rid) or []
         p_status = "accepted" if any(p.get("status") == "accepted" for p in rprops) else ("pending" if any(p.get("status") == "pending" for p in rprops) else "none")
         sm = _extract_summary_from_ir(_safe_read_json(art_dir / "ir.json"), r)
         title = str(((r.get("input") or {}).get("filename")) or "") or (sm["room_name"] if sm["room_name"] != "设计空间" else rid)
-        items.append({"run_id": rid, "title": title, "stage": r.get("stage"), "created_at": r.get("created_at"),
+        items.append({"run_id": rid, "project_id": r_pid, "title": title, "stage": r.get("stage"), "created_at": r.get("created_at"),
                       "summary": sm, "proposal_status": p_status, "has_measured": has_measured,
                       "track": "measured" if has_measured else "estimated"})
-    return 200, {"ok": True, "runs": items}
+        if len(items) >= 40:
+            break
+    return 200, {"ok": True, "project_id": filter_pid or "all", "runs": items}
 
 
 def _handle_agent_turn(b: dict[str, Any]) -> tuple[int, dict[str, Any]]:
@@ -394,6 +476,8 @@ def _handle_agent_turn(b: dict[str, Any]) -> tuple[int, dict[str, Any]]:
     run_id = str(b.get("run_id") or "").strip() or None
     scenario = str(b.get("scenario") or "").strip().lower()
     params = b.get("params") if isinstance(b.get("params"), dict) else {}
+    req_pid = str(b.get("project_id") or "").strip()
+    active_pid = req_pid if (req_pid and req_pid != "all") else _load_projects_state()["active_project_id"]
 
     dxf_file = next((f for f in files if isinstance(f, dict) and str(f.get("path") or "").lower().endswith(".dxf")), None)
     evo_file = next((f for f in files if isinstance(f, dict) and str(f.get("path") or "").lower().endswith(".evo")), None)
@@ -407,6 +491,7 @@ def _handle_agent_turn(b: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         if not res.get("ok"):
             return 400, _ap._fail("evo_inspect_failed", str(res.get("error") or "无法读取 .evo 文件"))
         new_rid = _ap._ensure_run({"dxf": evo_path}, kind="evo")
+        _record_run_project(new_rid, active_pid)
         art_dir = _ap._run_artifact_dir(new_rid)
         _write_json(art_dir / "agent_evo.json", {"evo_path": evo_path, "inspect": res})
         steps: list[dict[str, Any]] = []
@@ -423,7 +508,7 @@ def _handle_agent_turn(b: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         )
         _write_json(art_dir / "agent_steps.json", steps)
         _write_json(art_dir / "agent_candidates.json", {"plans": [], "catalog": cat.get("items") or []})
-        return 200, {"ok": True, "run_id": new_rid, "auto_view": "compare", "proposal": prop, "steps": steps,
+        return 200, {"ok": True, "run_id": new_rid, "project_id": active_pid, "auto_view": "compare", "proposal": prop, "steps": steps,
                      "reply": "已完成 `.evo` 容器快检（保留现网家具）。请确认后在右侧查看可替换灯型或连接本机 DIALux 执行原地换型。",
                      "snapshot": _build_run_snapshot(new_rid)}
 
@@ -442,6 +527,7 @@ def _handle_agent_turn(b: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         steps, t0 = [], time.perf_counter()
         parsed = _ap._parse_cached(dxf_path, dxf_lum, ceil_val)
         new_rid = _ap._ensure_run({"dxf": dxf_path, "ceil_h": ceil_val}, kind="dxf")
+        _record_run_project(new_rid, active_pid)
         art_dir, ir_path = _ap._run_artifact_dir(new_rid), Path(parsed["ir_path"])
         _ap._note_action(new_rid, stage="parsed",
                          artifacts=[{"key": "ir", "path": str(ir_path), "source": "input", "step": "parse"}],
@@ -470,7 +556,7 @@ def _handle_agent_turn(b: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         except Exception:  # noqa: BLE001
             pass
         snap = _build_run_snapshot(new_rid)
-        return 200, {"ok": True, "run_id": new_rid, "auto_view": "heatmap" if snap["assets"].get("isolux_dimmed_svg") or snap["assets"].get("isolux_predicted_svg") else "plan2d",
+        return 200, {"ok": True, "run_id": new_rid, "project_id": active_pid, "auto_view": "heatmap" if snap["assets"].get("isolux_dimmed_svg") or snap["assets"].get("isolux_predicted_svg") else "plan2d",
                      "reply": f"已完成 **{Path(dxf_path).name}** 的自动解析、选灯、等照度预估与调光（目标 {target_lux:g} lx）。请看右侧热力图并在下方审批卡确认或微调。",
                      "proposal": prop, "steps": steps, "snapshot": snap}
 
@@ -488,6 +574,10 @@ def _handle_agent_turn(b: dict[str, Any]) -> tuple[int, dict[str, Any]]:
             plan_idx, want_tune = int(m_plan.group(1)) - 1, True
         if new_lux is not None and any(w in msg for w in ("照度", "提到", "降到", "设为", "改为", "lx", "lux")):
             want_tune = True
+        if not want_tune and msg:
+            llm_hint = _online_llm_plan_hint(msg)
+            if llm_hint and llm_hint.get("target_lux") is not None:
+                new_lux, want_tune = float(llm_hint["target_lux"]), True
         if want_tune and ir_path.is_file():
             lux_val = float(new_lux if new_lux is not None else saved_cands.get("target_lux") or 500.0)
             steps = _safe_read_json(art_dir / "agent_steps.json")
@@ -507,19 +597,30 @@ def _handle_agent_turn(b: dict[str, Any]) -> tuple[int, dict[str, Any]]:
                          "follow_ups": list(c_res.get("follow_ups") or []), "steps": [], "snapshot": _build_run_snapshot(run_id)}
         return c_code, c_res
 
-    w, d, h, _rtype, room_name, target_lux = _parse_room_spec(msg, params)
+    llm_hint = _online_llm_plan_hint(msg)
+    merged_params = dict(params)
+    if llm_hint:
+        if "target_lux" not in merged_params and llm_hint.get("target_lux") is not None:
+            merged_params["target_lux"] = llm_hint["target_lux"]
+        if "ceil_h" not in merged_params and llm_hint.get("ceil_h") is not None:
+            merged_params["ceil_h"] = llm_hint["ceil_h"]
+    w, d, h, _rtype, room_name, target_lux = _parse_room_spec(msg, merged_params)
     steps, t0 = [], time.perf_counter()
     s_code, s_res = app_room3d.room3d_save_post({"ir": _build_parametric_ir(w, d, h, room_name), "name": room_name})
     if s_code != 200:
         return s_code, s_res
     new_rid, ir_path = str(s_res["run_id"]), Path(s_res["ir_path"])
+    _record_run_project(new_rid, active_pid)
+    if llm_hint:
+        _emit_step(new_rid, steps, tool="llm.plan", title="在线模型术语语义规划（受控 PROPOSE_ONLY）",
+                   inp=msg[:120], out=f"model={llm_hint.get('model')} · target_lux={target_lux:g}, ceil_h={h:g}m")
     _register_asset(new_rid, "overlay", _ap._run_artifact_dir(new_rid) / "overlay.svg", kind="overlay")
     _emit_step(new_rid, steps, tool="room3d.build", title=f"生成 {w:g}×{d:g}×{h:g}m 参数化 3D 房间",
                dur_ms=(time.perf_counter() - t0) * 1000.0, inp=f"w={w:g}, d={d:g}, h={h:g}",
                out=f"已生成 IR / overlay.svg / room.stf（{round(w*d, 1)} m²）", asset="overlay.svg")
     prop = _run_lamp_and_photo_chain(new_rid, ir_path, target_lux=target_lux, dali_enabled=bool(params.get("dali_enabled", True)),
                                      selected_plan_idx=0, steps=steps, ceil_h=h, room_name=room_name)
-    return 200, {"ok": True, "run_id": new_rid, "auto_view": "room3d", "proposal": prop, "steps": steps,
+    return 200, {"ok": True, "run_id": new_rid, "project_id": active_pid, "auto_view": "room3d", "proposal": prop, "steps": steps,
                  "reply": f"已为你搭建 **{room_name}**（{round(w*d, 1)} m²），同步生成了 3D 空间、2D 核对图、等照度热力图与 DALI 调光提案（目标 {target_lux:g} lx）。",
                  "snapshot": _build_run_snapshot(new_rid)}
 
@@ -533,15 +634,20 @@ def _handle_approve(handler, b: dict[str, Any]) -> tuple[int, dict[str, Any]] | 
     run_id = str(b.get("run_id") or "").strip()
     action = str(b.get("action") or "accept").strip().lower()
     exp_raw = b.get("expected_revision") if b.get("expected_revision") is not None else b.get("expected_base_rev")
+    force_override = bool(b.get("force_override", False))
     if not proposal_id:
         return 400, _ap._fail("missing_proposal_id", "缺少 proposal_id")
     event_bus, _, proposals = app_collab._stores()
     try:
-        res = proposals.accept_proposal(proposal_id, expected_base_rev=int(exp_raw) if exp_raw is not None else None,
-                                        note=str(b.get("note") or f"v2:{action}"))
+        res = app_collab.accept_proposal_compat(
+            proposals,
+            proposal_id,
+            expected_base_rev=int(exp_raw) if exp_raw is not None else None,
+            note=str(b.get("note") or f"v2:{action}"),
+            force_override=force_override,
+        )
     except StaleConflictError as exc:
-        return 409, {"ok": False, "code": "STALE_CONFLICT", "error": str(exc),
-                     "slot_key": exc.slot_key, "expected_rev": exc.expected_rev, "actual_rev": exc.actual_rev}
+        return 409, app_collab.build_stale_conflict_payload(proposals, proposal_id, exc)
     except KeyError:
         return 404, _ap._fail("proposal_not_found", f"找不到提案：{proposal_id}")
     except ValueError as exc:
@@ -549,9 +655,10 @@ def _handle_approve(handler, b: dict[str, Any]) -> tuple[int, dict[str, Any]] | 
 
     rid = run_id or str((res.get("proposal") or {}).get("run_id") or "")
     event_bus.emit("proposal_accepted", {"proposal_id": proposal_id, "run_id": rid, "action": action,
-                                         "new_rev_label": res.get("new_rev_label")}, run_id=rid or None)
+                                         "new_rev_label": res.get("new_rev_label"), "forced_override": bool(res.get("forced_override", force_override))}, run_id=rid or None)
     out: dict[str, Any] = {"ok": True, "accepted": True, "action": action, "proposal": res.get("proposal"),
                            "slot": res.get("slot"), "new_rev": res.get("new_rev"), "new_rev_label": res.get("new_rev_label"),
+                           "forced_override": bool(res.get("forced_override", force_override)),
                            "dialux_running": bool(_ap._dialux_pids()), "dialux_started": False}
     if action == "dialux_run":
         if not out["dialux_running"]:
@@ -587,10 +694,13 @@ def _handle_approve(handler, b: dict[str, Any]) -> tuple[int, dict[str, Any]] | 
 
 
 def dispatch_get(handler) -> bool:
-    path = urlparse(handler.path).path.rstrip("/") or "/"
+    parsed = urlparse(handler.path)
+    path = parsed.path.rstrip("/") or "/"
+    query = parse_qs(parsed.query)
     if path == "/api/agent/runs":
         try:
-            code, payload = _handle_agent_runs()
+            pid = (query.get("project_id") or [None])[0]
+            code, payload = _handle_agent_runs(project_id=pid)
             handler._json(payload, code)
         except Exception as exc:  # noqa: BLE001
             handler._json(_ap._fail("agent_runs_failed", f"读取任务列表失败：{exc}"[-300:]), 500)

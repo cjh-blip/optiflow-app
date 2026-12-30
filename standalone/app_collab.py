@@ -17,10 +17,12 @@
 """
 from __future__ import annotations
 
+import inspect
 import json
 import mimetypes
 import re
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
@@ -135,6 +137,115 @@ def _parse_optional_int(raw: str | None, name: str) -> int | None:
         return int(str(raw).strip())
     except ValueError as exc:
         raise ValueError(f"查询参数 {name} 必须是整数：{raw!r}") from exc
+
+
+def _compute_diff_rows(current_state: dict[str, Any], proposal_patch: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build deterministic side-by-side diff rows between current official state and proposal patch."""
+    cur = current_state if isinstance(current_state, dict) else {}
+    pat = proposal_patch if isinstance(proposal_patch, dict) else {}
+    keys = sorted(set(cur.keys()) | set(pat.keys()))
+    rows: list[dict[str, Any]] = []
+    for k in keys:
+        c_val = cur.get(k)
+        p_val = pat.get(k)
+        if k in pat or c_val != p_val:
+            rows.append({"field": str(k), "current": c_val, "proposed": p_val})
+    return rows
+
+
+def build_stale_conflict_payload(proposals, proposal_id: str, exc: Any) -> dict[str, Any]:
+    """Assemble enriched HTTP 409 STALE_CONFLICT JSON payload with side-by-side diff_rows."""
+    cur_state = getattr(exc, "current_state", None)
+    if not isinstance(cur_state, dict):
+        try:
+            cur_state = (proposals.get_slot(exc.slot_key) or {}).get("official_state") or {}
+        except Exception:  # noqa: BLE001
+            cur_state = {}
+    prop_patch = getattr(exc, "proposal_patch", None)
+    if not isinstance(prop_patch, dict):
+        try:
+            prop_patch = (proposals.get_proposal(proposal_id) or {}).get("patch") or {}
+        except Exception:  # noqa: BLE001
+            prop_patch = {}
+    diff_rows = getattr(exc, "diff_rows", None)
+    if not isinstance(diff_rows, list):
+        diff_rows = _compute_diff_rows(cur_state, prop_patch)
+    payload: dict[str, Any] = {
+        "ok": False,
+        "code": "STALE_CONFLICT",
+        "error": str(exc),
+        "slot_key": exc.slot_key,
+        "expected_rev": exc.expected_rev,
+        "actual_rev": exc.actual_rev,
+        "current_state": cur_state,
+        "proposal_patch": prop_patch,
+        "diff_rows": diff_rows,
+    }
+    for extra in ("base_checksum", "current_checksum"):
+        val = getattr(exc, extra, None)
+        if val is not None:
+            payload[extra] = val
+    return payload
+
+
+def accept_proposal_compat(
+    proposals,
+    proposal_id: str,
+    *,
+    expected_base_rev: int | None = None,
+    note: str = "",
+    force_override: bool = False,
+) -> dict[str, Any]:
+    """Call ProposalStore.accept_proposal with force_override compatibility across platform snapshots."""
+    sig = inspect.signature(proposals.accept_proposal)
+    if "force_override" in sig.parameters:
+        try:
+            return proposals.accept_proposal(
+                proposal_id,
+                expected_base_rev=expected_base_rev,
+                note=note,
+                force_override=bool(force_override),
+            )
+        except ValueError:
+            if not force_override:
+                raise
+    elif not force_override:
+        return proposals.accept_proposal(
+            proposal_id,
+            expected_base_rev=expected_base_rev,
+            note=note,
+        )
+
+    # Compatibility path for snapshots where ProposalStore lacks force_override or rejects stale re-accept
+    with proposals._lock:
+        if proposal_id not in proposals._data["proposals"]:
+            raise KeyError(proposal_id)
+        prop = proposals._data["proposals"][proposal_id]
+        if prop.get("status") not in ("pending", "stale"):
+            raise ValueError(f"Proposal {proposal_id} cannot be force-overridden (status={prop.get('status')})")
+        slot_key = prop["slot_key"]
+        slot = proposals._data["slots"].get(slot_key)
+        actual_rev = int(slot["rev"]) if isinstance(slot, dict) else 0
+        prop["status"] = "pending"
+        prop["base_rev"] = actual_rev
+        prop["base_rev_label"] = f"r{actual_rev}"
+        res = proposals.accept_proposal(
+            proposal_id,
+            expected_base_rev=actual_rev,
+            note=note or "force_override",
+        )
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        stored = proposals._data["proposals"][proposal_id]
+        stored["forced_override"] = True
+        stored["overridden_from_rev"] = actual_rev
+        stored["updated_at"] = now
+        proposals._persist()
+        if isinstance(res.get("proposal"), dict):
+            res["proposal"]["forced_override"] = True
+            res["proposal"]["overridden_from_rev"] = actual_rev
+        res["forced_override"] = True
+        res["overridden_from_rev"] = actual_rev
+        return res
 
 
 def _require_human_auth(handler) -> bool:
@@ -426,26 +537,19 @@ def dispatch_post(handler, b: dict) -> bool:
         from optiflow.proposals import StaleConflictError
 
         proposal_id = unquote(parts[2])
-        exp_raw = b.get("expected_base_rev")
+        exp_raw = b.get("expected_base_rev") if b.get("expected_base_rev") is not None else b.get("expected_revision")
         expected_base_rev = int(exp_raw) if exp_raw is not None else None
+        force_override = bool(b.get("force_override", False))
         try:
-            res = proposals.accept_proposal(
+            res = accept_proposal_compat(
+                proposals,
                 proposal_id,
                 expected_base_rev=expected_base_rev,
                 note=str(b.get("note") or ""),
+                force_override=force_override,
             )
         except StaleConflictError as exc:
-            handler._json(
-                {
-                    "ok": False,
-                    "error": str(exc),
-                    "code": "STALE_CONFLICT",
-                    "slot_key": exc.slot_key,
-                    "expected_rev": exc.expected_rev,
-                    "actual_rev": exc.actual_rev,
-                },
-                409,
-            )
+            handler._json(build_stale_conflict_payload(proposals, proposal_id, exc), 409)
             return True
         except KeyError as exc:
             handler._json({"ok": False, "error": str(exc)}, 404)
