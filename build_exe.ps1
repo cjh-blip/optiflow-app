@@ -214,6 +214,7 @@ if ($LASTEXITCODE -ne 0) { throw "scrub_snapshot 失败 exit=$LASTEXITCODE" }
     --hidden-import PIL --hidden-import PIL.Image --hidden-import PIL.ImageTk --hidden-import PIL.ImageDraw `
     --hidden-import tkinter --hidden-import tkinter.filedialog --hidden-import tkinter.ttk `
     --hidden-import app_tk `
+    --hidden-import http.cookies --hidden-import hmac --hidden-import secrets --hidden-import uuid `
     --exclude-module webview --exclude-module clr_loader --exclude-module pythonnet --exclude-module clr `
     --exclude-module PyQt6 --exclude-module PyQt5 `
     --exclude-module PySide6 --exclude-module PySide2 --exclude-module qtpy `
