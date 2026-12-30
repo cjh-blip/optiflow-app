@@ -2,6 +2,7 @@
 """HTTP 扩展 GET / POST 路由分发（保持 app_http.py <= 800 行）。"""
 from __future__ import annotations
 
+import app_agent
 import app_collab
 import app_meta
 import app_room3d
@@ -11,6 +12,8 @@ from app_ctx import _ap
 def dispatch_get(handler) -> bool:
     """扩展 GET 路由，命中返回 True，未命中返回 False。"""
     if app_collab.dispatch_get(handler):
+        return True
+    if app_agent.dispatch_get(handler):
         return True
     path = handler.path.split("?", 1)[0]
     query = app_meta._parse_query(handler.path)
@@ -88,6 +91,8 @@ def dispatch_get(handler) -> bool:
 def dispatch_post(handler, b: dict) -> bool:
     """命中返回 True（已写响应），未命中返回 False 交给 app_http 继续匹配。"""
     if app_collab.dispatch_post(handler, b):
+        return True
+    if app_agent.dispatch_post(handler, b):
         return True
     path = handler.path
 

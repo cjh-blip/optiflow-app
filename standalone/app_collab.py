@@ -156,10 +156,15 @@ def _require_human_auth(handler) -> bool:
     return True
 
 
-def serve_index(handler) -> bool:
-    """下发主页面，同时设置 HttpOnly; SameSite=Strict Cookie 并注入 CSRF Token。"""
+def serve_index(handler, *, force_legacy: bool = False) -> bool:
+    """下发主页面（默认 v2.0.0 三栏智能体界面；?legacy=1 或 /legacy 返回经典版）。"""
     guard = _guard()
-    html = (_ap.HERE / "ui.html").read_text(encoding="utf-8")
+    parsed = urlparse(handler.path)
+    query = parse_qs(parsed.query)
+    use_legacy = force_legacy or parsed.path.rstrip("/") == "/legacy" or query.get("legacy") == ["1"]
+    v2_path = _ap.HERE / "ui_v2.html"
+    target = (_ap.HERE / "ui.html") if (use_legacy or not v2_path.is_file()) else v2_path
+    html = target.read_text(encoding="utf-8")
     body = guard.inject_into_html(html).encode("utf-8")
     handler.send_response(200)
     handler.send_header("content-type", "text/html; charset=utf-8")
@@ -276,8 +281,11 @@ def dispatch_get(handler) -> bool:
     path = parsed.path.rstrip("/") or "/"
     query = parse_qs(parsed.query)
 
-    if path in ("/", "/index.html"):
-        return serve_index(handler)
+    if path in ("/", "/index.html", "/v2"):
+        return serve_index(handler, force_legacy=False)
+
+    if path == "/legacy":
+        return serve_index(handler, force_legacy=True)
 
     if path == "/api/events":
         _handle_sse(handler, query)

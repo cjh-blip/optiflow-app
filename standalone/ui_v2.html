@@ -1,0 +1,1414 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>光枢 v2.0.0 — AI 原生照明设计智能体</title>
+<style>
+  :root {
+    --bg: #F7F8FA;
+    --surface: #FFFFFF;
+    --surface-2: #F2F4F7;
+    --surface-3: #E9EDF2;
+    --border: rgba(15, 23, 42, 0.09);
+    --border-strong: rgba(15, 23, 42, 0.16);
+    --text: #0F172A;
+    --text-2: #475569;
+    --text-3: #64748B;
+    --accent: #2563EB;
+    --accent-soft: rgba(37, 99, 235, 0.10);
+    --accent-hover: #1D4ED8;
+    --amber: #D97706;
+    --amber-soft: rgba(217, 119, 6, 0.12);
+    --emerald: #059669;
+    --emerald-soft: rgba(5, 150, 105, 0.12);
+    --red: #DC2626;
+    --red-soft: rgba(220, 38, 38, 0.11);
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+    --shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.16);
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 18px;
+    --sidebar-w: 236px;
+    --font: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+  }
+
+  [data-theme="dark"] {
+    --bg: #0B101A;
+    --surface: #121926;
+    --surface-2: #1A2332;
+    --surface-3: #243044;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #E5EDF7;
+    --text-2: #9FB0C7;
+    --text-3: #71839B;
+    --accent: #3B82F6;
+    --accent-soft: rgba(59, 130, 246, 0.18);
+    --accent-hover: #60A5FA;
+    --amber: #F59E0B;
+    --amber-soft: rgba(245, 158, 11, 0.16);
+    --emerald: #10B981;
+    --emerald-soft: rgba(16, 185, 129, 0.16);
+    --red: #F87171;
+    --red-soft: rgba(248, 113, 113, 0.16);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.65);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; width: 100%; overflow: hidden; font-family: var(--font); background: var(--bg); color: var(--text); font-size: 13.5px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  button, input, textarea, select { font-family: inherit; color: inherit; }
+  .num { font-variant-numeric: tabular-nums; }
+  .mono { font-family: var(--mono); }
+
+  .app { display: flex; height: 100vh; width: 100vw; position: relative; overflow: hidden; }
+
+  /* Sidebar */
+  .sidebar {
+    width: var(--sidebar-w); min-width: var(--sidebar-w); max-width: var(--sidebar-w);
+    background: var(--bg); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; transition: margin-left .2s ease, opacity .18s ease; z-index: 20;
+  }
+  .sidebar.collapsed { margin-left: calc(var(--sidebar-w) * -1); opacity: 0; pointer-events: none; }
+  .brand-row { height: 50px; padding: 0 12px 0 14px; display: flex; align-items: center; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 14px; }
+  .brand-mark {
+    width: 24px; height: 24px; border-radius: 7px;
+    background: linear-gradient(135deg, #2563EB 0%, #60A5FA 100%);
+    color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  }
+  .ver-tag { font-size: 10.5px; padding: 1px 6px; border-radius: 99px; background: var(--surface-2); color: var(--text-3); font-weight: 500; }
+
+  .new-task-btn {
+    margin: 2px 12px 8px; height: 34px; border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong); background: var(--surface);
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    font-size: 12.5px; font-weight: 550; cursor: pointer; box-shadow: var(--shadow-sm);
+  }
+  .new-task-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+  .sidebar-label { padding: 8px 14px 4px; font-size: 11px; font-weight: 600; color: var(--text-3); display: flex; justify-content: space-between; align-items: center; }
+  .history-list { flex: 1; overflow-y: auto; padding: 0 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+  .history-empty { padding: 14px 10px; font-size: 11.5px; color: var(--text-3); text-align: center; }
+  .history-item {
+    padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer;
+    display: flex; flex-direction: column; gap: 3px; border: 1px solid transparent;
+  }
+  .history-item:hover { background: var(--surface-2); }
+  .history-item.active { background: var(--surface); border-color: var(--border); box-shadow: var(--shadow-sm); }
+  .history-title { font-size: 12.5px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .history-meta { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--text-3); gap: 6px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+  .dot.emerald { background: var(--emerald); }
+  .dot.amber { background: var(--amber); }
+  .dot.blue { background: var(--accent); }
+  .dot.gray { background: var(--text-3); }
+
+  .sidebar-foot { padding: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; position: relative; }
+  .status-pill {
+    width: 100%; height: 30px; padding: 0 9px; border-radius: var(--radius-sm);
+    background: var(--surface); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11.5px; color: var(--text-2); cursor: pointer;
+  }
+  .status-pill:hover { border-color: var(--border-strong); color: var(--text); }
+  .status-pill-left { display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+  .status-popover {
+    position: fixed; bottom: 78px; left: 12px; width: 300px;
+    background: var(--surface); border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md); box-shadow: var(--shadow-lg);
+    padding: 13px; z-index: 90; display: none;
+  }
+  .status-popover.open { display: block; }
+  .popover-title { font-size: 12.5px; font-weight: 650; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
+  .popover-note { font-size: 11.5px; color: var(--text-2); background: var(--surface-2); padding: 7px 9px; border-radius: 7px; margin-bottom: 9px; line-height: 1.45; }
+  .field-label { font-size: 11px; color: var(--text-3); margin-bottom: 3px; display: block; }
+  .field-input {
+    width: 100%; height: 30px; border-radius: 7px; border: 1px solid var(--border-strong);
+    background: var(--bg); padding: 0 8px; font-size: 12px; margin-bottom: 8px;
+  }
+
+  /* Main Area */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--surface); position: relative; }
+  .topbar {
+    height: 50px; min-height: 50px; padding: 0 12px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface); z-index: 15;
+  }
+  .topbar-left, .topbar-right { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .topbar-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
+  .sse-chip { font-size: 11px; color: var(--text-3); display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 99px; background: var(--surface-2); }
+
+  .icon-btn {
+    height: 30px; min-width: 30px; padding: 0 8px; border-radius: 7px;
+    border: 1px solid transparent; background: transparent; color: var(--text-2);
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 12px;
+  }
+  .icon-btn:hover { background: var(--surface-2); color: var(--text); }
+  .icon-btn.bordered { border-color: var(--border); background: var(--surface); }
+  .icon-btn.bordered:hover { border-color: var(--border-strong); }
+  .kbd { font-family: var(--mono); font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-3); }
+
+  /* Hero View */
+  .hero-view {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px 28px 52px; background: radial-gradient(circle at 50% 0%, var(--accent-soft), transparent 46%), var(--bg); overflow-y: auto;
+  }
+  .hero-view.hidden { display: none; }
+  .hero-badge {
+    font-size: 11.5px; color: var(--accent); background: var(--accent-soft);
+    padding: 4px 11px; border-radius: 99px; font-weight: 550; margin-bottom: 14px;
+  }
+  .hero-title { font-size: 28px; font-weight: 700; letter-spacing: -0.025em; text-align: center; margin-bottom: 8px; }
+  .hero-sub { font-size: 13.5px; color: var(--text-2); text-align: center; max-width: 580px; margin-bottom: 24px; }
+
+  .hero-composer {
+    width: 100%; max-width: 740px; background: var(--surface);
+    border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md); padding: 14px 16px 12px;
+  }
+  .hero-composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-md); }
+  .hero-textarea { width: 100%; min-height: 78px; border: none; outline: none; resize: none; background: transparent; font-size: 14px; line-height: 1.55; }
+  .hero-textarea::placeholder { color: var(--text-3); }
+  .composer-files { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .file-chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px;
+    border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 550;
+  }
+  .file-chip button { border: none; background: none; cursor: pointer; color: inherit; font-size: 13px; }
+  .composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+  .composer-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+  .chip-btn {
+    height: 27px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--border);
+    background: var(--surface-2); font-size: 11.5px; color: var(--text-2); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .chip-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+  .primary-btn {
+    height: 32px; padding: 0 14px; border-radius: 8px; border: none;
+    background: var(--accent); color: #fff; font-size: 12.5px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .primary-btn:hover { background: var(--accent-hover); }
+  .primary-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .ghost-btn {
+    height: 30px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--border-strong);
+    background: var(--surface); color: var(--text); font-size: 12px; font-weight: 550;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+  }
+  .ghost-btn:hover { background: var(--surface-2); }
+  .ghost-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+  .scenario-grid { width: 100%; max-width: 740px; margin-top: 18px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .scenario-card {
+    text-align: left; padding: 14px; border-radius: var(--radius-md);
+    border: 1px solid var(--border); background: var(--surface); cursor: pointer;
+    box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 6px; transition: transform .14s, border-color .14s;
+  }
+  .scenario-card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: var(--shadow-md); }
+  .scenario-icon { width: 30px; height: 30px; border-radius: 8px; background: var(--surface-2); display: grid; place-items: center; font-size: 15px; }
+  .scenario-title { font-size: 13px; font-weight: 650; }
+  .scenario-desc { font-size: 11.5px; color: var(--text-3); line-height: 1.45; }
+  .hero-footnote { margin-top: 16px; font-size: 11.5px; color: var(--text-3); display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+
+  /* Workspace */
+  .workspace { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+  .workspace.hidden { display: none; }
+  .agent-pane { width: 43%; min-width: 340px; max-width: 66%; display: flex; flex-direction: column; min-height: 0; background: var(--surface); }
+  .agent-pane.hidden-full { display: none; }
+  .resizer { width: 5px; cursor: col-resize; border-left: 1px solid var(--border); flex-shrink: 0; }
+  .resizer:hover, .resizer.dragging { background: var(--accent-soft); border-left-color: var(--accent); }
+  .resizer.hidden-full { display: none; }
+
+  .stream { flex: 1; overflow-y: auto; padding: 16px 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+  .msg-user {
+    align-self: flex-end; max-width: 86%; padding: 10px 14px;
+    border-radius: 14px 14px 4px 14px; background: var(--accent-soft); border: 1px solid rgba(37, 99, 235, 0.18); font-size: 13px;
+  }
+  .msg-ai { display: flex; flex-direction: column; gap: 8px; }
+  .ai-head { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .ai-avatar { width: 20px; height: 20px; border-radius: 6px; background: linear-gradient(135deg, #2563EB, #60A5FA); color: #fff; display: grid; place-items: center; font-size: 10px; font-weight: 700; }
+  .ai-text { font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
+
+  .steps-wrap { display: flex; flex-direction: column; gap: 5px; }
+  .step-card { border: 1px solid var(--border); border-radius: 9px; background: var(--bg); overflow: hidden; }
+  .step-head { width: 100%; border: none; background: transparent; padding: 7px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; text-align: left; font-size: 12px; }
+  .step-head:hover { background: var(--surface-2); }
+  .step-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .step-status { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; flex-shrink: 0; }
+  .step-status.done { background: var(--emerald-soft); color: var(--emerald); }
+  .step-status.warn { background: var(--amber-soft); color: var(--amber); }
+  .step-status.running { background: var(--accent-soft); color: var(--accent); animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .step-tool { font-family: var(--mono); font-size: 11px; color: var(--accent); background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; flex-shrink: 0; }
+  .step-title { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .step-right { font-size: 11px; color: var(--text-3); flex-shrink: 0; }
+  .step-body { display: none; border-top: 1px solid var(--border); padding: 8px 11px; font-size: 11.5px; color: var(--text-2); background: var(--surface); }
+  .step-card.open .step-body { display: block; }
+  .step-kv { display: grid; grid-template-columns: 72px 1fr; gap: 4px 8px; }
+  .step-k { color: var(--text-3); }
+  .step-v { font-family: var(--mono); font-size: 11px; color: var(--text); word-break: break-word; }
+
+  /* Proposal Gate Card */
+  .proposal-card {
+    border: 1px solid rgba(217, 119, 6, 0.36); background: var(--surface);
+    border-radius: var(--radius-md); padding: 13px 14px; box-shadow: var(--shadow-sm);
+    display: flex; flex-direction: column; gap: 11px;
+  }
+  .proposal-card.approved { border-color: rgba(5, 150, 105, 0.42); background: linear-gradient(180deg, var(--emerald-soft), transparent 45%), var(--surface); }
+  .prop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .prop-title { font-size: 13px; font-weight: 650; display: flex; align-items: center; gap: 7px; }
+  .rev-tag { font-family: var(--mono); font-size: 10.5px; padding: 1px 6px; border-radius: 5px; background: var(--surface-2); color: var(--text-3); }
+  .track-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; cursor: help; }
+  .track-badge.est { background: var(--amber-soft); color: var(--amber); }
+  .track-badge.real { background: var(--emerald-soft); color: var(--emerald); }
+
+  .prop-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  .pm-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 8px; }
+  .pm-label { font-size: 10.5px; color: var(--text-3); }
+  .pm-val { font-size: 14px; font-weight: 700; margin-top: 1px; }
+  .pm-sub { font-size: 10px; color: var(--text-3); }
+
+  .tuner-panel { display: none; padding: 11px; border-radius: 9px; background: var(--bg); border: 1px solid var(--border); flex-direction: column; gap: 10px; }
+  .tuner-panel.open { display: flex; }
+  .tuner-row { display: flex; flex-direction: column; gap: 4px; }
+  .tuner-row-head { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-2); }
+  .tuner-row input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  .cand-seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; }
+  .cand-opt { padding: 7px 8px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; text-align: left; font-size: 11.5px; }
+  .cand-opt.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .cand-opt small { display: block; font-size: 10px; color: var(--text-3); font-weight: 400; margin-top: 2px; }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+  .toggle-switch { width: 36px; height: 20px; border-radius: 99px; background: var(--surface-3); border: none; position: relative; cursor: pointer; }
+  .toggle-switch::after { content: ""; width: 14px; height: 14px; border-radius: 50%; background: #fff; position: absolute; top: 3px; left: 3px; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+  .toggle-switch.on { background: var(--accent); }
+  .toggle-switch.on::after { transform: translateX(16px); }
+  .prop-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  /* Chat Composer */
+  .chat-composer-wrap { padding: 10px 14px 12px; border-top: 1px solid var(--border); background: var(--surface); }
+  .quick-prompts { display: flex; gap: 6px; margin-bottom: 7px; overflow-x: auto; padding-bottom: 2px; }
+  .quick-prompts::-webkit-scrollbar { height: 0; }
+  .qp-btn { white-space: nowrap; height: 24px; padding: 0 9px; border-radius: 99px; border: 1px solid var(--border); background: var(--bg); color: var(--text-2); font-size: 11px; cursor: pointer; }
+  .qp-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .chat-composer { display: flex; align-items: flex-end; gap: 8px; padding: 7px 8px 7px 11px; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--bg); }
+  .chat-composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--surface); }
+  .chat-input { flex: 1; border: none; outline: none; background: transparent; resize: none; max-height: 92px; min-height: 22px; font-size: 13px; line-height: 1.45; }
+
+  /* Canvas Pane */
+  .canvas-pane { flex: 1; min-width: 340px; display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+  .canvas-header { padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .seg-tabs { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 9px; background: var(--surface-2); overflow-x: auto; max-width: 100%; }
+  .seg-tab { border: none; background: transparent; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 550; color: var(--text-2); cursor: pointer; white-space: nowrap; }
+  .seg-tab.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+
+  .canvas-kpis { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; justify-content: space-between; }
+  .kpi-pill { padding: 3px 8px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); font-size: 11px; color: var(--text-2); display: inline-flex; align-items: center; gap: 4px; }
+  .kpi-pill b { color: var(--text); font-weight: 650; }
+
+  .canvas-stage { flex: 1; min-height: 0; padding: 14px; overflow: auto; display: flex; flex-direction: column; }
+  .view-panel { display: none; flex: 1; min-height: 0; flex-direction: column; gap: 10px; }
+  .view-panel.active { display: flex; }
+  .stage-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-2); }
+  .stage-card {
+    flex: 1; min-height: 360px; border-radius: var(--radius-md); border: 1px solid var(--border);
+    background: var(--surface); box-shadow: var(--shadow-sm); position: relative; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .stage-card img, .stage-card object { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .stage-card iframe { width: 100%; height: 100%; min-height: 460px; border: none; background: #fff; }
+  .empty-stage { padding: 28px; text-align: center; color: var(--text-3); font-size: 12.5px; max-width: 420px; line-height: 1.6; }
+
+  .sub-seg { display: inline-flex; gap: 4px; }
+  .layer-toggle { height: 25px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-size: 11.5px; cursor: pointer; }
+  .layer-toggle.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 550; }
+
+  .compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+  .cmp-card { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); padding: 13px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-sm); }
+  .cmp-card.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .cmp-name { font-size: 13px; font-weight: 650; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .cmp-tag { font-size: 10.5px; padding: 1px 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+  .cmp-list { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-2); }
+  .cmp-list div { display: flex; justify-content: space-between; gap: 6px; }
+  .cmp-list b { color: var(--text); }
+
+  .report-sheet { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--shadow-sm); }
+  .report-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+  .report-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .report-table th, .report-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  .report-table th { color: var(--text-3); font-weight: 600; background: var(--bg); }
+
+  /* Drag Overlay / Command Modal / Toast */
+  .drop-overlay { position: fixed; inset: 0; background: rgba(37, 99, 235, 0.14); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 200; pointer-events: none; }
+  .drop-overlay.active { display: flex; }
+  .drop-box { padding: 36px 52px; border-radius: 20px; border: 2px dashed var(--accent); background: var(--surface); box-shadow: var(--shadow-lg); text-align: center; }
+
+  .modal-mask { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.36); backdrop-filter: blur(3px); display: none; align-items: flex-start; justify-content: center; padding-top: 12vh; z-index: 150; }
+  .modal-mask.open { display: flex; }
+  .cmd-modal { width: 100%; max-width: 560px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); overflow: hidden; }
+  .cmd-input { width: 100%; height: 46px; border: none; border-bottom: 1px solid var(--border); padding: 0 16px; font-size: 14px; outline: none; background: transparent; }
+  .cmd-list { max-height: 290px; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+  .cmd-item { width: 100%; border: none; background: transparent; padding: 8px 11px; border-radius: 7px; display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; cursor: pointer; text-align: left; }
+  .cmd-item:hover { background: var(--surface-2); }
+  .cmd-item small { color: var(--text-3); font-size: 11px; }
+  .mcp-box { margin: 6px 10px 10px; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); font-family: var(--mono); font-size: 11px; color: var(--text-2); white-space: pre-wrap; max-height: 220px; overflow: auto; display: none; }
+  .mcp-box.open { display: block; }
+
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(12px); padding: 8px 16px; border-radius: 99px; background: var(--text); color: var(--surface); font-size: 12px; font-weight: 550; box-shadow: var(--shadow-md); opacity: 0; pointer-events: none; transition: all .2s ease; z-index: 250; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 980px) {
+    .scenario-grid { grid-template-columns: 1fr; }
+    .prop-metrics { grid-template-columns: repeat(2, 1fr); }
+    .sidebar { position: fixed; top: 0; bottom: 0; left: 0; box-shadow: var(--shadow-lg); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand-row">
+      <div class="brand">
+        <div class="brand-mark">光</div>
+        <span>光枢</span>
+        <span class="ver-tag" id="verTag">v2.0.0</span>
+      </div>
+      <button class="icon-btn" id="btnCloseSidebar" title="折叠侧栏">⟨</button>
+    </div>
+    <button class="new-task-btn" id="btnNewTask">＋ 新建设计任务</button>
+    <div class="sidebar-label">
+      <span>历史任务</span>
+      <button class="icon-btn" id="btnRefreshRuns" style="height:22px;min-width:22px;padding:0;" title="刷新">↻</button>
+    </div>
+    <div class="history-list" id="historyList"><div class="history-empty">加载中…</div></div>
+
+    <div class="sidebar-foot">
+      <button class="status-pill" id="btnDialuxStatus">
+        <span class="status-pill-left"><span class="dot gray" id="dialuxDot"></span><span id="dialuxLabel">DIALux 检测中…</span></span>
+        <span>›</span>
+      </button>
+      <button class="status-pill" id="btnEngineStatus">
+        <span class="status-pill-left"><span class="dot blue" id="engineDot"></span><span id="engineLabel">离线自动引擎 · 零配置</span></span>
+        <span>›</span>
+      </button>
+    </div>
+  </aside>
+
+  <div class="status-popover" id="enginePopover">
+    <div class="popover-title">
+      <span id="popoverTitle">引擎与可选模型配置</span>
+      <button class="icon-btn" id="btnClosePopover" style="height:22px;min-width:22px;padding:0;">✕</button>
+    </div>
+    <div class="popover-note" id="popoverNote">默认零配置即可运行离线 Auto-Pilot。填写 API Key 或启用本地 Magpie 网关后自动增强对话与审图能力。</div>
+    <div id="aiConfigForm">
+      <label class="field-label">Provider</label>
+      <select class="field-input" id="cfgProvider">
+        <option value="gemini">gemini</option>
+        <option value="openai_compat">openai_compat (Magpie/OpenAI)</option>
+      </select>
+      <label class="field-label">Base URL（openai_compat 时生效）</label>
+      <input class="field-input" id="cfgBaseUrl" type="text" placeholder="http://127.0.0.1:3425/v1">
+      <label class="field-label">Model</label>
+      <input class="field-input" id="cfgModel" type="text" placeholder="留空使用默认模型">
+      <label class="field-label">API Key（留空不覆盖已有密钥，永不回显）</label>
+      <input class="field-input" id="cfgApiKey" type="password" placeholder="可选，留空保持零配置离线模式">
+      <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:4px;">
+        <button class="ghost-btn" id="btnTestAi">测试连通</button>
+        <button class="primary-btn" id="btnSaveAi" style="height:30px;">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn bordered" id="btnToggleSidebar" title="展开/收起任务栏">☰</button>
+        <span class="topbar-title" id="topbarTitle">光枢 · AI 原生照明设计智能体</span>
+        <span class="sse-chip"><span class="dot gray" id="sseDot"></span><span id="sseLabel">SSE 连接中</span></span>
+      </div>
+      <div class="topbar-right">
+        <button class="icon-btn bordered" id="btnOpenCmd" title="全局命令面板">⌘ 命令 <span class="kbd">Ctrl+K</span></button>
+        <button class="icon-btn bordered" id="btnTheme" title="切换浅色 / 暗夜主题">◐ 暗夜</button>
+      </div>
+    </header>
+
+    <section class="hero-view" id="heroView">
+      <div class="hero-badge">✦ 零配置开箱即用 · 拖入图纸或一句话开始</div>
+      <h1 class="hero-title">今天要设计哪里的光？</h1>
+      <p class="hero-sub">拖入 .dxf / .evo / .pdf / .ies 或直接说出需求，智能体会自动调用真实解析、选灯、IES 热力图与 DALI 调光引擎，你在右侧实时预览并确认。</p>
+
+      <div class="hero-composer">
+        <div class="composer-files" id="heroFiles"></div>
+        <textarea class="hero-textarea" id="heroInput" placeholder="例如：8x6 会议室 500 lx，帮我自动选灯并开启 DALI 调光……"></textarea>
+        <div class="composer-bar">
+          <div class="composer-left">
+            <button class="chip-btn" id="btnUploadTrigger">📎 拖拽/上传文件</button>
+            <input type="file" id="hiddenFileInput" multiple accept=".dxf,.evo,.pdf,.ies,.png,.jpg,.jpeg,.webp" style="display:none">
+            <button class="chip-btn" id="btnPickDxf">📂 原生选 DXF</button>
+            <button class="chip-btn" id="btnPickEvo">📂 原生选 EVO</button>
+            <span id="sampleChips" style="display:inline-flex;gap:6px;flex-wrap:wrap;"></span>
+          </div>
+          <button class="primary-btn" id="btnHeroStart">开始设计 →</button>
+        </div>
+      </div>
+
+      <div class="scenario-grid">
+        <button class="scenario-card" data-scenario="cad">
+          <div class="scenario-icon">📐</div>
+          <div class="scenario-title">拖入 CAD 一键配光</div>
+          <div class="scenario-desc">直接跑随包真实示例 .dxf（或你拖入的图纸）：解析、选灯、预估热力图、DALI 调光。</div>
+        </button>
+        <button class="scenario-card" data-scenario="evo">
+          <div class="scenario-icon">🔁</div>
+          <div class="scenario-title">已有 .evo 换灯保家具</div>
+          <div class="scenario-desc">选择本机 .evo 工程，做容器快检、保留现网家具并给出替换灯型方案。</div>
+        </button>
+        <button class="scenario-card" data-scenario="room3d">
+          <div class="scenario-icon">🧊</div>
+          <div class="scenario-title">无图纸一句话建 3D 房间</div>
+          <div class="scenario-desc">无需 CAD，自动生成标准 IR、STF 与核对图，直接嵌入真实 Three.js 3D 房间。</div>
+        </button>
+      </div>
+
+      <div class="hero-footnote">
+        <span>支持 .dxf · .evo · .pdf · .ies · 图片</span>
+        <span>·</span>
+        <span><a href="/?legacy=1" style="color:inherit;text-decoration:underline;">切换到经典旧版界面</a></span>
+      </div>
+    </section>
+
+    <div class="workspace hidden" id="workspace">
+      <section class="agent-pane" id="agentPane">
+        <div class="stream" id="agentStream"></div>
+        <div class="chat-composer-wrap">
+          <div class="quick-prompts" id="quickPrompts">
+            <button class="qp-btn" data-quick="照度提到 600 lx">照度提到 600</button>
+            <button class="qp-btn" data-quick="切换方案 2">切换方案 2</button>
+            <button class="qp-btn" data-quick="看 3D">看 3D 房间</button>
+            <button class="qp-btn" data-quick="检查 UGR">检查 UGR</button>
+            <button class="qp-btn" data-quick="对比方案">对比方案</button>
+            <button class="qp-btn" data-quick="打开交付报告">交付报告</button>
+          </div>
+          <div class="chat-composer">
+            <textarea class="chat-input" id="chatInput" rows="1" placeholder="追问国标标准、微调照度或换灯，例如：会议室眩光标准是多少？"></textarea>
+            <button class="primary-btn" id="btnChatSend" style="height:28px;padding:0 11px;font-size:12px;">发送</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="resizer" id="resizer" title="拖拽调整中右比例"></div>
+
+      <section class="canvas-pane" id="canvasPane">
+        <div class="canvas-header">
+          <div class="seg-tabs" id="canvasTabs">
+            <button class="seg-tab active" data-view="plan2d">2D 核对</button>
+            <button class="seg-tab" data-view="heatmap">等照度热力图</button>
+            <button class="seg-tab" data-view="room3d">3D 房间</button>
+            <button class="seg-tab" data-view="ugr">UGR 眩光</button>
+            <button class="seg-tab" data-view="compare">方案对比</button>
+            <button class="seg-tab" data-view="report">交付报告</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="track-badge est" id="globalTrackBadge" title="离线预估轨仅作快速排序；DIALux 实测完成后会诚实切换为实测轨。">● 预估轨</span>
+            <button class="icon-btn bordered" id="btnCanvasFull" style="height:26px;min-width:26px;padding:0 6px;" title="全屏/恢复">⤢</button>
+          </div>
+        </div>
+
+        <div class="canvas-stage">
+          <div class="canvas-kpis">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;" id="canvasKpiRow"></div>
+            <span style="font-size:11px;color:var(--text-3);" id="canvasSubMeta">—</span>
+          </div>
+
+          <div class="view-panel active" id="view-plan2d">
+            <div class="stage-toolbar">
+              <span>真实 SVG 矢量核对图（overlay.svg）</span>
+              <a id="openPlan2d" href="#" target="_blank" style="color:var(--accent);font-size:11.5px;text-decoration:none;display:none;">新窗口打开 ↗</a>
+            </div>
+            <div class="stage-card" id="plan2dCard"><div class="empty-stage">启动任务后将在此展示真实解析的 2D 矢量核对图。</div></div>
+          </div>
+
+          <div class="view-panel" id="view-heatmap">
+            <div class="stage-toolbar">
+              <div class="sub-seg" id="isoSubSeg">
+                <button class="layer-toggle active" data-iso="dimmed">调光后等照度</button>
+                <button class="layer-toggle" data-iso="predicted">满载预估</button>
+                <button class="layer-toggle" data-iso="c0">C0 朝向</button>
+              </div>
+              <span id="heatMetaText">仅直接照度 · 未标定相对排序</span>
+            </div>
+            <div class="stage-card" id="heatCard"><div class="empty-stage">启动任务后将在此展示真实 IES 等照度热力图。</div></div>
+          </div>
+
+          <div class="view-panel" id="view-room3d">
+            <div class="stage-toolbar">
+              <span>真实离线 Three.js 3D 房间设计器（/room3d/）</span>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button class="layer-toggle" id="btnReload3d">刷新 3D</button>
+                <a id="open3dLink" href="#" target="_blank" style="color:var(--accent);font-size:11.5px;text-decoration:none;display:none;">独立窗口 ↗</a>
+              </div>
+            </div>
+            <div class="stage-card" id="room3dCard"><div class="empty-stage">运行生成 IR 后将自动载入真实 3D 空间。</div></div>
+          </div>
+
+          <div class="view-panel" id="view-ugr">
+            <div class="stage-toolbar">
+              <span>逐席位 UGR 眩光分布（GB/T 50034-2024 限值 ≤ 19）</span>
+              <span>未实测时诚实显示空态，绝不编造假数值</span>
+            </div>
+            <div class="stage-card" id="ugrCard"><div class="empty-stage">运行任务后将展示 UGR 校核结果。</div></div>
+          </div>
+
+          <div class="view-panel" id="view-compare">
+            <div class="stage-toolbar">
+              <span>真实灯库 Top-K 候选方案对比</span>
+              <span>点击切换将立即调用后端重新评估</span>
+            </div>
+            <div class="compare-grid" id="compareGrid"></div>
+          </div>
+
+          <div class="view-panel" id="view-report">
+            <div class="report-sheet" id="reportSheet"><div class="empty-stage" style="margin:auto;">尚无任务数据。</div></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="drop-overlay" id="dropOverlay">
+  <div class="drop-box">
+    <h3>松手上传到光枢</h3>
+    <p>支持 .dxf / .evo / .pdf / .ies / 图片（最大 30 MB）</p>
+  </div>
+</div>
+
+<div class="modal-mask" id="cmdMask">
+  <div class="cmd-modal">
+    <input class="cmd-input" id="cmdInput" placeholder="搜索命令、切换画布、查看 MCP 接入或返回旧版……">
+    <div class="cmd-list" id="cmdList"></div>
+    <pre class="mcp-box" id="mcpBox"></pre>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => Array.from(document.querySelectorAll(s));
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+
+  const urlToken = new URLSearchParams(window.location.search).get("t") || "";
+  const state = {
+    mode: "hero",
+    runId: null,
+    snapshot: null,
+    activeView: "plan2d",
+    isoMode: "dimmed",
+    pendingFiles: [],
+    samples: [],
+    criteria: {},
+    tunerOpen: false,
+    theme: "light",
+    canvasFull: false,
+    busy: false,
+    cacheBust: Date.now()
+  };
+
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $("#toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+
+  async function apiFetch(url, opts = {}) {
+    const method = (opts.method || "GET").toUpperCase();
+    const headers = new Headers(opts.headers || {});
+    if (urlToken) headers.set("Authorization", `Bearer ${urlToken}`);
+    if (opts.json !== undefined) {
+      headers.set("Content-Type", "application/json");
+      opts.body = JSON.stringify(opts.json);
+    }
+    if (method !== "GET" && method !== "HEAD" && window.__OPTIFLOW_HUMAN_TOKEN__) {
+      headers.set("X-OptiFlow-Human-Token", window.__OPTIFLOW_HUMAN_TOKEN__);
+    }
+    const resp = await fetch(url, { ...opts, method, headers, credentials: "same-origin" });
+    let data = {};
+    try { data = await resp.json(); } catch (_) { data = { ok: false, error: `HTTP ${resp.status}` }; }
+    return { status: resp.status, ok: resp.ok && data.ok !== false, data };
+  }
+
+  /* ---------------- SSE Live Connection ---------------- */
+  let evtSrc = null;
+  function connectSSE() {
+    if (typeof EventSource === "undefined") return;
+    try {
+      evtSrc = new EventSource("/api/events");
+      evtSrc.onopen = () => {
+        $("#sseDot").className = "dot emerald";
+        $("#sseLabel").textContent = "SSE 已连接";
+      };
+      evtSrc.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data || "{}");
+          if (msg.type === "agent_step" && msg.payload && msg.payload.title) {
+            $("#sseLabel").textContent = `执行：${msg.payload.tool || "step"}`;
+          } else if (msg.type === "proposal_accepted") {
+            $("#sseLabel").textContent = "方案已审批";
+          }
+        } catch (_) {}
+      };
+      evtSrc.onerror = () => {
+        $("#sseDot").className = "dot amber";
+        $("#sseLabel").textContent = "SSE 重连中";
+      };
+    } catch (_) {}
+  }
+
+  /* ---------------- Bootstrap Status ---------------- */
+  async function loadBootstrap() {
+    try {
+      const p = await apiFetch("/api/ping");
+      if (p.ok && p.data.version) $("#verTag").textContent = `v${p.data.version}`;
+    } catch (_) {}
+    try {
+      const s = await apiFetch("/api/samples");
+      state.samples = (s.data && s.data.samples) || [];
+      $("#sampleChips").innerHTML = state.samples.slice(0, 2).map((sp, i) => `
+        <button class="chip-btn" data-sample-idx="${i}">＋ 示例：${esc(sp.name || sp.room_type || "图纸")}</button>
+      `).join("");
+      $$("[data-sample-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sp = state.samples[Number(btn.dataset.sampleIdx)];
+          if (sp && sp.dxf) {
+            state.pendingFiles.push({ path: sp.dxf, filename: sp.name || sp.dxf.split(/[\\/]/).pop() });
+            renderHeroFiles();
+          }
+        });
+      });
+    } catch (_) {}
+    try {
+      const c = await apiFetch("/api/criteria");
+      if (c.ok && c.data.criteria) state.criteria = c.data.criteria;
+    } catch (_) {}
+    refreshSystemStatus();
+    loadHistory();
+  }
+
+  async function refreshSystemStatus() {
+    try {
+      const d = await apiFetch("/api/real/status");
+      if (d.ok) {
+        const running = !!d.data.dialux_running;
+        $("#dialuxDot").className = "dot " + (running ? "emerald" : "amber");
+        $("#dialuxLabel").textContent = running ? `DIALux 运行中 (PID ${d.data.pid})` : "DIALux 未启动";
+      }
+    } catch (_) {
+      $("#dialuxLabel").textContent = "DIALux 状态未知";
+    }
+    try {
+      const a = await apiFetch("/api/ai/config");
+      if (a.ok) {
+        const cfg = a.data;
+        const online = !!cfg.configured;
+        $("#engineDot").className = "dot " + (online ? "emerald" : "blue");
+        $("#engineLabel").textContent = online ? `在线 · ${cfg.model || cfg.provider}` : "离线自动引擎 · 零配置";
+        $("#cfgProvider").value = cfg.provider || "gemini";
+        $("#cfgBaseUrl").value = cfg.base_url || "";
+        $("#cfgModel").value = cfg.model || "";
+      }
+    } catch (_) {}
+  }
+
+  async function loadHistory() {
+    const r = await apiFetch("/api/agent/runs");
+    const list = $("#historyList");
+    if (!r.ok || !Array.isArray(r.data.runs) || !r.data.runs.length) {
+      list.innerHTML = `<div class="history-empty">暂无历史任务，拖入图纸或输入需求即可开始。</div>`;
+      return;
+    }
+    list.innerHTML = r.data.runs.map((it) => {
+      const dot = it.has_measured ? "emerald" : (it.proposal_status === "pending" ? "amber" : (it.proposal_status === "accepted" ? "emerald" : "blue"));
+      const tag = it.has_measured ? "实测" : (it.proposal_status === "accepted" ? "已审批" : (it.proposal_status === "pending" ? "待确认" : (it.stage || "进行中")));
+      return `
+        <div class="history-item ${it.run_id === state.runId ? "active" : ""}" data-run-id="${esc(it.run_id)}">
+          <div class="history-title">${esc(it.title || it.run_id)}</div>
+          <div class="history-meta">
+            <span style="display:flex;align-items:center;gap:5px;"><span class="dot ${dot}"></span>${esc(tag)}</span>
+            <span class="num">${it.summary && it.summary.area_m2 ? `${it.summary.area_m2}m²` : ""}</span>
+          </div>
+        </div>
+      `;
+    }).join("");
+    $$("[data-run-id]").forEach((el) => {
+      el.addEventListener("click", () => openRun(el.dataset.runId));
+    });
+  }
+
+  /* ---------------- File Upload Helpers ---------------- */
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(reader.error || new Error("读取失败"));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function uploadBrowserFiles(fileList) {
+    const arr = Array.from(fileList || []);
+    if (!arr.length) return;
+    for (const file of arr) {
+      toast(`正在上传 ${file.name}…`);
+      try {
+        const b64 = await fileToBase64(file);
+        const r = await apiFetch("/api/upload", { method: "POST", json: { filename: file.name, content_base64: b64 } });
+        if (!r.ok) { toast(`上传失败：${r.data.error || r.data.message}`); continue; }
+        state.pendingFiles.push({ path: r.data.path, filename: r.data.filename });
+        renderHeroFiles();
+        toast(`已上传 ${r.data.filename}`);
+      } catch (e) {
+        toast(`上传异常：${e.message}`);
+      }
+    }
+  }
+
+  function renderHeroFiles() {
+    $("#heroFiles").innerHTML = state.pendingFiles.map((f, i) => `
+      <span class="file-chip">📄 ${esc(f.filename)} <button type="button" data-rm-file="${i}">×</button></span>
+    `).join("");
+    $$("[data-rm-file]").forEach((b) => {
+      b.addEventListener("click", () => { state.pendingFiles.splice(Number(b.dataset.rmFile), 1); renderHeroFiles(); });
+    });
+  }
+
+  async function pickNativeFile(kind) {
+    const r = await apiFetch(`/api/pick?kind=${encodeURIComponent(kind)}`);
+    if (!r.ok || r.data.cancelled || !r.data.path) return;
+    const fn = String(r.data.path).split(/[\\/]/).pop();
+    state.pendingFiles.push({ path: r.data.path, filename: fn });
+    renderHeroFiles();
+    toast(`已选择 ${fn}`);
+  }
+
+  /* ---------------- Mode & View Switch ---------------- */
+  function enterHero() {
+    state.mode = "hero";
+    state.runId = null;
+    state.snapshot = null;
+    $("#heroView").classList.remove("hidden");
+    $("#workspace").classList.add("hidden");
+    $("#topbarTitle").textContent = "光枢 · AI 原生照明设计智能体";
+    loadHistory();
+  }
+
+  function enterWorkspace(title) {
+    state.mode = "workspace";
+    $("#heroView").classList.add("hidden");
+    $("#workspace").classList.remove("hidden");
+    $("#topbarTitle").textContent = title || "设计任务";
+    if (window.innerWidth <= 980) $("#sidebar").classList.add("collapsed");
+  }
+
+  function switchView(view) {
+    state.activeView = view;
+    $$(".seg-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+    $$(".view-panel").forEach((p) => p.classList.toggle("active", p.id === `view-${view}`));
+    if (view === "room3d" && state.snapshot && state.snapshot.assets && state.snapshot.assets.room3d_url) {
+      renderRoom3D(state.snapshot.assets.room3d_url);
+    }
+  }
+
+  /* ---------------- Agent Execution ---------------- */
+  async function openRun(runId) {
+    const r = await apiFetch(`/api/agent/run/${encodeURIComponent(runId)}`);
+    if (!r.ok) { toast(`打开失败：${r.data.error || r.status}`); return; }
+    state.runId = runId;
+    state.snapshot = r.data;
+    state.cacheBust = Date.now();
+    state.tunerOpen = false;
+    enterWorkspace((r.data.summary && r.data.summary.room_name) || runId);
+    const stream = $("#agentStream");
+    stream.innerHTML = "";
+    appendAiBlock("已恢复该任务的真实产物与审批状态。你可以在下方微调或直接切换右侧画布复核。", r.data.steps || []);
+    renderProposalCard(stream);
+    renderCanvas();
+    const auto = (r.data.assets && (r.data.assets.isolux_dimmed_svg || r.data.assets.isolux_predicted_svg)) ? "heatmap" : (r.data.assets && r.data.assets.overlay_svg ? "plan2d" : "room3d");
+    switchView(auto);
+    loadHistory();
+  }
+
+  async function runAgentTurn({ message = "", scenario = "", files = null, params = {} } = {}) {
+    if (state.busy) { toast("正在执行中，请稍候…"); return; }
+    state.busy = true;
+    const isFresh = Boolean(scenario) || !state.runId || (files && files.length);
+    if (isFresh && state.mode === "hero") {
+      enterWorkspace(scenario === "cad" ? "CAD 一键配光" : scenario === "room3d" ? "无图纸 3D 建房" : (files && files[0] ? files[0].filename : (message.slice(0, 18) || "新建设计任务")));
+      $("#agentStream").innerHTML = "";
+    }
+    const stream = $("#agentStream");
+    if (message || (files && files.length)) {
+      appendUserMsg(message || (scenario === "cad" ? "使用示例 CAD 一键配光" : scenario === "room3d" ? "无图纸自动搭建 3D 房间并配光" : "导入文件开始设计"), files || []);
+    }
+    const pendingEl = appendAiBlock("正在调用光枢后端引擎执行，请稍候…", [], true);
+
+    try {
+      const r = await apiFetch("/api/agent/turn", {
+        method: "POST",
+        json: { message, scenario, files: files || [], run_id: scenario ? null : state.runId, params }
+      });
+      pendingEl.remove();
+      if (!r.ok) {
+        appendAiBlock(`执行失败：${r.data.message || r.data.error || "未知错误"}`, []);
+        toast(r.data.message || r.data.error || "执行失败");
+        return;
+      }
+      if (r.data.need_file === "evo") {
+        appendAiBlock(r.data.reply, []);
+        pickNativeFile("evo").then(() => {
+          if (state.pendingFiles.length) {
+            const fs = state.pendingFiles.splice(0);
+            renderHeroFiles();
+            runAgentTurn({ message: "检查该 .evo 并列出可替换灯型", files: fs, scenario: "evo" });
+          }
+        });
+        return;
+      }
+      state.runId = r.data.run_id || state.runId;
+      if (r.data.snapshot) {
+        state.snapshot = r.data.snapshot;
+        state.cacheBust = Date.now();
+        $("#topbarTitle").textContent = (r.data.snapshot.summary && r.data.snapshot.summary.room_name) || state.runId;
+      }
+      appendAiBlock(r.data.reply || "已完成。", r.data.steps || [], false, r.data.follow_ups || []);
+      renderProposalCard(stream);
+      renderCanvas();
+      if (r.data.auto_view) switchView(r.data.auto_view);
+      loadHistory();
+    } catch (e) {
+      pendingEl.remove();
+      appendAiBlock(`请求异常：${e.message}`, []);
+    } finally {
+      state.busy = false;
+      $("#sseLabel").textContent = "SSE 已连接";
+    }
+  }
+
+  function appendUserMsg(text, files = []) {
+    const stream = $("#agentStream");
+    const div = document.createElement("div");
+    div.className = "msg-user";
+    const fileHtml = files.length ? `<div style="margin-top:6px;display:flex;gap:5px;flex-wrap:wrap;">${files.map((f) => `<span class="file-chip">📎 ${esc(f.filename || f.path)}</span>`).join("")}</div>` : "";
+    div.innerHTML = `<div>${esc(text)}</div>${fileHtml}`;
+    stream.appendChild(div);
+    stream.scrollTop = stream.scrollHeight;
+  }
+
+  function appendAiBlock(replyText, steps = [], loading = false, followUps = []) {
+    const stream = $("#agentStream");
+    const div = document.createElement("div");
+    div.className = "msg-ai";
+    const stepsHtml = steps.map((s) => `
+      <div class="step-card">
+        <button class="step-head" type="button">
+          <span class="step-left">
+            <span class="step-status ${s.status === "warn" ? "warn" : "done"}">${s.status === "warn" ? "!" : "✓"}</span>
+            <span class="step-tool">${esc(s.tool)}</span>
+            <span class="step-title">${esc(s.title)}</span>
+          </span>
+          <span class="step-right num">${esc(s.dur || "")}</span>
+        </button>
+        <div class="step-body">
+          <div class="step-kv">
+            <span class="step-k">输入</span><span class="step-v">${esc(s.input || "-")}</span>
+            <span class="step-k">输出</span><span class="step-v">${esc(s.output || "-")}</span>
+            <span class="step-k">产物</span><span class="step-v">${esc(s.asset || "-")}</span>
+          </div>
+        </div>
+      </div>
+    `).join("");
+    const fuHtml = followUps.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px;">${followUps.map((q) => `<button class="qp-btn" data-fu="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : "";
+    div.innerHTML = `
+      <div class="ai-head"><span class="ai-avatar">光</span>光枢智能体${loading ? " · 执行中…" : ""}</div>
+      <div class="ai-text">${esc(replyText)}</div>
+      ${steps.length ? `<div class="steps-wrap">${stepsHtml}</div>` : ""}
+      ${fuHtml}
+    `;
+    div.querySelectorAll(".step-head").forEach((h) => h.addEventListener("click", () => h.parentElement.classList.toggle("open")));
+    div.querySelectorAll("[data-fu]").forEach((b) => b.addEventListener("click", () => runAgentTurn({ message: b.dataset.fu })));
+    stream.appendChild(div);
+    stream.scrollTop = stream.scrollHeight;
+    return div;
+  }
+
+  /* ---------------- Proposal Card (Real ProposalStore + CSRF) ---------------- */
+  function renderProposalCard(stream) {
+    const old = stream.querySelector("#proposalCard");
+    if (old) old.remove();
+    const snap = state.snapshot;
+    if (!snap) return;
+    const prop = (snap.proposals || [])[0] || null;
+    const m = snap.metrics || {};
+    const est = m.estimated || {};
+    const mea = m.measured || null;
+    const isReal = m.track === "measured";
+    const accepted = prop && prop.status === "accepted";
+    const cands = snap.candidates || [];
+    const selIdx = Number(snap.selected_plan_idx || 0);
+    const curLux = Number(snap.target_lux || 500);
+    const curDali = snap.dali_enabled !== false;
+
+    const card = document.createElement("div");
+    card.className = "proposal-card" + (accepted ? " approved" : "");
+    card.id = "proposalCard";
+    card.innerHTML = `
+      <div class="prop-head">
+        <div class="prop-title">
+          <span>${accepted ? "✓ 已通过人类审批并锁定" : "人机审批门 · 待确认方案"}</span>
+          ${prop ? `<span class="rev-tag">${esc(prop.base_rev_label || "r0")}</span>` : ""}
+        </div>
+        <span class="track-badge ${isReal ? "real" : "est"}" title="${isReal ? "已读取真实 DIALux 报告" : "离线 IES 快速预估，仅作排序参考"}">
+          ${isReal ? "● DIALux 实测轨" : "● 预估轨"}
+        </span>
+      </div>
+
+      <div class="prop-metrics">
+        <div class="pm-box">
+          <div class="pm-label">平均照度 Eav</div>
+          <div class="pm-val num">${mea ? mea.avg_lx : (est.avg_lx ?? "—")} lx</div>
+          <div class="pm-sub num">目标 ${curLux} lx</div>
+        </div>
+        <div class="pm-box">
+          <div class="pm-label">均匀度 U₀</div>
+          <div class="pm-val num">${mea ? mea.u0 : (est.u0 ?? "—")}</div>
+          <div class="pm-sub">国标参考 ≥ 0.60</div>
+        </div>
+        <div class="pm-box">
+          <div class="pm-label">功率密度 LPD</div>
+          <div class="pm-val num">${mea ? mea.lpd_w_m2 : (est.lpd_w_m2 ?? "—")} W/m²</div>
+          <div class="pm-sub num">${est.power_saving_pct ? `节能 ${est.power_saving_pct}%` : (curDali ? "DALI 已开" : "满载")}</div>
+        </div>
+        <div class="pm-box">
+          <div class="pm-label">灯具数量</div>
+          <div class="pm-val num">${est.luminaire_count ?? (snap.summary && snap.summary.luminaire_count) ?? "—"} 盏</div>
+          <div class="pm-sub">${snap.summary && snap.summary.area_m2 ? `${snap.summary.area_m2} m²` : ""}</div>
+        </div>
+      </div>
+
+      <div class="tuner-panel ${state.tunerOpen ? "open" : ""}" id="tunerPanel">
+        <div class="tuner-row">
+          <div class="tuner-row-head"><span>目标照度</span><b class="num" id="tunerLuxVal">${curLux} lx</b></div>
+          <input type="range" id="tunerLux" min="200" max="800" step="20" value="${curLux}">
+        </div>
+        ${cands.length ? `
+          <div class="tuner-row">
+            <div class="tuner-row-head"><span>真实灯库候选方案</span><span>点击选择后重算</span></div>
+            <div class="cand-seg">
+              ${cands.map((p, idx) => `
+                <button type="button" class="cand-opt ${idx === selIdx ? "active" : ""}" data-cand-idx="${idx}">
+                  ${esc(p.label || `方案 ${idx + 1}`)}
+                  <small>${esc((p.skus && p.skus[0]) || "")} · ${p.predicted_avg_lx ?? "—"} lx</small>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        ` : ""}
+        <div class="switch-row">
+          <span>DALI 分区调光优化</span>
+          <button type="button" class="toggle-switch ${curDali ? "on" : ""}" id="tunerDali"></button>
+        </div>
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="button" class="primary-btn" id="btnApplyTune" style="height:28px;font-size:12px;">应用微调并重新计算</button>
+        </div>
+      </div>
+
+      <div class="prop-actions">
+        ${prop ? `
+          ${accepted ? `
+            <button type="button" class="primary-btn" id="btnDeliverNow">📦 打包交付 ZIP</button>
+            <button type="button" class="ghost-btn" id="btnUndoSlot">↺ 撤销回滚</button>
+          ` : `
+            <button type="button" class="primary-btn" id="btnApproveDialux">✓ 确认并送进 DIALux</button>
+            <button type="button" class="ghost-btn" id="btnApproveOnly">仅锁定方案</button>
+            <button type="button" class="ghost-btn" id="btnToggleTuner">${state.tunerOpen ? "收起微调" : "微调参数 / 换灯"}</button>
+          `}
+        ` : `<button type="button" class="ghost-btn" id="btnToggleTuner">微调参数</button>`}
+      </div>
+    `;
+    stream.appendChild(card);
+    stream.scrollTop = stream.scrollHeight;
+
+    let draftLux = curLux, draftDali = curDali, draftIdx = selIdx;
+    const luxSlider = card.querySelector("#tunerLux");
+    if (luxSlider) luxSlider.addEventListener("input", () => { draftLux = Number(luxSlider.value); card.querySelector("#tunerLuxVal").textContent = `${draftLux} lx`; });
+    card.querySelectorAll("[data-cand-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        draftIdx = Number(btn.dataset.candIdx);
+        card.querySelectorAll("[data-cand-idx]").forEach((x) => x.classList.toggle("active", Number(x.dataset.candIdx) === draftIdx));
+      });
+    });
+    const daliBtn = card.querySelector("#tunerDali");
+    if (daliBtn) daliBtn.addEventListener("click", () => { draftDali = !draftDali; daliBtn.classList.toggle("on", draftDali); });
+    const applyBtn = card.querySelector("#btnApplyTune");
+    if (applyBtn) applyBtn.addEventListener("click", () => {
+      state.tunerOpen = false;
+      runAgentTurn({ message: `调整参数：目标 ${draftLux} lx`, params: { target_lux: draftLux, dali_enabled: draftDali, lamp_plan_idx: draftIdx } });
+    });
+    const toggleBtn = card.querySelector("#btnToggleTuner");
+    if (toggleBtn) toggleBtn.addEventListener("click", () => {
+      state.tunerOpen = !state.tunerOpen;
+      card.querySelector("#tunerPanel").classList.toggle("open", state.tunerOpen);
+      toggleBtn.textContent = state.tunerOpen ? "收起微调" : "微调参数 / 换灯";
+    });
+    const doApprove = async (action) => {
+      if (!prop) return;
+      const r = await apiFetch("/api/agent/approve", {
+        method: "POST",
+        json: { proposal_id: prop.proposal_id, expected_revision: prop.base_rev, run_id: state.runId, action }
+      });
+      if (r.status === 409) { toast("检测到版本冲突 (STALE_CONFLICT)，正在刷新…"); openRun(state.runId); return; }
+      if (!r.ok) { toast(`审批失败：${r.data.error || r.data.message}`); return; }
+      if (r.data.snapshot) { state.snapshot = r.data.snapshot; state.cacheBust = Date.now(); }
+      toast(r.data.message || "已完成审批");
+      appendAiBlock(r.data.message || "已完成操作。", []);
+      renderProposalCard(stream);
+      renderCanvas();
+      loadHistory();
+    };
+    const appD = card.querySelector("#btnApproveDialux");
+    if (appD) appD.addEventListener("click", () => doApprove("dialux_run"));
+    const appO = card.querySelector("#btnApproveOnly");
+    if (appO) appO.addEventListener("click", () => doApprove("accept"));
+    const delBtn = card.querySelector("#btnDeliverNow");
+    if (delBtn) delBtn.addEventListener("click", async () => {
+      const r = await apiFetch("/api/deliver", { method: "POST", json: { run_id: state.runId, note: "v2.0.0 交付" } });
+      if (!r.ok) { toast(`打包失败：${r.data.error || r.data.message}`); return; }
+      toast(`交付包已生成：${r.data.zip || r.data.path || "OK"}`);
+      appendAiBlock(`交付包已生成：${r.data.zip || r.data.path || "见运行目录"}`, []);
+    });
+    const undoBtn = card.querySelector("#btnUndoSlot");
+    if (undoBtn) undoBtn.addEventListener("click", async () => {
+      if (!prop) return;
+      const r = await apiFetch("/api/proposals/undo", { method: "POST", json: { slot_key: prop.slot_key, note: "v2 undo" } });
+      if (!r.ok) { toast(`撤销失败：${r.data.error || r.data.message}`); return; }
+      toast(`已撤销回滚到 ${r.data.rev_label || "上一版本"}`);
+      openRun(state.runId);
+    });
+  }
+
+  /* ---------------- Right Canvas Rendering ---------------- */
+  function busted(url) {
+    if (!url) return "";
+    return url + (url.includes("?") ? "&" : "?") + "v=" + state.cacheBust;
+  }
+
+  function renderRoom3D(url) {
+    const card = $("#room3dCard");
+    card.innerHTML = `<iframe src="${esc(busted(url))}" title="Room3D"></iframe>`;
+    const link = $("#open3dLink");
+    link.href = url;
+    link.style.display = "inline";
+  }
+
+  function renderCanvas() {
+    const snap = state.snapshot;
+    if (!snap) return;
+    const m = snap.metrics || {};
+    const est = m.estimated || {};
+    const mea = m.measured || null;
+    const isReal = m.track === "measured";
+    const assets = snap.assets || {};
+    const sm = snap.summary || {};
+
+    const badge = $("#globalTrackBadge");
+    badge.className = "track-badge " + (isReal ? "real" : "est");
+    badge.textContent = isReal ? "● DIALux 实测轨" : "● 预估轨";
+
+    $("#canvasKpiRow").innerHTML = `
+      <span class="kpi-pill">Eav <b class="num">${mea ? mea.avg_lx : (est.avg_lx ?? "—")} lx</b></span>
+      <span class="kpi-pill">U₀ <b class="num">${mea ? mea.u0 : (est.u0 ?? "—")}</b></span>
+      <span class="kpi-pill">LPD <b class="num">${mea ? mea.lpd_w_m2 : (est.lpd_w_m2 ?? "—")} W/m²</b></span>
+      <span class="kpi-pill">灯具 <b>${est.luminaire_count ?? sm.luminaire_count ?? "—"} 盏</b></span>
+    `;
+    $("#canvasSubMeta").textContent = `${sm.room_name || ""} · ${sm.area_m2 || 0} m²${sm.ceil_h ? ` · 净高 ${sm.ceil_h} m` : ""}`;
+
+    // 2D Overlay
+    if (assets.overlay_svg) {
+      $("#plan2dCard").innerHTML = `<img src="${esc(busted(assets.overlay_svg))}" alt="2D 核对图">`;
+      const o = $("#openPlan2d"); o.href = assets.overlay_svg; o.style.display = "inline";
+    } else {
+      $("#plan2dCard").innerHTML = `<div class="empty-stage">当前任务暂未生成 2D overlay.svg。</div>`;
+    }
+
+    // Heatmap / Isolux / C0
+    const isoUrl = state.isoMode === "dimmed"
+      ? (assets.isolux_dimmed_svg || assets.isolux_predicted_svg)
+      : (state.isoMode === "c0" ? assets.c0_orientation_svg : (assets.isolux_predicted_svg || assets.isolux_dimmed_svg));
+    if (isoUrl) {
+      $("#heatCard").innerHTML = `<img src="${esc(busted(isoUrl))}" alt="等照度图">`;
+      $("#heatMetaText").textContent = `均照度 ${est.avg_lx ?? "—"} lx · 最低 ${est.min_lx ?? "—"} · 最高 ${est.max_lx ?? "—"} · 仅直接照度预估`;
+    } else {
+      $("#heatCard").innerHTML = `<div class="empty-stage">当前任务尚无等照度热力图（可能缺少灯位或 IES）。</div>`;
+    }
+
+    // 3D Room
+    if (assets.room3d_url && state.activeView === "room3d") {
+      renderRoom3D(assets.room3d_url);
+    } else if (!assets.room3d_url) {
+      $("#room3dCard").innerHTML = `<div class="empty-stage">当前任务尚无 ir.json，无法载入 3D 房间。</div>`;
+      $("#open3dLink").style.display = "none";
+    }
+
+    // UGR
+    if (assets.ugr_lollipop_svg) {
+      $("#ugrCard").innerHTML = `<img src="${esc(busted(assets.ugr_lollipop_svg))}" alt="UGR 眩光分布">`;
+    } else {
+      $("#ugrCard").innerHTML = `<div class="empty-stage">当前任务尚未生成 UGR 眩光图。</div>`;
+    }
+
+    // Compare
+    const cands = snap.candidates || [];
+    const selIdx = Number(snap.selected_plan_idx || 0);
+    if (cands.length) {
+      $("#compareGrid").innerHTML = cands.map((p, idx) => `
+        <div class="cmp-card ${idx === selIdx ? "active" : ""}">
+          <div class="cmp-name"><span>${esc(p.label || `方案 ${idx + 1}`)}</span>${idx === selIdx ? `<span class="cmp-tag">当前</span>` : ""}</div>
+          <div style="font-size:11px;color:var(--text-3);" class="mono">${esc((p.skus || []).join(", ") || "—")}</div>
+          <div class="cmp-list">
+            <div><span>灯具总数</span><b class="num">${p.total_count ?? "—"} 盏</b></div>
+            <div><span>预估 Eav</span><b class="num">${p.predicted_avg_lx ?? "—"} lx</b></div>
+            <div><span>预估 U₀</span><b class="num">${p.predicted_u0 ?? "—"}</b></div>
+            <div><span>安装 LPD</span><b class="num">${p.predicted_lpd_w_m2 ?? "—"} W/m²</b></div>
+          </div>
+          <button class="${idx === selIdx ? "ghost-btn" : "primary-btn"}" style="margin-top:6px;justify-content:center;" data-cmp-idx="${idx}">
+            ${idx === selIdx ? "正在使用" : "切为此方案并重算"}
+          </button>
+        </div>
+      `).join("");
+      $$("[data-cmp-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.cmpIdx);
+          if (idx === selIdx) return;
+          runAgentTurn({ message: `切换方案 ${idx + 1}`, params: { lamp_plan_idx: idx, target_lux: snap.target_lux || 500, dali_enabled: snap.dali_enabled !== false } });
+        });
+      });
+    } else {
+      $("#compareGrid").innerHTML = `<div class="empty-stage" style="grid-column:1/-1;margin:auto;">当前任务没有多方案候选（可先拖入含灯位的 CAD 图纸或使用 3D 建房）。</div>`;
+    }
+
+    // Report
+    const cList = Object.entries(state.criteria || {});
+    $("#reportSheet").innerHTML = `
+      <div class="report-head">
+        <div>
+          <h3 style="font-size:16px;font-weight:700;">照明设计与国标对账报告</h3>
+          <div style="font-size:12px;color:var(--text-3);margin-top:2px;">任务：${esc(snap.run_id)} · ${esc(sm.room_name || "")}（${sm.area_m2 || 0} m²）</div>
+        </div>
+        <span class="track-badge ${isReal ? "real" : "est"}">${isReal ? "● DIALux 实测轨" : "● 预估草稿"}</span>
+      </div>
+      <table class="report-table">
+        <thead><tr><th>指标</th><th>预估轨</th><th>DIALux 实测轨</th><th>口径说明</th></tr></thead>
+        <tbody>
+          <tr><td>平均照度 Eav</td><td class="num">${est.avg_lx ?? "—"} lx</td><td class="num">${mea ? `${mea.avg_lx} lx` : "待 DIALux 实算回读"}</td><td>目标 ${snap.target_lux || 500} lx</td></tr>
+          <tr><td>照度均匀度 U₀</td><td class="num">${est.u0 ?? "—"}</td><td class="num">${mea ? mea.u0 : "待 DIALux 实算回读"}</td><td>常规办公/会议参考 ≥ 0.60</td></tr>
+          <tr><td>功率密度 LPD</td><td class="num">${est.lpd_w_m2 ?? "—"} W/m²</td><td class="num">${mea ? `${mea.lpd_w_m2} W/m²` : "待 DIALux 实算回读"}</td><td>${est.power_saving_pct ? `DALI 节能 ${est.power_saving_pct}%` : "按实际灯型功率"}</td></tr>
+          <tr><td>统一眩光 UGR</td><td class="num">未由预估轨伪造</td><td class="num">${mea && mea.ugr_max != null ? mea.ugr_max : "待 DIALux 观察点实测"}</td><td>GB/T 50034-2024 会议室 ≤ 19</td></tr>
+        </tbody>
+      </table>
+      ${cList.length ? `<div style="font-size:11.5px;color:var(--text-3);">已加载判据项：${cList.slice(0, 6).map(([k]) => esc(k)).join(" / ")}</div>` : ""}
+      <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+        <button class="primary-btn" id="btnReportDeliver">📦 打包交付 ZIP</button>
+      </div>
+    `;
+    $("#btnReportDeliver").addEventListener("click", async () => {
+      const r = await apiFetch("/api/deliver", { method: "POST", json: { run_id: state.runId, note: "v2.0.0 报告交付" } });
+      if (!r.ok) { toast(`打包失败：${r.data.error || r.data.message}`); return; }
+      toast(`已生成交付包：${r.data.zip || r.data.path || "OK"}`);
+    });
+  }
+
+  /* ---------------- Command Palette (Ctrl+K) ---------------- */
+  const COMMANDS = [
+    { label: "切换视图：2D 核对", hint: "Canvas", act: () => switchView("plan2d") },
+    { label: "切换视图：等照度热力图", hint: "Canvas", act: () => switchView("heatmap") },
+    { label: "切换视图：3D 房间", hint: "Canvas", act: () => switchView("room3d") },
+    { label: "切换视图：UGR 眩光", hint: "Canvas", act: () => switchView("ugr") },
+    { label: "切换视图：方案对比", hint: "Canvas", act: () => switchView("compare") },
+    { label: "切换视图：交付报告", hint: "Canvas", act: () => switchView("report") },
+    { label: "新建设计任务（返回首屏）", hint: "Task", act: enterHero },
+    { label: "切换浅色纸面 / 暗夜主题", hint: "Theme", act: toggleTheme },
+    { label: "查看 MCP / SKILL.md 实时接入配置", hint: "Dev", act: loadMcpInfo },
+    { label: "打开经典旧版界面 (/?legacy=1)", hint: "Legacy", act: () => { window.location.href = "/?legacy=1"; } }
+  ];
+
+  async function loadMcpInfo() {
+    const box = $("#mcpBox");
+    box.classList.add("open");
+    box.textContent = "正在读取 /api/ai-connect …";
+    const r = await apiFetch("/api/ai-connect");
+    if (!r.ok) { box.textContent = "读取失败：" + (r.data.error || r.status); return; }
+    box.textContent = JSON.stringify({
+      tools_count: (r.data.tools || []).length,
+      mcp_config: r.data.mcp_config || r.data.mcp || {},
+      endpoints: r.data.endpoints || {}
+    }, null, 2);
+  }
+
+  function renderCmdList(q = "") {
+    const qq = q.trim().toLowerCase();
+    const list = COMMANDS.filter((c) => c.label.toLowerCase().includes(qq) || c.hint.toLowerCase().includes(qq));
+    $("#cmdList").innerHTML = list.map((c) => `
+      <button class="cmd-item" data-cmd-idx="${COMMANDS.indexOf(c)}"><span>${esc(c.label)}</span><small>${esc(c.hint)}</small></button>
+    `).join("");
+    $$("[data-cmd-idx]").forEach((el) => el.addEventListener("click", () => {
+      const cmd = COMMANDS[Number(el.dataset.cmdIdx)];
+      if (cmd) cmd.act();
+      if (cmd && cmd.hint !== "Dev") $("#cmdMask").classList.remove("open");
+    }));
+  }
+
+  function toggleTheme() {
+    state.theme = state.theme === "light" ? "dark" : "light";
+    document.documentElement.dataset.theme = state.theme;
+    $("#btnTheme").textContent = state.theme === "light" ? "◐ 暗夜" : "☀ 浅色";
+  }
+
+  /* ---------------- Wire Events ---------------- */
+  $("#btnTheme").addEventListener("click", toggleTheme);
+  $("#btnNewTask").addEventListener("click", enterHero);
+  $("#btnRefreshRuns").addEventListener("click", loadHistory);
+  $("#btnToggleSidebar").addEventListener("click", () => $("#sidebar").classList.toggle("collapsed"));
+  $("#btnCloseSidebar").addEventListener("click", () => $("#sidebar").classList.add("collapsed"));
+  $("#btnOpenCmd").addEventListener("click", () => { $("#cmdMask").classList.add("open"); $("#mcpBox").classList.remove("open"); $("#cmdInput").value = ""; renderCmdList(""); setTimeout(() => $("#cmdInput").focus(), 20); });
+  $("#cmdMask").addEventListener("click", (e) => { if (e.target.id === "cmdMask") $("#cmdMask").classList.remove("open"); });
+  $("#cmdInput").addEventListener("input", (e) => renderCmdList(e.target.value));
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      $("#cmdMask").classList.contains("open") ? $("#cmdMask").classList.remove("open") : $("#btnOpenCmd").click();
+    } else if (e.key === "Escape") {
+      $("#cmdMask").classList.remove("open");
+      $("#enginePopover").classList.remove("open");
+    }
+  });
+
+  // Popover
+  $("#btnDialuxStatus").addEventListener("click", () => { $("#enginePopover").classList.toggle("open"); refreshSystemStatus(); });
+  $("#btnEngineStatus").addEventListener("click", () => { $("#enginePopover").classList.toggle("open"); refreshSystemStatus(); });
+  $("#btnClosePopover").addEventListener("click", () => $("#enginePopover").classList.remove("open"));
+  $("#btnSaveAi").addEventListener("click", async () => {
+    const body = { action: "save", provider: $("#cfgProvider").value, base_url: $("#cfgBaseUrl").value.trim(), model: $("#cfgModel").value.trim() };
+    const key = $("#cfgApiKey").value.trim();
+    if (key) body.api_key = key;
+    const r = await apiFetch("/api/ai/config", { method: "POST", json: body });
+    if (!r.ok) { toast("保存失败：" + (r.data.error || r.status)); return; }
+    $("#cfgApiKey").value = "";
+    toast("模型配置已保存");
+    refreshSystemStatus();
+  });
+  $("#btnTestAi").addEventListener("click", async () => {
+    const r = await apiFetch("/api/ai/config", { method: "POST", json: { action: "test", provider: $("#cfgProvider").value, base_url: $("#cfgBaseUrl").value.trim(), model: $("#cfgModel").value.trim() } });
+    toast(r.ok && r.data.reachable !== false ? "连通测试完成" : `连通测试：${r.data.error || r.data.detail || "未连接（离线模式仍可用）"}`);
+  });
+
+  // Hero Inputs & Files
+  $("#btnUploadTrigger").addEventListener("click", () => $("#hiddenFileInput").click());
+  $("#hiddenFileInput").addEventListener("change", (e) => uploadBrowserFiles(e.target.files));
+  $("#btnPickDxf").addEventListener("click", () => pickNativeFile("dxf"));
+  $("#btnPickEvo").addEventListener("click", () => pickNativeFile("evo"));
+  $("#btnHeroStart").addEventListener("click", () => {
+    const msg = $("#heroInput").value.trim();
+    const files = state.pendingFiles.splice(0);
+    renderHeroFiles();
+    const hasDxf = files.some((f) => f.filename.toLowerCase().endsWith(".dxf"));
+    const hasEvo = files.some((f) => f.filename.toLowerCase().endsWith(".evo"));
+    runAgentTurn({
+      message: msg || (hasDxf ? "解析图纸并给出最优配光与调光方案" : (hasEvo ? "快检 .evo 并列出可替换灯型" : "8x6 会议室 500 lx 一键设计")),
+      files,
+      scenario: hasEvo ? "evo" : (hasDxf ? "cad" : "room3d")
+    });
+  });
+  $("#heroInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#btnHeroStart").click(); } });
+  $$("[data-scenario]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const sc = card.dataset.scenario;
+      runAgentTurn({
+        message: sc === "cad" ? "使用示例 CAD 一键配光（500 lx）" : sc === "evo" ? "导入已有 .evo 换灯保家具" : "8x6 会议室 500 lx 自动搭建 3D 房间并配光",
+        scenario: sc
+      });
+    });
+  });
+
+  // Global Drag & Drop
+  let dragN = 0;
+  window.addEventListener("dragenter", (e) => { e.preventDefault(); dragN++; $("#dropOverlay").classList.add("active"); });
+  window.addEventListener("dragover", (e) => e.preventDefault());
+  window.addEventListener("dragleave", (e) => { e.preventDefault(); dragN--; if (dragN <= 0) { dragN = 0; $("#dropOverlay").classList.remove("active"); } });
+  window.addEventListener("drop", async (e) => {
+    e.preventDefault(); dragN = 0; $("#dropOverlay").classList.remove("active");
+    await uploadBrowserFiles(e.dataTransfer && e.dataTransfer.files);
+    if (state.mode === "workspace" && state.pendingFiles.length) {
+      const fs = state.pendingFiles.splice(0);
+      renderHeroFiles();
+      const sc = fs.some((f) => f.filename.toLowerCase().endsWith(".evo")) ? "evo" : "cad";
+      runAgentTurn({ message: `导入文件 ${fs.map((f) => f.filename).join("、")}`, files: fs, scenario: sc });
+    }
+  });
+
+  // Chat Follow-up
+  $("#btnChatSend").addEventListener("click", () => {
+    const val = $("#chatInput").value.trim();
+    if (!val) return;
+    $("#chatInput").value = "";
+    runAgentTurn({ message: val });
+  });
+  $("#chatInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#btnChatSend").click(); } });
+  $$("[data-quick]").forEach((b) => b.addEventListener("click", () => runAgentTurn({ message: b.dataset.quick })));
+
+  // Canvas Tabs & Sub-toggles
+  $$(".seg-tab").forEach((t) => t.addEventListener("click", () => switchView(t.dataset.view)));
+  $$("[data-iso]").forEach((b) => b.addEventListener("click", () => {
+    state.isoMode = b.dataset.iso;
+    $$("[data-iso]").forEach((x) => x.classList.toggle("active", x.dataset.iso === state.isoMode));
+    renderCanvas();
+  }));
+  $("#btnReload3d").addEventListener("click", () => {
+    state.cacheBust = Date.now();
+    if (state.snapshot && state.snapshot.assets && state.snapshot.assets.room3d_url) renderRoom3D(state.snapshot.assets.room3d_url);
+  });
+  $("#btnCanvasFull").addEventListener("click", () => {
+    state.canvasFull = !state.canvasFull;
+    $("#agentPane").classList.toggle("hidden-full", state.canvasFull);
+    $("#resizer").classList.toggle("hidden-full", state.canvasFull);
+    $("#btnCanvasFull").textContent = state.canvasFull ? "⤡" : "⤢";
+  });
+
+  // Resizer
+  let resizing = false;
+  $("#resizer").addEventListener("mousedown", () => { resizing = true; $("#resizer").classList.add("dragging"); document.body.style.cursor = "col-resize"; });
+  window.addEventListener("mousemove", (e) => {
+    if (!resizing) return;
+    const rect = $("#workspace").getBoundingClientRect();
+    const pct = Math.min(64, Math.max(28, ((e.clientX - rect.left) / rect.width) * 100));
+    $("#agentPane").style.width = `${pct}%`;
+  });
+  window.addEventListener("mouseup", () => { if (resizing) { resizing = false; $("#resizer").classList.remove("dragging"); document.body.style.cursor = ""; } });
+
+  connectSSE();
+  loadBootstrap();
+})();
+</script>
+</body>
+</html>

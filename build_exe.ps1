@@ -199,6 +199,7 @@ if ($LASTEXITCODE -ne 0) { throw "scrub_snapshot 失败 exit=$LASTEXITCODE" }
     --paths $SA `
     --runtime-hook "$SA\_pyi_runtime_hook.py" `
     --add-data "$SA\ui.html;." `
+    --add-data "$SA\ui_v2.html;." `
     --add-data "$SA\room3d;room3d" `
     --add-data "$SA\tools;tools" `
     --add-data "$SA\samples;samples" `
@@ -215,6 +216,7 @@ if ($LASTEXITCODE -ne 0) { throw "scrub_snapshot 失败 exit=$LASTEXITCODE" }
     --hidden-import tkinter --hidden-import tkinter.filedialog --hidden-import tkinter.ttk `
     --hidden-import app_tk `
     --hidden-import http.cookies --hidden-import hmac --hidden-import secrets --hidden-import uuid `
+    --hidden-import app_agent `
     --exclude-module webview --exclude-module clr_loader --exclude-module pythonnet --exclude-module clr `
     --exclude-module PyQt6 --exclude-module PyQt5 `
     --exclude-module PySide6 --exclude-module PySide2 --exclude-module qtpy `

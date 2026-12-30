@@ -3,6 +3,19 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v2.0.0 — 2026-12-30
+
+**AI 原生三栏照明设计智能体工作台（默认首屏升级，保留 `/?legacy=1` 兼容旧版）**：
+- **智能体编排与上传控制层（`standalone/app_agent.py`、`standalone/app_routes_ext.py`）**：
+  - 新增 `POST /api/upload`（base64 上传、扩展名白名单、30 MB 限制、文件名清洗落盘至 `work/uploads/`）；
+  - 新增 `GET /api/agent/runs` 与 `GET /api/agent/run/{run_id}`（聚合历史任务、预估/实测分轨指标、产物 URL、候选方案、提案与步骤）；
+  - 新增 `POST /api/agent/turn`（零配置 Hybrid Brain）：支持随包/上传 CAD `.dxf` 自动串联解析→`overlay.svg`→家具匹配→Top-3 选灯推荐→IES 等照度热力图→DALI 调光→UGR 校核图→`PROPOSE_ONLY` 提案卡；支持无图纸一句话生成参数化 3D 房间（标准 IR / STF / `overlay.svg` + 嵌入真实 `/room3d/`）；支持 `.evo` 容器快检换灯保家具；支持已有任务自然语言调参/换灯重算/切视图与国标问答；
+  - 新增 `POST /api/agent/approve`（强制 `HttpOnly; SameSite=Strict` Cookie + CSRF 人类审批锁与 `409 STALE_CONFLICT` 乐观锁），诚实汇报本机 DIALux 进程状态，绝不伪造实测数据。
+- **默认三栏 AI 工作台前端（`standalone/ui_v2.html`、`standalone/app_collab.py`、`build_exe.ps1`）**：
+  - 默认 `GET /` / `/index.html` / `/v2` 返回极简零配置首屏 + Manus/Cursor/Claude Artifact 三栏智能体工作台（浅色纸面默认 + 一键暗夜模式、全窗拖拽上传、SSE 实时连接、可折叠工具步骤条、内嵌提案微调与审批卡、6 视图真实产物画布、`Ctrl+K` 全局命令面板与动态 MCP 接入信息）；
+  - 保留 `/?legacy=1` 与 `/legacy` 返回经典旧版 `standalone/ui.html`，既有 82 个 DOM 基线 ID 与布局测试零破坏；
+  - 打包脚本 `build_exe.ps1` 新增 `--add-data "$SA\ui_v2.html;."` 与 `--hidden-import app_agent`；`standalone/app_http.py` 保持 791 行零改动。
+
 ## v1.16.0 — 2026-12-30
 
 **接入协作外壳 Phase 1–3（`OptiFlow v1.14.0`）：SSE 实时流、分槽位提案队列（`rN` 乐观锁 / Undo）、人类审批防伪边界与动态 MCP/CLI 调试抽屉**：
