@@ -246,8 +246,8 @@ def _run_real_action(action: str, params: dict[str, Any], params_file: Path, rea
     }
 
 
-def _render_pdf_key_pages(pdf_path: Path, out_dir: Path) -> list[dict[str, str]]:
-    images: list[dict[str, str]] = []
+def _render_pdf_key_pages(pdf_path: Path, out_dir: Path) -> list[str]:
+    images: list[str] = []
     try:
         import fitz  # type: ignore
     except ImportError:
@@ -257,18 +257,13 @@ def _render_pdf_key_pages(pdf_path: Path, out_dir: Path) -> list[dict[str, str]]
     try:
         for i, page in enumerate(doc, 1):
             txt = page.get_text()
-            if any(k in txt for k in ("摘要", "工作面", "灯具位置图")):
+            if "内容" in txt and ". . ." in txt:
+                continue  # skip TOC page
+            if any(k in txt for k in ("摘要", "灯具位置图", "工作面 (")):
                 target = out_dir / f"page_{i:02d}.png"
                 pix = page.get_pixmap(dpi=135, alpha=False)
                 pix.save(str(target))
-                caption = f"DIALux 报表第 {i} 页"
-                if "摘要" in txt:
-                    caption = f"DIALux 摘要页（第 {i} 页）"
-                elif "灯具位置图" in txt:
-                    caption = f"灯具位置图（第 {i} 页）"
-                elif "工作面" in txt:
-                    caption = f"工作面等照度分布（第 {i} 页）"
-                images.append({"path": str(target), "caption": caption})
+                images.append(str(target))
                 if len(images) >= 4:
                     break
     finally:
