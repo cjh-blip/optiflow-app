@@ -732,10 +732,63 @@
     </div>
     <div class="gs-action-row">
       <div class="gs-row-info">
+        <b>协作外壳与 AI 接入</b>
+        <span class="gs-row-desc">SSE 实时事件流、分槽位提案审批（rN 乐观锁 / 撤销）与动态 MCP 工具调试</span>
+      </div>
+      <button class="btn sm" id="settings-open-collab" type="button">打开协作面板</button>
+    </div>
+    <div class="gs-action-row">
+      <div class="gs-row-info">
         <b>快速使用指引</b>
         <span class="gs-row-desc">随时查看三步操作速查说明</span>
       </div>
       <button class="btn sm" id="settings-open-tour" type="button">查看速查</button>
+    </div>
+  </div>
+</aside>
+
+<aside class="drawer drawer-right" id="collab-drawer" aria-label="协作外壳" hidden>
+  <div class="drawer-head">
+    <b>协作外壳</b>
+    <span class="badge" id="collab-sse-status">未连接</span>
+    <button class="btn sm" id="collab-close" type="button">关闭</button>
+  </div>
+  <div class="drawer-tabs">
+    <button class="btn sm on" id="collab-tab-stream" type="button" data-pane="stream">实时流 &amp; 提案</button>
+    <button class="btn sm" id="collab-tab-connect" type="button" data-pane="connect">AI 接入与调试</button>
+  </div>
+  <div class="drawer-body">
+    <div id="collab-pane-stream">
+      <div class="wb-acts">
+        <button class="btn sm" id="collab-prop-refresh" type="button">刷新提案</button>
+        <button class="btn sm" id="collab-sse-clear" type="button">清空日志</button>
+      </div>
+      <div id="collab-slots-bar" class="wb-acts" style="margin-top:6px"></div>
+      <div id="collab-proposal-list" class="ai-box" style="margin-top:6px"><p class="hint">暂无提案。</p></div>
+      <div class="hint" style="margin-top:8px">实时事件流（SSE）</div>
+      <pre id="collab-sse-log" class="ai-box" style="max-height:180px;overflow:auto;white-space:pre-wrap"></pre>
+    </div>
+    <div id="collab-pane-connect" hidden>
+      <div class="wb-acts">
+        <button class="btn sm" id="collab-connect-refresh" type="button">刷新目录</button>
+        <button class="btn sm" id="collab-mcp-copy" type="button">复制 MCP 配置</button>
+      </div>
+      <pre id="collab-mcp-json" class="ai-box" style="max-height:140px;overflow:auto;white-space:pre-wrap"></pre>
+      <pre id="collab-cli-examples" class="ai-box" style="max-height:120px;overflow:auto;white-space:pre-wrap"></pre>
+      <div class="row">
+        <input id="collab-tool-search" class="path" placeholder="搜索工具 ID 或描述…">
+      </div>
+      <div id="collab-tool-list" class="ai-box" style="max-height:180px;overflow:auto"></div>
+      <div class="row" style="margin-top:6px">
+        <input id="collab-cmd-id" class="path" placeholder="命令 ID（如 service.capabilities）" value="service.capabilities">
+        <button class="btn sm primary" id="collab-cmd-run" type="button">直接调用测试</button>
+      </div>
+      <textarea id="collab-cmd-params" rows="3" class="path" style="width:100%;font-family:monospace">{}</textarea>
+      <pre id="collab-cmd-out" class="ai-box" style="max-height:160px;overflow:auto;white-space:pre-wrap"></pre>
+      <details style="margin-top:6px">
+        <summary>随仓 SKILL.md</summary>
+        <pre id="collab-skill-md" class="ai-box" style="max-height:200px;overflow:auto;white-space:pre-wrap"></pre>
+      </details>
     </div>
   </div>
 </aside>
