@@ -3,6 +3,16 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v1.16.0 — 2026-12-30
+
+**接入协作外壳 Phase 1–3（`OptiFlow v1.14.0`）：SSE 实时流、分槽位提案队列（`rN` 乐观锁 / Undo）、人类审批防伪边界与动态 MCP/CLI 调试抽屉**：
+- **后端薄接线（`standalone/app_collab.py`、`standalone/app_routes_ext.py`、`tests/test_collab_shell_wiring.py`）**：
+  - 零改动 `standalone/app_http.py`（保持 `<= 800` 行）；在 `GET /` / `/index.html` 下发 `optiflow_human_session` `HttpOnly; SameSite=Strict` Cookie 并注入 CSRF Token；
+  - 新增 `GET /api/events`（SSE 实时流）、`GET /api/runs/{run_id}/assets[/{key}]`（运行隔离资产下载，`X-Content-Type-Options: nosniff`，内联 SVG 附 `Content-Security-Policy: sandbox`）、`GET/POST /api/proposals` 与 `accept`/`reject`/`undo`（人类鉴权、`409 STALE_CONFLICT` 乐观锁、按 `room_id`/`slot_key` 分槽位防互踩锁）、`GET /api/collab/settings`（人类鉴权 + 密钥脱敏）、`GET /api/ai-connect`（从 `commands.py` 实时派生，打包态纯标准库兜底）及 `POST /api/commands/call`（非只读命令强制人类鉴权）。
+- **右侧「协作外壳」抽屉（`standalone/ui_src/{index.html,js/10_collab_drawer.js}` → `standalone/ui.html`）**：
+  - 设置抽屉新增「打开协作面板」入口，默认 `hidden` 零首屏布局漂移；打开时按需连接 SSE，支持提案 diff 查看 / 采用 / 拒绝 / 按槽位撤销、MCP 配置一键复制、CLI 示例、工具检索与直接调用测试及随仓 `SKILL.md` 查看。
+- **清理既有死分支**：移除 `standalone/app_routes_ext.py` `dispatch_post` 中误粘贴且引用未定义 `query` 的 `F821` `/room3d` 与 `/api/room3d/scene` 分支。
+
 ## v1.15.0 — 2026-12-23
 
 **极简统一 AI 对话与 Gemini Interactions API 多模态审图 + 左右抽屉可拖拽调宽**：

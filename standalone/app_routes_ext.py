@@ -227,17 +227,6 @@ def dispatch_post(handler, b: dict) -> bool:
             handler._json(_ap._fail("workspace_archive_failed", f"归档状态更新失败：{exc}"[-300:]), 500)
         return True
 
-    if path == "/room3d" or path.startswith("/room3d/"):
-        return app_room3d.serve_static(handler)
-
-    if path == "/api/room3d/scene":
-        try:
-            code, payload = app_room3d.room3d_scene_get(query)
-            handler._json(payload, code)
-        except Exception as exc:  # noqa: BLE001
-            handler._json(_ap._fail("room3d_scene_failed", f"3D 场景读取失败：{exc}"[-300:]), 500)
-        return True
-
     if path == "/api/meta/assumptions":
         try:
             code, payload = app_meta.meta_assumptions_post(b)
