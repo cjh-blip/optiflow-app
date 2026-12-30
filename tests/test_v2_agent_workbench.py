@@ -119,8 +119,9 @@ def test_v2_index_vs_legacy_routing(v2_server) -> None:
     base, _ = v2_server
     c = _Client(with_cookies=True)
     html_v2 = c.bootstrap_human(base, "/")
-    assert "光枢 v2.0.0" in html_v2
+    assert "光枢 v2.0.1" in html_v2
     assert 'id="heroView"' in html_v2
+    assert 'id="gs-back-to-v2"' not in html_v2
 
     html_v2_alt = c.bootstrap_human(base, "/v2")
     assert 'id="heroView"' in html_v2_alt
@@ -128,9 +129,16 @@ def test_v2_index_vs_legacy_routing(v2_server) -> None:
     html_legacy = c.bootstrap_human(base, "/?legacy=1")
     assert 'id="collab-drawer"' in html_legacy
     assert 'id="heroView"' not in html_legacy
+    assert 'id="gs-back-to-v2"' in html_legacy
+    assert "返回 v2.0 智能体" in html_legacy
 
     html_legacy_path = c.bootstrap_human(base, "/legacy")
     assert 'id="collab-drawer"' in html_legacy_path
+    assert 'id="gs-back-to-v2"' in html_legacy_path
+
+    # 磁盘原文件保持零污染
+    disk_legacy = (SA / "ui.html").read_text(encoding="utf-8-sig")
+    assert 'id="gs-back-to-v2"' not in disk_legacy
 
 
 def test_v2_upload_validation(v2_server) -> None:

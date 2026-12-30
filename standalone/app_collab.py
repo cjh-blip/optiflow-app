@@ -156,8 +156,23 @@ def _require_human_auth(handler) -> bool:
     return True
 
 
+_LEGACY_BACK_TO_V2_SNIPPET = (
+    '<a id="gs-back-to-v2" href="/" '
+    'style="position:fixed;top:10px;right:16px;z-index:99999;'
+    'display:inline-flex;align-items:center;gap:6px;'
+    'padding:7px 14px;border-radius:999px;background:#2563EB;color:#FFFFFF;'
+    'font:600 12.5px/1.2 -apple-system,BlinkMacSystemFont,Segoe UI,PingFang SC,Microsoft YaHei UI,sans-serif;'
+    'text-decoration:none;box-shadow:0 6px 18px rgba(37,99,235,0.32);'
+    'border:1px solid rgba(255,255,255,0.22);cursor:pointer;">'
+    '← 返回 v2.0 智能体</a>'
+    '<script>(function(){try{var q=new URLSearchParams(location.search);var t=q.get("t");'
+    'var a=document.getElementById("gs-back-to-v2");'
+    'if(a&&t){a.href="/?t="+encodeURIComponent(t);}}catch(_){}})();</script>'
+)
+
+
 def serve_index(handler, *, force_legacy: bool = False) -> bool:
-    """下发主页面（默认 v2.0.0 三栏智能体界面；?legacy=1 或 /legacy 返回经典版）。"""
+    """下发主页面（默认 v2.0.1 三栏智能体界面；?legacy=1 或 /legacy 返回经典版）。"""
     guard = _guard()
     parsed = urlparse(handler.path)
     query = parse_qs(parsed.query)
@@ -165,6 +180,13 @@ def serve_index(handler, *, force_legacy: bool = False) -> bool:
     v2_path = _ap.HERE / "ui_v2.html"
     target = (_ap.HERE / "ui.html") if (use_legacy or not v2_path.is_file()) else v2_path
     html = target.read_text(encoding="utf-8")
+    if use_legacy:
+        if "</body>" in html:
+            html = html.replace("</body>", _LEGACY_BACK_TO_V2_SNIPPET + "</body>", 1)
+        elif "</BODY>" in html:
+            html = html.replace("</BODY>", _LEGACY_BACK_TO_V2_SNIPPET + "</BODY>", 1)
+        else:
+            html = html + _LEGACY_BACK_TO_V2_SNIPPET
     body = guard.inject_into_html(html).encode("utf-8")
     handler.send_response(200)
     handler.send_header("content-type", "text/html; charset=utf-8")

@@ -3,6 +3,12 @@
 > 版本号唯一真相源是 `standalone/version.py`；本文件记录每个版本对外说清楚的变化。
 > 版本口径：PATCH 只修 bug，MINOR 加能力（旧产物照读），MAJOR 断兼容。
 
+## v2.0.1 — 2026-12-30
+
+**修复桌面壳切入经典旧版后无法一键返回 v2.0 的交互死胡同**：
+- **动态注入返回入口（`standalone/app_collab.py`）**：在 `/?legacy=1` 与 `/legacy` 响应中动态注入右上角悬浮按钮 `#gs-back-to-v2`（「← 返回 v2.0 智能体」），零改动 `standalone/ui.html` 与 `standalone/ui_src/` 原文件，不破坏旧版 82 个 DOM 基线 ID 与三视口布局测试。
+- **WebView2 会话令牌透传（`standalone/ui_v2.html`、`standalone/app_collab.py`）**：v2 首屏底栏 `#linkLegacy`、`Ctrl+K` 跳转旧版及旧版悬浮返回按钮在存在 `?t=` 时均自动保留该令牌。
+
 ## v2.0.0 — 2026-12-30
 
 **AI 原生三栏照明设计智能体工作台（默认首屏升级，保留 `/?legacy=1` 兼容旧版）**：

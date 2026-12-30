@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>光枢 v2.0.0 — AI 原生照明设计智能体</title>
+<title>光枢 v2.0.1 — AI 原生照明设计智能体</title>
 <style>
   :root {
     --bg: #F7F8FA;
@@ -377,7 +377,7 @@
       <div class="brand">
         <div class="brand-mark">光</div>
         <span>光枢</span>
-        <span class="ver-tag" id="verTag">v2.0.0</span>
+        <span class="ver-tag" id="verTag">v2.0.1</span>
       </div>
       <button class="icon-btn" id="btnCloseSidebar" title="折叠侧栏">⟨</button>
     </div>
@@ -479,7 +479,7 @@
       <div class="hero-footnote">
         <span>支持 .dxf · .evo · .pdf · .ies · 图片</span>
         <span>·</span>
-        <span><a href="/?legacy=1" style="color:inherit;text-decoration:underline;">切换到经典旧版界面</a></span>
+        <span><a id="linkLegacy" href="/?legacy=1" style="color:inherit;text-decoration:underline;">切换到经典旧版界面</a></span>
       </div>
     </section>
 
@@ -608,6 +608,9 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
 
   const urlToken = new URLSearchParams(window.location.search).get("t") || "";
+  const legacyHref = () => (urlToken ? `/?legacy=1&t=${encodeURIComponent(urlToken)}` : "/?legacy=1");
+  const legacyLink = $("#linkLegacy");
+  if (legacyLink) legacyLink.href = legacyHref();
   const state = {
     mode: "hero",
     runId: null,
@@ -1250,7 +1253,7 @@
     { label: "新建设计任务（返回首屏）", hint: "Task", act: enterHero },
     { label: "切换浅色纸面 / 暗夜主题", hint: "Theme", act: toggleTheme },
     { label: "查看 MCP / SKILL.md 实时接入配置", hint: "Dev", act: loadMcpInfo },
-    { label: "打开经典旧版界面 (/?legacy=1)", hint: "Legacy", act: () => { window.location.href = "/?legacy=1"; } }
+    { label: "打开经典旧版界面 (/?legacy=1)", hint: "Legacy", act: () => { window.location.href = legacyHref(); } }
   ];
 
   async function loadMcpInfo() {
